@@ -1,0 +1,406 @@
+@import '@fontsource/outfit/500.css';
+@import '@fontsource/outfit/600.css';
+@import '@fontsource/outfit/700.css';
+@import '@fontsource/figtree/400.css';
+@import '@fontsource/figtree/500.css';
+@import '@fontsource/figtree/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 98%;
+    --foreground: 215 50% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 215 50% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 50% 12%;
+
+    --primary: 215 80% 42%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 215 30% 93%;
+    --secondary-foreground: 215 50% 12%;
+
+    --muted: 215 20% 94%;
+    --muted-foreground: 215 15% 46%;
+
+    --accent: 0 75% 50%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 20% 88%;
+    --input: 215 20% 88%;
+    --ring: 215 80% 42%;
+
+    --radius: 0.625rem;
+
+    --sidebar-background: 215 75% 18%;
+    --sidebar-foreground: 215 20% 90%;
+    --sidebar-primary: 0 75% 50%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 215 60% 24%;
+    --sidebar-accent-foreground: 0 0% 96%;
+    --sidebar-border: 215 50% 25%;
+    --sidebar-ring: 0 75% 50%;
+
+    --chart-1: 215 80% 42%;
+    --chart-2: 0 75% 50%;
+    --chart-3: 160 50% 40%;
+    --chart-4: 215 60% 60%;
+    --chart-5: 0 60% 65%;
+
+    --gold: 0 75% 50%;
+    --gold-light: 0 70% 65%;
+    --gold-dark: 0 80% 38%;
+    --navy: 215 80% 42%;
+    --navy-light: 215 60% 55%;
+    --navy-dark: 215 85% 15%;
+    --success: 160 60% 40%;
+    --warning: 35 90% 55%;
+    --info: 215 80% 50%;
+  }
+
+  .dark {
+    --background: 215 45% 7%;
+    --foreground: 210 20% 92%;
+
+    --card: 215 40% 11%;
+    --card-foreground: 210 20% 92%;
+
+    --popover: 215 40% 11%;
+    --popover-foreground: 210 20% 92%;
+
+    --primary: 215 75% 55%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 215 35% 16%;
+    --secondary-foreground: 210 20% 92%;
+
+    --muted: 215 30% 15%;
+    --muted-foreground: 215 15% 55%;
+
+    --accent: 0 70% 55%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 30% 18%;
+    --input: 215 30% 18%;
+    --ring: 215 75% 55%;
+
+    --sidebar-background: 215 65% 8%;
+    --sidebar-foreground: 210 20% 80%;
+    --sidebar-primary: 0 70% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 215 40% 14%;
+    --sidebar-accent-foreground: 210 20% 90%;
+    --sidebar-border: 215 35% 16%;
+    --sidebar-ring: 0 70% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  h1, h2, h3, h4 { font-family: 'Outfit', sans-serif; }
+}
+
+@layer utilities {
+  .glass-card {
+    @apply bg-card/80 backdrop-blur-md border border-border/50 shadow-sm;
+  }
+
+  .gold-gradient {
+    background: linear-gradient(135deg, hsl(var(--accent)) 0%, hsl(var(--gold-light)) 100%);
+  }
+
+  .navy-gradient {
+    background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--navy-light)) 100%);
+  }
+
+  .sidebar-gradient {
+    background: linear-gradient(180deg, hsl(215 75% 20%) 0%, hsl(215 85% 12%) 100%);
+  }
+}
+
+/* ─── WhatsApp Premium Dark CRM Theme ─── */
+.wa-dark {
+  --wa-bg-base: 222 27% 4%;
+  --wa-bg-surface: 224 22% 8%;
+  --wa-bg-elevated: 222 25% 12%;
+  --wa-border: 228 18% 15%;
+  --wa-accent-blue: 217 91% 60%;
+  --wa-accent-green: 160 84% 39%;
+  --wa-accent-amber: 38 92% 50%;
+  --wa-danger: 0 84% 60%;
+  --wa-text-primary: 210 40% 96%;
+  --wa-text-muted: 215 16% 47%;
+
+  font-family: 'DM Sans', sans-serif;
+  background: hsl(var(--wa-bg-base));
+  color: hsl(var(--wa-text-primary));
+}
+
+.wa-dark h1, .wa-dark h2, .wa-dark h3 {
+  font-family: 'Syne', sans-serif;
+}
+
+.wa-dark ::-webkit-scrollbar { width: 4px; }
+.wa-dark ::-webkit-scrollbar-track { background: transparent; }
+.wa-dark ::-webkit-scrollbar-thumb { background: hsl(var(--wa-border)); border-radius: 4px; }
+
+.wa-dark .glow-blue { box-shadow: 0 0 12px hsla(217, 91%, 60%, 0.3); }
+.wa-dark .glow-green { box-shadow: 0 0 12px hsla(160, 84%, 39%, 0.3); }
+
+.wa-dark .wa-sidebar {
+  width: 60px;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  background: hsl(222 30% 5%);
+  border-right: 1px solid hsl(var(--wa-border));
+}
+.wa-dark .wa-sidebar:hover { width: 220px; }
+.wa-dark .wa-sidebar .wa-nav-label {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  transition: opacity 0.2s, width 0.2s;
+  white-space: nowrap;
+}
+.wa-dark .wa-sidebar:hover .wa-nav-label {
+  opacity: 1;
+  width: auto;
+  margin-left: 12px;
+}
+
+.wa-dark .wa-field-group {
+  background: hsl(var(--wa-bg-elevated));
+  border: 1px solid hsl(var(--wa-border));
+  border-radius: 10px;
+  padding: 12px 16px;
+  transition: border-color 0.2s;
+}
+.wa-dark .wa-field-group:focus-within {
+  border-color: hsl(var(--wa-accent-blue));
+}
+
+.wa-dark .wa-pill {
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: 1px solid hsl(var(--wa-border));
+  color: hsl(var(--wa-text-muted));
+  background: transparent;
+}
+.wa-dark .wa-pill:hover { background: hsl(var(--wa-bg-elevated)); }
+.wa-dark .wa-pill.active {
+  background: hsl(var(--wa-accent-blue));
+  border-color: hsl(var(--wa-accent-blue));
+  color: white;
+}
+
+.wa-dark .wa-card-surface {
+  background: hsl(var(--wa-bg-surface));
+  border: 1px solid hsl(var(--wa-border));
+  border-radius: 10px;
+}
+
+.wa-dark * {
+  transition: background-color 0.2s, border-color 0.2s, color 0.15s;
+}
+
+/* Portal do Cliente - alto contraste */
+html.portal-hc {
+  --background: 0 0% 0%;
+  --foreground: 60 100% 90%;
+  --card: 0 0% 5%;
+  --card-foreground: 60 100% 90%;
+  --primary: 55 100% 55%;
+  --primary-foreground: 0 0% 0%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 55 60% 80%;
+  --border: 55 100% 55%;
+  --input: 0 0% 10%;
+  --accent: 55 100% 55%;
+  --accent-foreground: 0 0% 0%;
+}
+
+/* ===== Modelos de Documentos — editor TipTap ===== */
+.modelo-regua {
+  height: 14px;
+  border: 1px solid hsl(var(--border));
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background:
+    repeating-linear-gradient(
+      to right,
+      hsl(var(--border)) 0 1px,
+      transparent 1px 1cm
+    ),
+    hsl(var(--muted));
+}
+
+.modelo-folha {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+  color: #111827;
+  box-shadow: 0 10px 30px -12px rgb(15 23 42 / 0.25), 0 2px 6px -2px rgb(15 23 42 / 0.12);
+  border-radius: 2px;
+  min-height: 29.7cm;
+}
+
+
+.modelo-marca-dagua {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 5rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgb(17 24 39 / 0.06);
+  transform: rotate(-30deg);
+  pointer-events: none;
+  user-select: none;
+}
+
+.modelo-timbre {
+  pointer-events: none;
+  user-select: none;
+}
+.modelo-timbre img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Timbre sangrado: ocupa a largura total da folha, colado no topo/base. */
+.modelo-timbre-sangria {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+.modelo-timbre-sangria > * {
+  margin: 0;
+}
+
+
+
+/* Tipografia do documento (fonte, tamanho, entrelinha, cor, parágrafos,
+   títulos, listas e tabelas) vem de src/lib/modelos/estiloDocumento.ts,
+   injetada por <EstiloDocumentoCss />. Aqui ficam só regras de interface. */
+.modelo-editor-prose {
+  position: relative;
+  min-height: 12cm;
+}
+.modelo-editor-prose .selectedCell { background: rgb(29 78 216 / 0.08); }
+
+/* Imagens: caixa com alça de redimensionamento e alinhamento próprio */
+.modelo-img-box {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 0.4rem 0;
+}
+.modelo-img-box[data-alinhamento="center"] { margin-left: auto; margin-right: auto; width: fit-content; }
+.modelo-img-box[data-alinhamento="right"] { margin-left: auto; width: fit-content; }
+.modelo-img-box img { display: block; max-width: 100%; height: auto; }
+.modelo-img-alca {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid hsl(var(--primary));
+  background: hsl(var(--background));
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.modelo-img-box:hover .modelo-img-alca,
+.ProseMirror-selectednode .modelo-img-alca { opacity: 1; }
+.modelo-img-box.ProseMirror-selectednode,
+.ProseMirror-selectednode > .modelo-img-box img { outline: 2px solid hsl(var(--primary) / 0.6); }
+
+/* Quebra de página explícita */
+.modelo-quebra-pagina {
+  position: relative;
+  height: 0;
+  margin: 1.1rem 0;
+  border-top: 1px dashed hsl(var(--primary) / 0.55);
+}
+.modelo-quebra-pagina::after {
+  content: "quebra de página";
+  position: absolute;
+  right: 0;
+  top: -0.7rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--primary) / 0.75);
+  background: #ffffff;
+  padding: 0 4px;
+}
+.modelo-quebra-pagina.ProseMirror-selectednode { border-top-color: hsl(var(--primary)); }
+
+
+/* Pílulas de variável — atômicas, coloridas pelo catálogo */
+.var-pill {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 9999px;
+  font-size: 0.85em;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  border: 1px solid transparent;
+}
+.var-pill-auto { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+.var-pill-manual { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+.var-pill-desconhecida { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+.ProseMirror-selectednode.var-pill { outline: 2px solid #1d4ed8; outline-offset: 1px; }
+
+/* Marcadores do gerador de documento: valor faltando é para ser visto */
+.var-vazia {
+  display: inline;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px dashed #f87171;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.var-vazia-foco {
+  animation: var-vazia-pisca 0.5s ease-in-out 3;
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+@keyframes var-vazia-pisca {
+  0%, 100% { background: #fee2e2; }
+  50% { background: #fca5a5; }
+}
+.var-preenchida { background: transparent; }
