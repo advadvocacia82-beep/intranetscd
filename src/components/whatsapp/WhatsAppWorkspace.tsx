@@ -1510,6 +1510,11 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
+        {!mine && m.group_sender_name && (
+          <div className="mb-1 text-xs font-semibold text-primary">
+            {m.group_sender_name}
+          </div>
+        )}
         {editing ? (
           <div className="space-y-2 min-w-[240px]">
             <textarea
@@ -1708,6 +1713,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const markAsRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastOpenedConversationRef = useRef<string | null>(null);
 
   // filter to comercial sector (cast for sector field not yet typed)
   const convs = useMemo(() => {
@@ -1767,17 +1773,9 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   // Ao abrir conversa: zera badge instantâneo + busca mensagens/perfil novos sem reload.
   useEffect(() => {
     if (!activeId) return;
+    if (lastOpenedConversationRef.current === activeId) return;
+    lastOpenedConversationRef.current = activeId;
     markAsRead.mutate(activeId);
-    supabase.functions
-      .invoke(cfg.syncMessagesFn, {
-        body: { conversation_id: activeId },
-        method: "POST",
-      })
-      .then(() => {
-        qc.invalidateQueries({ queryKey: ["whatsapp_messages", activeId] });
-        qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-      })
-      .catch(() => null);
 
     if (cfg.syncProfileFn) {
       supabase.functions
@@ -1790,7 +1788,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
         )
         .catch(() => null);
     }
-  }, [activeId, cfg.sector, cfg.syncMessagesFn, cfg.syncProfileFn, markAsRead, qc]);
+  }, [activeId, cfg.sector, cfg.syncProfileFn, markAsRead, qc]);
 
   useEffect(() => {
     supabase.functions.invoke("zapi-list-groups", {

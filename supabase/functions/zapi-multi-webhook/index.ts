@@ -21,6 +21,14 @@ function timingSafeEqual(
   return diff === 0;
 }
 
+function normalizeProviderTimestamp(value: unknown): string | null {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  const milliseconds = numeric > 1e12 ? numeric : numeric * 1000;
+  const parsed = new Date(milliseconds);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 // ─── Resolve sector a partir do instance_id do webhook ───────────────────────
 function resolveSectorFromInstance(
   instanceId: string | null,
@@ -298,14 +306,19 @@ serve(async (req) => {
       // Heurística LID: rawPhone marca @lid OU dígitos têm 15+ caracteres
       // (telefones internacionais válidos têm no máx 14, e LIDs do WhatsApp Business
       // companion costumam ter 15+ — ex: 115019308105883).
-      const looksLikeLidByLength = phoneDigits.length >= 15;
+      const payloadIsGroup =
+        payload.isGroup === true ||
+        payload.isGroupMessage === true ||
+        /@g\.us$/i.test(rawPhone) ||
+        /-group$/i.test(rawPhone);
+      const looksLikeLidByLength = !payloadIsGroup && phoneDigits.length >= 15;
       const hasLidMarker = /@lid\b/i.test(rawPhone);
       const isLid = (hasLidMarker && !phoneDigits) || looksLikeLidByLength;
       const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
         (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
         (looksLikeLidByLength ? phoneDigits : "") ||
         "").trim();
-      const phone = isLid ? "" : phoneDigits;
+      let phone = isLid ? "" : phoneDigits;
       const mediaCaption =
         payload.image?.caption ||
         payload.video?.caption ||
@@ -363,14 +376,14 @@ serve(async (req) => {
         (mediaType ? `[${mediaType} recebido]` : "");
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
-      const chatName = payload.chatName || payload.senderName || payload.pushName || null;
+      // Em mensagens fromMe, senderName é o escritório; chatName é o destinatário.
+      // Portanto, para resolver LID, nunca substituir chatName pelo remetente local.
+      const chatName = payload.chatName || (!payload.fromMe
+        ? payload.senderName || payload.pushName
+        : null) || null;
       // Detecta grupo: Z-API marca isGroup=true e/ou IDs de grupo (@g.us).
       // NÃO inferir grupo por comprimento — IDs @lid também têm 15+ dígitos.
-      const isGroup =
-        payload.isGroup === true ||
-        payload.isGroupMessage === true ||
-        /@g\.us$/i.test(rawPhone) ||
-        /-group$/i.test(rawPhone);
+      const isGroup = payloadIsGroup;
       // Para GRUPO: usa SEMPRE o nome/foto do grupo (chatName/groupPicture), independente de fromMe.
       // Para 1-a-1: senderName/pushName em fromMe=true é o nome do ESCRITÓRIO — ignorar.
       const groupName = isGroup
@@ -382,6 +395,24 @@ serve(async (req) => {
           payload.chatPhoto ||
           payload.photo ||
           null
+        : null;
+      const groupSenderName = isGroup && !fromMe
+        ? payload.senderName ||
+          payload.participantName ||
+          payload.pushName ||
+          payload.authorName ||
+          payload.notifyName ||
+          null
+        : null;
+      const groupSenderPhone = isGroup
+        ? String(
+            payload.participantPhone ||
+            payload.participant ||
+            payload.author ||
+            payload.senderPhone ||
+            payload.sender?.phone ||
+            "",
+          ).replace(/@(?:s\.whatsapp\.net|c\.us|lid)$/i, "").replace(/[^0-9]/g, "") || null
         : null;
       const senderName = isGroup
         ? groupName
@@ -399,6 +430,7 @@ serve(async (req) => {
           : null;
 
       if (!content || (!phone && !isLid)) {
+        await finishLog("skipped_no_content");
         return new Response(
           JSON.stringify({ ok: true, skipped: "no phone or content" }),
           {
@@ -423,12 +455,18 @@ serve(async (req) => {
           if (data) lidResolvedConv = data;
         }
         if (!lidResolvedConv && chatName) {
+          const normalizedChatName = String(chatName)
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9 ]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
           const { data } = await supabase
             .from("whatsapp_conversations")
             .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
             .eq("user_id", userId)
             .eq("sector", sector)
-            .ilike("contact_name", chatName)
+            .ilike("contact_name", `%${normalizedChatName || chatName}%`)
             .not("contact_phone", "is", null)
             .order("last_message_at", { ascending: false, nullsFirst: false })
             .limit(1)
@@ -446,12 +484,12 @@ serve(async (req) => {
         }
         if (!lidResolvedConv) {
           console.warn(
-            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — descartando`,
+            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — criando vínculo provisório`,
           );
-          return new Response(
-            JSON.stringify({ ok: true, skipped: "lid_unresolved", lid: lidDigits }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-          );
+          // O LID é um identificador oficial do WhatsApp. Persistir por ele evita
+          // perder mensagens enviadas pelo celular; quando o número real surgir,
+          // a conversa é vinculada sem classificar o registro como grupo.
+          phone = lidDigits;
         }
       }
 
@@ -485,6 +523,7 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
+          contact_lid: isLid ? lidDigits : null,
           zapi_instance_id: instanceId,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
@@ -543,6 +582,7 @@ serve(async (req) => {
           .eq("zapi_message_id", messageId)
           .maybeSingle();
         if (existing) {
+          await finishLog("duplicate");
           return new Response(
             JSON.stringify({ ok: true, skipped: "duplicate" }),
             {
@@ -553,7 +593,7 @@ serve(async (req) => {
       }
 
       // Save message
-      const { data: insertedMsg } = await supabase
+      const { data: insertedMsg, error: insertMessageError } = await supabase
         .from("whatsapp_messages")
         .insert({
           conversation_id: conv.id,
@@ -571,13 +611,22 @@ serve(async (req) => {
           sector,
           zapi_instance_id: instanceId,
           webhook_received_at: webhookReceivedAt,
-          provider_timestamp: payload.momment || payload.timestamp || null,
+          provider_timestamp: normalizeProviderTimestamp(payload.momment || payload.timestamp),
           persisted_at: new Date().toISOString(),
+          group_sender_name: groupSenderName,
+          group_sender_phone: groupSenderPhone,
         } as any)
         .select("id")
         .maybeSingle();
 
-      if (senderName || profilePicUrl) {
+      if (insertMessageError) {
+        console.error(
+          `[zapi-multi-webhook] message insert failed id=${messageId || "none"} sector=${sector}`,
+          insertMessageError,
+        );
+      }
+
+      if (!isGroup && (senderName || profilePicUrl)) {
         const { data: existingContact } = await supabase
           .from("whatsapp_contacts")
           .select("id, name, profile_picture_url")
@@ -775,6 +824,7 @@ serve(async (req) => {
       }
     }
 
+    await finishLog("ignored");
     return new Response(JSON.stringify({ ok: true, sector }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

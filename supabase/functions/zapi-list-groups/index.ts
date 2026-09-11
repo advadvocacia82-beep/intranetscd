@@ -73,6 +73,33 @@ serve(async (req) => {
       return true;
     });
 
+    // A listagem de chats nem sempre inclui foto e participantes. Completa os
+    // metadados pelo endpoint oficial de cada grupo, em paralelo e sem bloquear
+    // indefinidamente caso um grupo antigo já não esteja acessível.
+    await Promise.all(unique.map(async (group) => {
+      try {
+        const metadataRes = await fetch(
+          `${BASE_URL}/group-metadata/${encodeURIComponent(group.group_id)}`,
+          { headers: { "Client-Token": CLIENT_TOKEN } },
+        );
+        if (!metadataRes.ok) return;
+        const metadata = await metadataRes.json().catch(() => ({}));
+        group.group_name = metadata.subject || metadata.name || group.group_name;
+        group.group_photo =
+          metadata.image ||
+          metadata.photo ||
+          metadata.profilePicture ||
+          metadata.profilePictureUrl ||
+          group.group_photo;
+        group.participants = Array.isArray(metadata.participants)
+          ? metadata.participants
+          : group.participants;
+        group.participants_count = metadata.participantsCount ?? group.participants.length;
+      } catch (error) {
+        console.warn(`[zapi-list-groups] metadata unavailable group=${group.group_id}`, error);
+      }
+    }));
+
     let repaired = 0;
     if (body?.repair === true && unique.length > 0) {
       const supabaseUrl = Deno.env.get("SUPABASE_URL");

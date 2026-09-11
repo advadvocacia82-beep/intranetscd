@@ -1,18 +1,4 @@
-- [x] Corrigir todos os links públicos de Formulários para o domínio oficial
-- [x] Garantir rota pública /f/:token e redirecionamento seguro de links Preview
-- [x] Validar token informado sem login em desktop e celular
-- [x] Corrigir PDF→Word nos modos fiel e editável e validar com os arquivos disponíveis
-- [x] Corrigir Word→PDF preservando layout e avisos de assinatura
-- [x] Garantir download do último resultado concluído e isolamento de falhas
-- [x] Criar e executar testes de regressão e comparação visual
-- [ ] Validar especificamente PROCURACAO ALONSO.pdf (aguardando o arquivo original)
-- [x] Auditar e otimizar a geração de Modelos sem duplicar consultas
-- [x] Normalizar marcadores legados de modelos com backup e preservar formatação
-- [x] Corrigir impressão de Modelos com timbre, margens e quebras consistentes
-- [x] Tornar Cópia fiel o padrão de PDF→Word e endurecer a trava visual do modo editável
-- [x] Validar PDF→Word com comparação original, Word renderizado e PDF de retorno em documentos equivalentes
-- [x] Diagnosticar latência Z-API → webhook → banco → tela no WhatsApp Escritório
-- [x] Corrigir webhooks, grupos, mídias, deduplicação e separação por instância Z-API
-- [x] Ativar e validar atualização em tempo real, reconexão e sincronização incremental
-- [x] Reparar metadados dos grupos antigos sem alterar mensagens existentes
-- [ ] Executar testes reais de envio/recebimento individual, grupo e mídias (aguardando destinos controlados)
+- [x] Recadastrar webhooks Z-API do Escritório
+- [x] Corrigir identificação do remetente em mensagens de grupo
+- [ ] Medir webhook → gravação → tela em mensagem real controlada
+- [x] Validar grupos reais sem enviar mensagens
