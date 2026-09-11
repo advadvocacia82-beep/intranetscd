@@ -4,7 +4,7 @@ import { isWhatsAppNumericIdentity, whatsappDisplayName } from "@/lib/whatsapp-i
 describe("identidade do WhatsApp", () => {
   it("não exibe LID numérico como nome ou telefone", () => {
     expect(isWhatsAppNumericIdentity("192148431474868")).toBe(true);
-    expect(whatsappDisplayName("192148431474868", "192148431474868")).toBe("Contato sem nome informado");
+    expect(whatsappDisplayName("192148431474868", "192148431474868")).toBe("Contato aguardando identificação");
   });
 
   it("preserva nomes e telefones reais", () => {
