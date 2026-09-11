@@ -1,4 +1,4 @@
 - [x] Recadastrar webhooks Z-API do Escritório
 - [x] Corrigir identificação do remetente em mensagens de grupo
-- [x] Medir webhook → gravação → tela e reduzir atrasos
+- [ ] Medir webhook → gravação → tela em mensagem real controlada
 - [x] Validar grupos reais sem enviar mensagens
