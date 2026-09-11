@@ -16981,6 +16981,13 @@ export type Database = {
         }
         Returns: boolean
       }
+      internal_unread_counts: {
+        Args: never
+        Returns: {
+          conversation_id: string
+          unread_count: number
+        }[]
+      }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
       is_conversation_participant: {
         Args: { _conversation_id: string; _user_id: string }
