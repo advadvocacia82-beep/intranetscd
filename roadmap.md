@@ -6,3 +6,8 @@
 - [x] Garantir download do último resultado concluído e isolamento de falhas
 - [x] Criar e executar testes de regressão e comparação visual
 - [ ] Validar especificamente PROCURACAO ALONSO.pdf (aguardando o arquivo original)
+- [ ] Auditar e otimizar a geração de Modelos sem duplicar consultas
+- [ ] Normalizar marcadores legados de modelos com backup e preservar formatação
+- [ ] Corrigir impressão de Modelos com timbre, margens e quebras consistentes
+- [ ] Tornar Cópia fiel o padrão de PDF→Word e endurecer a trava visual do modo editável
+- [ ] Validar PDF→Word com comparação original, Word renderizado e PDF de retorno
