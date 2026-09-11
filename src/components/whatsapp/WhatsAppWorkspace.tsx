@@ -2247,3 +2247,22 @@ function Workspace({ extras }: { extras?: React.ReactNode }) {
     </div>
   );
 }
+
+/**
+ * Área de atendimento do WhatsApp — visual único usado pelo WhatsApp do
+ * escritório e pelo WhatsApp Comercial. Cada tela passa sua própria
+ * configuração, mantendo contas, conversas e históricos totalmente separados.
+ */
+export default function WhatsAppWorkspace({
+  config,
+  extras,
+}: {
+  config: WhatsAppSetorConfig;
+  extras?: React.ReactNode;
+}) {
+  return (
+    <ConfigCtx.Provider value={config}>
+      <Workspace extras={extras} />
+    </ConfigCtx.Provider>
+  );
+}
