@@ -15712,6 +15712,7 @@ export type Database = {
         Row: {
           agent_id: string | null
           ai_disabled: boolean
+          canonical_chat_id: string | null
           channel: string
           channel_page_id: string | null
           channel_user_id: string | null
@@ -15723,6 +15724,7 @@ export type Database = {
           group_id: string | null
           group_metadata_updated_at: string | null
           group_participants: Json
+          hidden_due_to_merge: boolean
           id: string
           is_archived: boolean
           is_favorite: boolean
@@ -15734,6 +15736,9 @@ export type Database = {
           last_message_at: string | null
           lead_id: string | null
           lead_status: string | null
+          merge_reason: string | null
+          merged_at: string | null
+          merged_into_id: string | null
           profile_picture_url: string | null
           sector: string
           unread_count: number
@@ -15744,6 +15749,7 @@ export type Database = {
         Insert: {
           agent_id?: string | null
           ai_disabled?: boolean
+          canonical_chat_id?: string | null
           channel?: string
           channel_page_id?: string | null
           channel_user_id?: string | null
@@ -15755,6 +15761,7 @@ export type Database = {
           group_id?: string | null
           group_metadata_updated_at?: string | null
           group_participants?: Json
+          hidden_due_to_merge?: boolean
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
@@ -15766,6 +15773,9 @@ export type Database = {
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
+          merge_reason?: string | null
+          merged_at?: string | null
+          merged_into_id?: string | null
           profile_picture_url?: string | null
           sector?: string
           unread_count?: number
@@ -15776,6 +15786,7 @@ export type Database = {
         Update: {
           agent_id?: string | null
           ai_disabled?: boolean
+          canonical_chat_id?: string | null
           channel?: string
           channel_page_id?: string | null
           channel_user_id?: string | null
@@ -15787,6 +15798,7 @@ export type Database = {
           group_id?: string | null
           group_metadata_updated_at?: string | null
           group_participants?: Json
+          hidden_due_to_merge?: boolean
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
@@ -15798,6 +15810,9 @@ export type Database = {
           last_message_at?: string | null
           lead_id?: string | null
           lead_status?: string | null
+          merge_reason?: string | null
+          merged_at?: string | null
+          merged_into_id?: string | null
           profile_picture_url?: string | null
           sector?: string
           unread_count?: number
@@ -15811,6 +15826,27 @@ export type Database = {
             columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "whatsapp_ai_agents_pack"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversations_merged_into_id_fkey"
+            columns: ["merged_into_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_conversations"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversations_merged_into_id_fkey"
+            columns: ["merged_into_id"]
+            isOneToOne: false
+            referencedRelation: "commercial_wa_messages"
+            referencedColumns: ["lead_id"]
+          },
+          {
+            foreignKeyName: "whatsapp_conversations_merged_into_id_fkey"
+            columns: ["merged_into_id"]
+            isOneToOne: false
+            referencedRelation: "whatsapp_conversations"
             referencedColumns: ["id"]
           },
         ]
@@ -17018,6 +17054,18 @@ export type Database = {
           hash_original: string
           iniciais_cliente: string
           intensidade: string
+        }[]
+      }
+      wa_repair_dry_run: {
+        Args: { p_sector?: string }
+        Returns: {
+          candidate_type: string
+          sector: string
+          source_conversation_id: string
+          source_messages: number
+          target_conversation_id: string
+          target_messages: number
+          technical_key: string
         }[]
       }
       whatsapp_first_contact_conversation_ids: {
