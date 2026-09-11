@@ -1007,14 +1007,16 @@ export default function Mensagens() {
                             )}
                           >
                             {!isMe && activeConversation.is_group && (
-                              <p className="text-[11px] font-semibold mb-1 text-primary">
-                                {msg.sender?.full_name || "Conta removida"}
-                              </p>
-                              {(msg.sender?.cargo || msg.sender?.setor) && (
-                                <p className="mb-1 text-[10px] text-muted-foreground">
-                                  {[msg.sender.cargo, msg.sender.setor].filter(Boolean).join(" · ")}
+                              <div className="mb-1">
+                                <p className="text-[11px] font-semibold text-primary">
+                                  {msg.sender?.full_name || "Conta removida"}
                                 </p>
-                              )}
+                                {(msg.sender?.cargo || msg.sender?.setor) && (
+                                  <p className="text-[10px] text-muted-foreground">
+                                    {[msg.sender.cargo, msg.sender.setor].filter(Boolean).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
                             )}
                             {msg.reply_to && (
                               <div
