@@ -53,6 +53,7 @@ import {
   Mic,
   Square,
   MoreVertical,
+  ChevronLeft,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
