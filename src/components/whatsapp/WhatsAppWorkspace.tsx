@@ -2122,7 +2122,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                     })
                   }
                 >
-                  <SelectTrigger className="h-8 w-[220px] text-xs">
+                  <SelectTrigger className="h-8 w-[220px] text-xs hidden md:flex">
                     <SelectValue placeholder="Agente da conversa" />
                   </SelectTrigger>
                   <SelectContent>
@@ -2152,7 +2152,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   asChild
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5"
+                  className="h-8 gap-1.5 hidden md:inline-flex"
                 >
                   <Link to={cfg.agentesLink}>
                     <Settings className="h-3.5 w-3.5" /> Agentes
