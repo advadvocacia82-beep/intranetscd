@@ -15929,6 +15929,8 @@ export type Database = {
           created_at: string
           delivered_at: string | null
           edited_at: string | null
+          group_sender_name: string | null
+          group_sender_phone: string | null
           id: string
           is_ai_response: boolean
           is_from_contact: boolean
@@ -15957,6 +15959,8 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           edited_at?: string | null
+          group_sender_name?: string | null
+          group_sender_phone?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
@@ -15985,6 +15989,8 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           edited_at?: string | null
+          group_sender_name?: string | null
+          group_sender_phone?: string | null
           id?: string
           is_ai_response?: boolean
           is_from_contact?: boolean
