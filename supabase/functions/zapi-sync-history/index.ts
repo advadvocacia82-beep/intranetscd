@@ -199,9 +199,11 @@ serve(async (req) => {
     return new Response(JSON.stringify({
       ok: errors.length === 0,
       sector,
+      ranAt: new Date().toISOString(),
       chatsScanned: chats.length,
       conversationsImported,
       conversationsUpdated,
+      conversationsTouched: conversationsImported + conversationsUpdated,
       messagesImported,
       errors,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
