@@ -26,7 +26,6 @@ export interface ConversationParticipant {
     full_name: string;
     avatar_url: string | null;
     cargo?: string | null;
-    setor?: string | null;
   };
 }
 
@@ -45,7 +44,6 @@ export interface Message {
     full_name: string;
     avatar_url: string | null;
     cargo?: string | null;
-    setor?: string | null;
   };
 }
 
@@ -96,7 +94,7 @@ export const useMessaging = () => {
       const userIds = [...new Set(((allParticipants as any[]) || []).map((p) => p.user_id))];
       const { data: profiles } = await supabase
         .from("profiles")
-         .select("user_id, full_name, avatar_url, cargo, setor")
+         .select("user_id, full_name, avatar_url, cargo")
         .in("user_id", userIds);
 
        const lastMessages = await Promise.all(conversationIds.map(async (conversationId) => {
@@ -185,14 +183,14 @@ export const useMessaging = () => {
         const senderIds = [...new Set(msgs.map((m) => m.sender_id))];
         const { data: profiles } = await supabase
           .from("profiles")
-           .select("user_id, full_name, avatar_url, cargo, setor")
+           .select("user_id, full_name, avatar_url, cargo")
           .in("user_id", senderIds);
 
         const enriched = msgs.map((msg) => {
           const reply = msg.reply_to_id ? msgs.find((m) => m.id === msg.reply_to_id) : null;
           const findP = (uid: string) => {
             const p = (profiles as any[])?.find((pr) => pr.user_id === uid);
-             return p ? { id: p.user_id, full_name: p.full_name, avatar_url: p.avatar_url, cargo: p.cargo, setor: p.setor } : undefined;
+             return p ? { id: p.user_id, full_name: p.full_name, avatar_url: p.avatar_url, cargo: p.cargo } : undefined;
           };
           return {
             ...msg,
@@ -500,11 +498,11 @@ export const useMessaging = () => {
           if (currentActive && newMsg.conversation_id === currentActive.id) {
             const { data: prof } = await supabase
               .from("profiles")
-               .select("user_id, full_name, avatar_url, cargo, setor")
+               .select("user_id, full_name, avatar_url, cargo")
               .eq("user_id", newMsg.sender_id)
               .single();
             const senderProfile = prof
-               ? { id: (prof as any).user_id, full_name: (prof as any).full_name, avatar_url: (prof as any).avatar_url, cargo: (prof as any).cargo, setor: (prof as any).setor }
+               ? { id: (prof as any).user_id, full_name: (prof as any).full_name, avatar_url: (prof as any).avatar_url, cargo: (prof as any).cargo }
               : undefined;
              setMessages((prev) => {
               if (prev.some((m) => m.id === newMsg.id)) return prev;

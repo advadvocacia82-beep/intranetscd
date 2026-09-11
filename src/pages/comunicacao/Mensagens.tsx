@@ -44,7 +44,6 @@ interface UserProfile {
   full_name: string;
   avatar_url: string | null;
   cargo?: string | null;
-  setor?: string | null;
 }
 
 interface MessageTemplate {
@@ -1011,9 +1010,9 @@ export default function Mensagens() {
                                 <p className="text-[11px] font-semibold text-primary">
                                   {msg.sender?.full_name || "Conta removida"}
                                 </p>
-                                {(msg.sender?.cargo || msg.sender?.setor) && (
+                                {msg.sender?.cargo && (
                                   <p className="text-[10px] text-muted-foreground">
-                                    {[msg.sender.cargo, msg.sender.setor].filter(Boolean).join(" · ")}
+                                    {msg.sender.cargo}
                                   </p>
                                 )}
                               </div>

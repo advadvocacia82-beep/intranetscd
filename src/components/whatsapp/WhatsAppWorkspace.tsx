@@ -1990,6 +1990,16 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 <ZapiTestConnectionButton />
                 {cfg.diagnosticsFn && <DiagnosticsButton />}
                 {cfg.qrFn && <SetupWebhookButton />}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-2"
+                  onClick={repairGroups}
+                  disabled={repairingGroups}
+                >
+                  {repairingGroups ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  <span className="text-xs">Reparar identificação dos grupos</span>
+                </Button>
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
