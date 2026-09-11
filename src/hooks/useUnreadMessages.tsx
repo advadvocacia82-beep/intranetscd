@@ -31,23 +31,11 @@ export function useUnreadMessages() {
       .select("id, name, is_group, updated_at")
       .in("id", convIds);
 
-    const oldestRead = (parts as any[]).reduce(
-      (oldest, part) => part.last_read_at && part.last_read_at < oldest ? part.last_read_at : oldest,
-      "1970-01-01",
+    const { data: unreadRows, error: unreadError } = await (supabase.rpc as any)("internal_unread_counts");
+    if (unreadError) console.error("internal_unread_counts error:", unreadError);
+    const counts = new Map<string, number>(
+      ((unreadRows as any[]) || []).map((row) => [row.conversation_id, Number(row.unread_count || 0)]),
     );
-    const { data: unreadRows } = await supabase
-      .from("messages" as any)
-      .select("conversation_id, sender_id, created_at")
-      .in("conversation_id", convIds)
-      .neq("sender_id", user.id)
-      .gt("created_at", oldestRead);
-    const counts = new Map<string, number>();
-    for (const row of (unreadRows as any[]) || []) {
-      const part = (parts as any[]).find((item) => item.conversation_id === row.conversation_id);
-      if (new Date(row.created_at) > new Date(part?.last_read_at || "1970-01-01")) {
-        counts.set(row.conversation_id, (counts.get(row.conversation_id) || 0) + 1);
-      }
-    }
 
     let sum = 0;
     const list: typeof perConversation = [];
