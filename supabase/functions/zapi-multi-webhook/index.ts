@@ -376,7 +376,11 @@ serve(async (req) => {
         (mediaType ? `[${mediaType} recebido]` : "");
       const messageId = payload.messageId || payload.id || null;
       const fromMe = payload.fromMe === true;
-      const chatName = payload.chatName || payload.senderName || payload.pushName || null;
+      // Em mensagens fromMe, senderName é o escritório; chatName é o destinatário.
+      // Portanto, para resolver LID, nunca substituir chatName pelo remetente local.
+      const chatName = payload.chatName || (!payload.fromMe
+        ? payload.senderName || payload.pushName
+        : null) || null;
       // Detecta grupo: Z-API marca isGroup=true e/ou IDs de grupo (@g.us).
       // NÃO inferir grupo por comprimento — IDs @lid também têm 15+ dígitos.
       const isGroup = payloadIsGroup;
@@ -450,12 +454,18 @@ serve(async (req) => {
           if (data) lidResolvedConv = data;
         }
         if (!lidResolvedConv && chatName) {
+          const normalizedChatName = String(chatName)
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9 ]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
           const { data } = await supabase
             .from("whatsapp_conversations")
             .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
             .eq("user_id", userId)
             .eq("sector", sector)
-            .ilike("contact_name", chatName)
+            .ilike("contact_name", `%${normalizedChatName || chatName}%`)
             .not("contact_phone", "is", null)
             .order("last_message_at", { ascending: false, nullsFirst: false })
             .limit(1)
