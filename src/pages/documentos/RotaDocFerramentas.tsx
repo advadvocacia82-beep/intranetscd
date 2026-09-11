@@ -12,6 +12,11 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { saveAs } from "file-saver";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Wrench, Combine, Scissors, Minimize2, FileType2, FileText, Image as ImageIcon,
   Images, RotateCw, Trash2, ArrowLeftRight, Hash, Droplets, Lock, ScanText,
@@ -111,6 +116,9 @@ export default function RotaDocFerramentas() {
   const [quality, setQuality] = useState(0.6);
   const [imgFormat, setImgFormat] = useState<"jpeg" | "png">("jpeg");
   const [modoWord, setModoWord] = useState<ops.ModoPdfWord>("fiel");
+  const [detectarTimbre, setDetectarTimbre] = useState(true);
+  /** Resultado pronto que aguarda o "sim" do usuário por causa da diferença visual. */
+  const [confirmacao, setConfirmacao] = useState<ResultFile[] | null>(null);
   const [angle, setAngle] = useState("90");
   const [posicao, setPosicao] = useState<ops.Posicao>("rodape-centro");
   const [numDe, setNumDe] = useState(1);
@@ -190,6 +198,7 @@ export default function RotaDocFerramentas() {
     setPaginaPreview(0);
     setImagemEditada(null);
     setAbrirRecorte(false);
+    setConfirmacao(null);
   };
 
   // Miniaturas para seleção/ordenação
@@ -290,7 +299,7 @@ export default function RotaDocFerramentas() {
       case "word-pdf":
         return [await ops.wordToPdf(arquivo, onProgress, sinal)];
       case "pdf-word":
-        return [await ops.pdfToWord(arquivo, modoWord, onProgress, sinal)];
+        return [await ops.pdfToWord(arquivo, modoWord, onProgress, sinal, { detectarCabecalho: detectarTimbre })];
       case "img-pdf":
         return [await ops.imagesToPdf(files, onProgress)];
       case "pdf-img":
@@ -350,6 +359,7 @@ export default function RotaDocFerramentas() {
     setBusy(true);
     setPct(1);
     setResults([]);
+    setConfirmacao(null);
     setPrevia(null);
     const idExecucao = execucaoRef.current + 1;
     execucaoRef.current = idExecucao;
@@ -364,8 +374,13 @@ export default function RotaDocFerramentas() {
         throw new Error("O arquivo final não foi gerado. Nenhum download foi liberado.");
       }
       if (idExecucao !== execucaoRef.current || controle.signal.aborted) return;
-      setResults(out);
       setPct(100);
+      // Diferença visual não descarta mais o arquivo: perguntamos ao usuário.
+      if (out.some((r) => r.avisoFidelidade)) {
+        setConfirmacao(out);
+        return;
+      }
+      setResults(out);
       toast.success("Pronto! Confira o resultado antes de baixar.");
     } catch (e) {
       if (foiCancelado(e)) {
@@ -533,12 +548,25 @@ export default function RotaDocFerramentas() {
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="fiel">Cópia fiel — recomendada</SelectItem>
-                <SelectItem value="editavel">Word editável — sujeito à conferência</SelectItem>
+                <SelectItem value="editavel">Word editável — texto que você pode alterar</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              A cópia fiel mantém cada página como no PDF. O Word editável só será liberado se a comparação visual for aprovada; OCR é usado apenas em páginas escaneadas.
+              A cópia fiel mantém cada página igual ao PDF. O Word editável reconstrói o texto com negrito, itálico, fonte,
+              tabelas e timbre; se ficar diferente do original, avisamos e você escolhe se quer usar. OCR só em páginas escaneadas.
             </p>
+            {modoWord === "editavel" && (
+              <div className="flex items-start justify-between gap-3 rounded-xl border p-3">
+                <div>
+                  <Label className="text-sm">Separar timbre e rodapé</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Coloca a logomarca do topo e a faixa de contatos do pé nas áreas de cabeçalho e rodapé do Word.
+                    Desligue se o documento não tiver timbre.
+                  </p>
+                </div>
+                <Switch checked={detectarTimbre} onCheckedChange={setDetectarTimbre} />
+              </div>
+            )}
             <p className="text-xs text-amber-600">
               A conversão cria outro arquivo. Assinaturas digitais, como Gov.br, podem perder a validade criptográfica.
             </p>
@@ -1256,6 +1284,31 @@ export default function RotaDocFerramentas() {
         />
         </ErrorBoundary>
       )}
+
+      <AlertDialog open={Boolean(confirmacao)} onOpenChange={(aberto) => { if (!aberto) setConfirmacao(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>O resultado ficou diferente do original</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmacao?.find((r) => r.avisoFidelidade)?.avisoFidelidade}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => { setConfirmacao(null); setPct(0); }}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmacao) {
+                  setResults(confirmacao);
+                  toast.success("Arquivo liberado. Confira antes de baixar.");
+                }
+                setConfirmacao(null);
+              }}
+            >
+              Sim, usar assim
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </ModulePage>
   );
 }
