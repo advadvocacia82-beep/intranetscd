@@ -20,7 +20,7 @@ import {
 import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
-import { checarCancelamento } from "@/lib/rotadoc-guard";
+import { checarCancelamento, foiCancelado } from "@/lib/rotadoc-guard";
 import { pdfParaWordHibrido } from "@/lib/rotadoc-pdf2word";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
@@ -36,6 +36,10 @@ export interface ResultFile {
   bytesOriginal?: number;
   /** Observação exibida ao usuário (ex.: motivo de não comprimir mais). */
   nota?: string;
+  /** Aviso que exige confirmação do usuário antes de usar o resultado. */
+  avisoFidelidade?: string;
+  /** Diferença média medida contra o original (0 a 1), quando conferida. */
+  diferencaVisual?: number;
 }
 
 const buf = (f: File | Blob) => f.arrayBuffer();
@@ -322,12 +326,13 @@ function coletarTextoDom(el: HTMLElement, rect: DOMRect): TextoPagina[] {
   return itens;
 }
 
-async function renderDocxPages(
+/** Renderiza o .docx fora da tela e entrega cada página do documento. */
+async function comDocxRenderizado<T>(
   file: File,
-  onProgress?: Progress,
-  signal?: AbortSignal,
-  onPage?: (p: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }) => Promise<void>,
-) {
+  onProgress: Progress | undefined,
+  signal: AbortSignal | undefined,
+  cb: (el: HTMLElement, rect: DOMRect, indice: number, total: number) => Promise<T>,
+): Promise<T[]> {
   const wrapper = document.createElement("div");
   wrapper.style.position = "fixed";
   wrapper.style.left = "-100000px";
@@ -358,51 +363,238 @@ async function renderDocxPages(
     await new Promise((resolve) => window.setTimeout(resolve, 150));
     const pageElements = Array.from(wrapper.querySelectorAll<HTMLElement>("section.docx"));
     const targets = pageElements.length ? pageElements : [wrapper];
-    const pages: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }[] = [];
+    const saida: T[] = [];
 
     for (let i = 0; i < targets.length; i++) {
       checarCancelamento(signal);
       const el = targets[i];
-      const rect = el.getBoundingClientRect();
-      const textos = coletarTextoDom(el, rect);
-      const canvas = await html2canvas(el, {
-        backgroundColor: "#ffffff",
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        imageTimeout: 0,
-        logging: false,
-        onclone: (doc) => {
-          doc.querySelectorAll<HTMLElement>("section.docx, .docx-wrapper").forEach((s) => {
-            s.style.overflow = "visible";
-            s.style.boxShadow = "none";
-          });
-        },
-        width: Math.ceil(rect.width),
-        height: Math.ceil(rect.height),
-        windowWidth: Math.ceil(rect.width),
-        windowHeight: Math.ceil(rect.height),
-      });
-      const pagina = {
-        bytes: dataUrlToBytes(canvas.toDataURL("image/png")),
-        widthPt: rect.width * POINTS_PER_CSS_PX,
-        heightPt: rect.height * POINTS_PER_CSS_PX,
-        textos,
-      };
-      liberarCanvas(canvas);
-      // Com onPage a página é gravada e descartada na hora: arquivos grandes
-      // não acumulam todas as imagens na memória.
-      if (onPage) await onPage(pagina);
-      else pages.push(pagina);
+      saida.push(await cb(el, el.getBoundingClientRect(), i, targets.length));
       onProgress?.(10 + ((i + 1) / targets.length) * 85, `Preservando página ${i + 1}/${targets.length}`);
       await respirar();
     }
-
-    if (!onPage && !pages.length) throw new Error("Não foi possível renderizar o Word");
-    return pages;
+    return saida;
   } finally {
     wrapper.remove();
   }
+}
+
+async function renderDocxPages(
+  file: File,
+  onProgress?: Progress,
+  signal?: AbortSignal,
+  onPage?: (p: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }) => Promise<void>,
+) {
+  const pages: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }[] = [];
+  await comDocxRenderizado(file, onProgress, signal, async (el, rect) => {
+    const textos = coletarTextoDom(el, rect);
+    const canvas = await html2canvas(el, {
+      backgroundColor: "#ffffff",
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      imageTimeout: 0,
+      logging: false,
+      onclone: (doc) => {
+        doc.querySelectorAll<HTMLElement>("section.docx, .docx-wrapper").forEach((s) => {
+          s.style.overflow = "visible";
+          s.style.boxShadow = "none";
+        });
+      },
+      width: Math.ceil(rect.width),
+      height: Math.ceil(rect.height),
+      windowWidth: Math.ceil(rect.width),
+      windowHeight: Math.ceil(rect.height),
+    });
+    const pagina = {
+      bytes: dataUrlToBytes(canvas.toDataURL("image/png")),
+      widthPt: rect.width * POINTS_PER_CSS_PX,
+      heightPt: rect.height * POINTS_PER_CSS_PX,
+      textos,
+    };
+    liberarCanvas(canvas);
+    // Com onPage a página é gravada e descartada na hora: arquivos grandes
+    // não acumulam todas as imagens na memória.
+    if (onPage) await onPage(pagina);
+    else pages.push(pagina);
+  });
+  if (!onPage && !pages.length) throw new Error("Não foi possível renderizar o Word");
+  return pages;
+}
+
+/* ------------------- leitura nativa do Word (sem "foto") ------------------ */
+
+interface CorRgb { r: number; g: number; b: number }
+
+interface PalavraPdf {
+  texto: string;
+  xPt: number;
+  baseYPt: number;
+  sizePt: number;
+  bold: boolean;
+  italic: boolean;
+  familia: "serif" | "sans" | "mono";
+  cor: CorRgb;
+  larguraPt: number;
+}
+
+interface FormaPdf {
+  xPt: number;
+  yPt: number;
+  wPt: number;
+  hPt: number;
+  cor: CorRgb;
+}
+
+interface ImagemPdf {
+  dataUrl: string;
+  xPt: number;
+  yPt: number;
+  wPt: number;
+  hPt: number;
+}
+
+export interface PaginaNativa {
+  widthPt: number;
+  heightPt: number;
+  palavras: PalavraPdf[];
+  fundos: FormaPdf[];
+  tracos: FormaPdf[];
+  imagens: ImagemPdf[];
+}
+
+function corCss(valor: string): CorRgb | null {
+  const m = valor.match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const p = m[1].split(",").map((v) => parseFloat(v.trim()));
+  const alfa = p.length > 3 ? p[3] : 1;
+  if (!Number.isFinite(alfa) || alfa < 0.08) return null;
+  return { r: (p[0] || 0) / 255, g: (p[1] || 0) / 255, b: (p[2] || 0) / 255 };
+}
+
+const quaseBranco = (c: CorRgb) => c.r > 0.97 && c.g > 0.97 && c.b > 0.97;
+
+/**
+ * Lê o Word já renderizado e devolve TEXTO, IMAGENS e TRAÇOS com posição real.
+ * É o que permite gerar um PDF nativo (texto de verdade, leve e imprimível),
+ * em vez de uma fotografia da página.
+ */
+function coletarPaginaNativa(el: HTMLElement, rect: DOMRect): PaginaNativa {
+  const palavras: PalavraPdf[] = [];
+  const fundos: FormaPdf[] = [];
+  const tracos: FormaPdf[] = [];
+  const imagens: ImagemPdf[] = [];
+  const paraPt = (v: number) => v * POINTS_PER_CSS_PX;
+  const topoPt = (bottom: number) => paraPt(rect.bottom - bottom);
+
+  for (const node of Array.from(el.querySelectorAll<HTMLElement>("*"))) {
+    const r = node.getBoundingClientRect();
+    if (r.width < 0.5 || r.height < 0.5) continue;
+    const st = getComputedStyle(node);
+    if (st.visibility === "hidden" || st.display === "none" || parseFloat(st.opacity || "1") < 0.05) continue;
+
+    if (node instanceof HTMLImageElement) {
+      if (node.src) {
+        imagens.push({
+          dataUrl: node.src,
+          xPt: paraPt(r.left - rect.left),
+          yPt: topoPt(r.bottom),
+          wPt: paraPt(r.width),
+          hPt: paraPt(r.height),
+        });
+      }
+      continue;
+    }
+
+    const fundo = corCss(st.backgroundColor || "");
+    if (fundo && !quaseBranco(fundo)) {
+      fundos.push({
+        xPt: paraPt(r.left - rect.left),
+        yPt: topoPt(r.bottom),
+        wPt: paraPt(r.width),
+        hPt: paraPt(r.height),
+        cor: fundo,
+      });
+    }
+
+    const lados: Array<["Top" | "Bottom" | "Left" | "Right", number, number, number, number]> = [
+      ["Top", r.left - rect.left, rect.bottom - r.top, r.width, 0],
+      ["Bottom", r.left - rect.left, rect.bottom - r.bottom, r.width, 0],
+      ["Left", r.left - rect.left, rect.bottom - r.bottom, 0, r.height],
+      ["Right", r.right - rect.left, rect.bottom - r.bottom, 0, r.height],
+    ];
+    for (const [lado, x, y, w, h] of lados) {
+      const largura = parseFloat(st.getPropertyValue(`border-${lado.toLowerCase()}-width`) || "0");
+      const estilo = st.getPropertyValue(`border-${lado.toLowerCase()}-style`);
+      if (!largura || largura < 0.4 || estilo === "none" || estilo === "hidden") continue;
+      const cor = corCss(st.getPropertyValue(`border-${lado.toLowerCase()}-color`) || "");
+      if (!cor || quaseBranco(cor)) continue;
+      const esp = paraPt(largura);
+      tracos.push({
+        xPt: paraPt(x),
+        yPt: paraPt(y) - (h ? paraPt(h) : 0) + (h ? 0 : -esp / 2),
+        wPt: w ? paraPt(w) : esp,
+        hPt: h ? paraPt(h) : esp,
+        cor,
+      });
+    }
+  }
+
+  // palavra por palavra: cada uma medida na posição exata em que o Word desenhou
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const bruto = node.nodeValue || "";
+    const pai = node.parentElement;
+    if (bruto.trim() && pai) {
+      const st = getComputedStyle(pai);
+      const sizePt = paraPt(parseFloat(st.fontSize || "12") || 12);
+      const peso = parseInt(st.fontWeight || "400", 10);
+      const bold = peso >= 600 || st.fontWeight === "bold";
+      const italic = /italic|oblique/.test(st.fontStyle || "");
+      const fam = (st.fontFamily || "").toLowerCase();
+      const familia: PalavraPdf["familia"] = /mono|courier|consol/.test(fam)
+        ? "mono"
+        : /times|serif|georgia|garamond|cambria|book/.test(fam) && !/sans/.test(fam)
+          ? "serif"
+          : "sans";
+      const cor = corCss(st.color || "") ?? { r: 0, g: 0, b: 0 };
+      const regex = /\S+/g;
+      let m: RegExpExecArray | null;
+      while ((m = regex.exec(bruto))) {
+        try {
+          const range = document.createRange();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const caixa = range.getClientRects()[0];
+          range.detach?.();
+          if (!caixa || caixa.width < 0.3) continue;
+          palavras.push({
+            texto: m[0],
+            xPt: paraPt(caixa.left - rect.left),
+            baseYPt: topoPt(caixa.bottom) + sizePt * 0.2,
+            sizePt,
+            bold,
+            italic,
+            familia,
+            cor,
+            larguraPt: paraPt(caixa.width),
+          });
+        } catch {
+          /* trecho sem geometria não impede a conversão */
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+
+  return {
+    widthPt: paraPt(rect.width),
+    heightPt: paraPt(rect.height),
+    palavras,
+    fundos,
+    tracos,
+    imagens,
+  };
 }
 
 export function baseName(name: string) {
@@ -650,12 +842,17 @@ export async function compressPdf(
 
 /* ---------------------------- 4. Word → PDF ------------------------------ */
 /**
- * CAUSA RAIZ CORRIGIDA: a conversão gerava apenas uma "foto" de cada página,
- * então o PDF saía sem nenhum texto (não dava para pesquisar, copiar nem
- * validar assinatura textual). Agora mantemos a imagem fiel da página
- * (timbre, logotipo, assinaturas, tabelas, fontes, margens e ordem das
- * páginas) e escrevemos por cima uma camada de texto invisível na posição
- * exata de cada trecho — o resultado fica idêntico ao Word e pesquisável.
+ * CAUSA RAIZ CORRIGIDA (duas vezes):
+ *  1) a versão original gerava só uma "foto" da página — PDF pesado, sem texto,
+ *     ruim para imprimir;
+ *  2) a versão seguinte mantinha a foto e escrevia texto invisível por cima —
+ *     continuava pesado e a seleção de texto saía desalinhada.
+ *
+ * Agora o PDF é NATIVO: cada palavra é escrita como texto de verdade na posição
+ * exata em que o Word a desenhou, as imagens (timbre, logomarca, assinatura)
+ * entram como imagem e as bordas/fundos de tabela são desenhados como vetor.
+ * Resultado: leve, pesquisável, imprime bem. Se o documento não tiver texto
+ * legível (ex.: só imagens), voltamos automaticamente à página como imagem.
  */
 export async function wordToPdf(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<ResultFile> {
   if (/\.doc$/i.test(file.name) && !/\.docx$/i.test(file.name)) {
@@ -664,38 +861,115 @@ export async function wordToPdf(file: File, onProgress?: Progress, signal?: Abor
     );
   }
   const pdf = await PDFDocument.create();
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const fontes = {
+    "sans": { normal: StandardFonts.Helvetica, bold: StandardFonts.HelveticaBold, italic: StandardFonts.HelveticaOblique, boldItalic: StandardFonts.HelveticaBoldOblique },
+    "serif": { normal: StandardFonts.TimesRoman, bold: StandardFonts.TimesRomanBold, italic: StandardFonts.TimesRomanItalic, boldItalic: StandardFonts.TimesRomanBoldItalic },
+    "mono": { normal: StandardFonts.Courier, bold: StandardFonts.CourierBold, italic: StandardFonts.CourierOblique, boldItalic: StandardFonts.CourierBoldOblique },
+  } as const;
+  const cache = new Map<string, Awaited<ReturnType<typeof pdf.embedFont>>>();
+  const fonteDe = async (familia: keyof typeof fontes, bold: boolean, italic: boolean) => {
+    const variante = bold && italic ? "boldItalic" : bold ? "bold" : italic ? "italic" : "normal";
+    const chave = `${familia}-${variante}`;
+    let f = cache.get(chave);
+    if (!f) {
+      f = await pdf.embedFont(fontes[familia][variante]);
+      cache.set(chave, f);
+    }
+    return f;
+  };
+  // WinAnsi não cobre todo o Unicode: trocamos apenas o que não existe na fonte
+  const limparTexto = (t: string) =>
+    t
+      .replace(/[\u2018\u2019\u201A]/g, "'")
+      .replace(/[\u201C\u201D\u201E]/g, '"')
+      .replace(/[\u2013\u2014]/g, "-")
+      .replace(/\u2026/g, "...")
+      .replace(/\u00A0/g, " ")
+      // eslint-disable-next-line no-control-regex
+      .replace(/[^\x09\x20-\x7E\u00A0-\u00FF\u20AC]/g, "");
 
-  await renderDocxPages(file, onProgress, signal, async (pagina) => {
-    const page = pdf.addPage([pagina.widthPt, pagina.heightPt]);
-    const image = await pdf.embedPng(pagina.bytes);
-    page.drawImage(image, { x: 0, y: 0, width: pagina.widthPt, height: pagina.heightPt });
-    for (const t of pagina.textos) {
-      const limpo = t.texto.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
-      if (!limpo) continue;
+  let totalPalavras = 0;
+  const paginas = await comDocxRenderizado(file, onProgress, signal, async (el, rect) =>
+    coletarPaginaNativa(el, rect),
+  );
+
+  for (const p of paginas) {
+    checarCancelamento(signal);
+    const page = pdf.addPage([p.widthPt, p.heightPt]);
+    for (const f of p.fundos) {
+      page.drawRectangle({ x: f.xPt, y: f.yPt, width: f.wPt, height: f.hPt, color: rgb(f.cor.r, f.cor.g, f.cor.b) });
+    }
+    for (const img of p.imagens) {
       try {
-        page.drawText(limpo, {
-          x: t.xPt,
-          y: t.yPt,
-          size: Math.max(2, t.sizePt),
+        const bytes = dataUrlToBytes(img.dataUrl);
+        const embutida = /^data:image\/(jpe?g)/i.test(img.dataUrl)
+          ? await pdf.embedJpg(bytes)
+          : await pdf.embedPng(bytes);
+        page.drawImage(embutida, { x: img.xPt, y: img.yPt, width: img.wPt, height: img.hPt });
+      } catch {
+        /* imagem individual ilegível não invalida a conversão */
+      }
+    }
+    for (const t of p.tracos) {
+      page.drawRectangle({
+        x: t.xPt,
+        y: t.yPt,
+        width: Math.max(0.4, t.wPt),
+        height: Math.max(0.4, t.hPt),
+        color: rgb(t.cor.r, t.cor.g, t.cor.b),
+      });
+    }
+    for (const w of p.palavras) {
+      const texto = limparTexto(w.texto);
+      if (!texto.trim()) continue;
+      try {
+        const font = await fonteDe(w.familia, w.bold, w.italic);
+        const size = Math.max(2, w.sizePt);
+        const medida = font.widthOfTextAtSize(texto, size);
+        // encolhe levemente quando a fonte substituta é mais larga: a palavra
+        // não invade a seguinte e o parágrafo mantém o desenho original
+        const escala = medida > 0 && w.larguraPt > 0 ? Math.min(1, (w.larguraPt * 1.06) / medida) : 1;
+        page.drawText(texto, {
+          x: w.xPt,
+          y: w.baseYPt,
+          size: size * (escala < 0.72 ? 0.72 : escala),
           font,
-          color: rgb(0, 0, 0),
-          opacity: 0,
+          color: rgb(w.cor.r, w.cor.g, w.cor.b),
         });
+        totalPalavras++;
       } catch {
         /* trecho fora da página não impede a conversão */
       }
     }
-  });
+    onProgress?.(97, "Montando PDF nativo");
+    await respirar();
+  }
 
   if (pdf.getPageCount() === 0) throw new Error("O documento Word não gerou nenhuma página");
+
+  // Documento sem texto legível (só desenho): preserva a página como imagem.
+  if (totalPalavras < 3) {
+    const raster = await PDFDocument.create();
+    await renderDocxPages(file, undefined, signal, async (pagina) => {
+      const page = raster.addPage([pagina.widthPt, pagina.heightPt]);
+      const image = await raster.embedPng(pagina.bytes);
+      page.drawImage(image, { x: 0, y: 0, width: pagina.widthPt, height: pagina.heightPt });
+    });
+    onProgress?.(100, "PDF gerado a partir da imagem das páginas");
+    return {
+      name: `${baseName(file.name)}_convertido.pdf`,
+      blob: pdfBlob(await raster.save()),
+      nota: "Este documento não tem texto legível (só imagens), por isso cada página foi preservada como imagem. A conversão cria um arquivo novo e não mantém a validade criptográfica de assinatura digital (ex.: Gov.br).",
+    };
+  }
+
   const ausentes = await fontesAusentesDocx(file);
-  onProgress?.(100, "PDF fiel e pesquisável gerado");
+  onProgress?.(100, "PDF nativo e pesquisável gerado");
   return {
     name: `${baseName(file.name)}_convertido.pdf`,
     blob: pdfBlob(await pdf.save()),
     nota: [
-      "A4/orientação, margens, cabeçalho, rodapé, imagens e quebras foram preservados; o texto continua pesquisável.",
+      "PDF nativo: o texto é de verdade (pesquisável e selecionável), com A4/orientação, margens, cabeçalho, rodapé, logomarca, imagens e tabelas preservados.",
       ausentes.length
         ? `Atenção: estas fontes do documento não estão instaladas neste computador e foram desenhadas com a fonte mais próxima — ${ausentes.join(", ")}. Instale-as para fidelidade total.`
         : "",
@@ -712,35 +986,49 @@ export async function pdfToWord(
   modo: ModoPdfWord = "fiel",
   onProgress?: Progress,
   signal?: AbortSignal,
+  opcoes: { detectarCabecalho?: boolean } = {},
 ): Promise<ResultFile> {
   if (modo === "editavel") {
-    // MOTOR NOVO (híbrido): timbre/logo/rodapé/assinaturas como imagem nas
-    // seções reais de cabeçalho e rodapé + corpo realmente editável.
+    // MOTOR HÍBRIDO: timbre/logo/rodapé/assinaturas como imagem nas seções
+    // reais de cabeçalho e rodapé + corpo realmente editável.
     const hibrido = await pdfParaWordHibrido(file, {
       onProgress: (p, l) => onProgress?.(p * 0.82, l),
       signal,
+      detectarCabecalho: opcoes.detectarCabecalho,
       ocrPorPagina: ocrTextoPorPagina,
     });
     const docxFile = new File([hibrido.blob], hibrido.name, {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     });
-    // Em PDF digitalizado a comparação visual nunca casa (o original é foto e
-    // o resultado é texto), então nesse caso conferimos apenas páginas e texto.
-    const conferencia = await validarConversaoVisual(file, docxFile, {
-      onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
-      signal,
-      limite: hibrido.ocr ? 0.3 : 0.18,
-    });
-    if (conferencia.bloquear) {
-      throw new Error(
-        `Conversão editável não atingiu fidelidade suficiente. Utilize Cópia fiel. ${conferencia.problemas.join(" ")}`,
-      );
+    // A conferência agora INFORMA, não descarta: o usuário decide se aceita a
+    // diferença (antes uma conversão 25% diferente era jogada fora).
+    let conferencia: ConferenciaVisual | null = null;
+    try {
+      conferencia = await validarConversaoVisual(file, docxFile, {
+        onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
+        signal,
+        limite: hibrido.ocr ? 0.3 : 0.18,
+      });
+    } catch (e) {
+      if (foiCancelado(e)) throw e;
+      console.warn("[RotaDoc] conferência visual indisponível:", e);
     }
-    onProgress?.(100, "Word híbrido conferido");
+    onProgress?.(100, "Word editável gerado");
+    const diferenca = conferencia?.diferencaMedia ?? null;
+    const aviso =
+      conferencia && conferencia.bloquear
+        ? [
+            `A conversão editável ficou cerca de ${Math.round((diferenca ?? 0) * 100)}% diferente do PDF original.`,
+            ...conferencia.problemas,
+            "Para um resultado visualmente idêntico, use “Cópia fiel”. Quer usar este arquivo editável mesmo assim?",
+          ].join(" ")
+        : undefined;
     return {
       name: hibrido.name,
       blob: hibrido.blob,
-      nota: [hibrido.nota, conferencia.resumo].filter(Boolean).join(" "),
+      nota: [hibrido.nota, conferencia?.resumo].filter(Boolean).join(" "),
+      avisoFidelidade: aviso,
+      diferencaVisual: diferenca ?? undefined,
     };
   }
 
