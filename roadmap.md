@@ -1,0 +1,7 @@
+- [ ] Corrigir todos os links públicos de Formulários para o domínio oficial
+- [ ] Garantir rota pública /f/:token e redirecionamento seguro de links Preview
+- [ ] Validar token informado sem login em desktop e celular
+- [ ] Corrigir definitivamente PDF→Word nos modos fiel e editável
+- [ ] Corrigir Word→PDF preservando layout e avisos de assinatura
+- [ ] Garantir download do último resultado concluído e isolamento de falhas
+- [ ] Criar e executar testes de regressão e comparação visual
