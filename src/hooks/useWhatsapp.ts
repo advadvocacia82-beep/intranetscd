@@ -473,12 +473,12 @@ export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
 }
 
 // ---- Conversations ----
-export function useConversations(channel?: string) {
+export function useConversations(sector: "atendimento" | "comercial", channel = "whatsapp") {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["whatsapp_conversations", channel, user?.id],
+    queryKey: ["whatsapp_conversations", sector, user?.id],
     queryFn: async () => {
       // Paginação completa — whatsapp_conversations cresce >1000 (cap silencioso PostgREST)
       const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
@@ -488,7 +488,7 @@ export function useConversations(channel?: string) {
           .select("*")
           .order("last_message_at", { ascending: false, nullsFirst: false })
           .range(from, to);
-        if (channel) q = q.eq("channel", channel);
+        q = q.eq("sector", sector).eq("channel", channel);
         return q as any;
       });
 
@@ -532,22 +532,27 @@ export function useConversations(channel?: string) {
     },
     enabled: !!user,
     staleTime: 10 * 1000,
-    refetchInterval: false,
+    refetchInterval: 60_000,
   });
 
   // Realtime
   useEffect(() => {
     if (!user) return;
     const channel_sub = supabase
-      .channel("whatsapp_conversations_realtime")
+      .channel(`whatsapp_conversations_${sector}_${user.id}_${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "whatsapp_conversations" },
+        {
+          event: "*",
+          schema: "public",
+          table: "whatsapp_conversations",
+          filter: `sector=eq.${sector}`,
+        },
         (payload: any) => {
           if (payload.eventType === "DELETE") {
             const deleted = payload.old as Partial<WConversation>;
-            queryClient.setQueriesData(
-              { queryKey: ["whatsapp_conversations"] },
+            queryClient.setQueryData(
+              ["whatsapp_conversations", sector, user.id],
               (old: any) =>
                 Array.isArray(old)
                   ? old.filter((c) => c.id !== deleted.id)
@@ -556,8 +561,8 @@ export function useConversations(channel?: string) {
             return;
           }
           const row = payload.new as WConversation;
-          queryClient.setQueriesData(
-            { queryKey: ["whatsapp_conversations"] },
+          queryClient.setQueryData(
+            ["whatsapp_conversations", sector, user.id],
             (old: any) => {
               if (!Array.isArray(old)) return old;
               const exists = old.some((c) => c.id === row.id);
@@ -573,11 +578,25 @@ export function useConversations(channel?: string) {
           );
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations", sector, user.id] });
+        }
+      });
+
+    const recover = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations", sector, user.id] });
+      }
+    };
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
     return () => {
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
       supabase.removeChannel(channel_sub);
     };
-  }, [user, queryClient]);
+  }, [user, queryClient, sector]);
 
   return query;
 }
@@ -611,7 +630,7 @@ export function useMessages(conversationId: string | null) {
   useEffect(() => {
     if (!conversationId || !user) return;
     const ch = supabase
-      .channel(`whatsapp_messages_${conversationId}`)
+      .channel(`whatsapp_messages_${conversationId}_${user.id}_${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         {
@@ -697,8 +716,22 @@ export function useMessages(conversationId: string | null) {
           }
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+        }
+      });
+
+    const recover = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        queryClient.invalidateQueries({ queryKey: ["whatsapp_messages", conversationId] });
+      }
+    };
+    window.addEventListener("online", recover);
+    document.addEventListener("visibilitychange", recover);
     return () => {
+      window.removeEventListener("online", recover);
+      document.removeEventListener("visibilitychange", recover);
       supabase.removeChannel(ch);
     };
   }, [conversationId, user, queryClient]);
@@ -1057,13 +1090,46 @@ export function useSendMessage() {
       if (error) throw error;
       return data;
     },
-    onSuccess: (_, vars) => {
+    onMutate: async (vars) => {
+      await queryClient.cancelQueries({ queryKey: ["whatsapp_messages", vars.conversationId] });
+      const optimisticId = `sending-${crypto.randomUUID()}`;
+      const optimistic: WMessage = {
+        id: optimisticId,
+        conversation_id: vars.conversationId,
+        user_id: user?.id || "",
+        message_type: vars.messageType || "text",
+        content: vars.content || vars.fileName || "",
+        is_from_contact: false,
+        is_ai_response: false,
+        zapi_message_id: null,
+        status: "sending",
+        channel: "whatsapp",
+        channel_message_id: null,
+        created_at: new Date().toISOString(),
+        media_url: vars.fileUrl || (vars.fileBase64?.startsWith("data:") ? vars.fileBase64 : null),
+      };
+      queryClient.setQueryData(
+        ["whatsapp_messages", vars.conversationId],
+        (old: WMessage[] | undefined) => [...(old || []), optimistic],
+      );
+      return { optimisticId };
+    },
+    onSuccess: (_, vars, context) => {
+      queryClient.setQueryData(
+        ["whatsapp_messages", vars.conversationId],
+        (old: WMessage[] | undefined) => (old || []).filter((m) => m.id !== context?.optimisticId),
+      );
       queryClient.invalidateQueries({
         queryKey: ["whatsapp_messages", vars.conversationId],
       });
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
     },
-    onError: (err: any) => {
+    onError: (err: any, vars, context) => {
+      queryClient.setQueryData(
+        ["whatsapp_messages", vars.conversationId],
+        (old: WMessage[] | undefined) =>
+          (old || []).map((m) => m.id === context?.optimisticId ? { ...m, status: "failed" } : m),
+      );
       toast({
         title: "Erro ao enviar mensagem",
         description: err.message,
