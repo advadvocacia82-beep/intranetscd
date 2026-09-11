@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { publicAppUrl } from "@/config/publicAppUrl";
 
 interface Props {
   open: boolean;
@@ -37,7 +38,7 @@ export default function ForgotPasswordDialog({ open, onOpenChange }: Props) {
         {
           body: {
             identifier: identifier.trim(),
-            redirectTo: `${window.location.origin}/auth/reset-password`,
+            redirectTo: `${publicAppUrl()}/auth/reset-password`,
           },
         },
       );

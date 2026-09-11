@@ -52,14 +52,21 @@ serve(async (req) => {
 
     const isEmail = identifier.includes("@");
     if (isEmail) {
-      // buscar profile pelo email do auth
-      const { data: usersList } = await (supabase.auth.admin as any).listUsers({
-        page: 1,
-        perPage: 200,
-      });
-      const found = usersList?.users?.find(
-        (u: any) => (u.email || "").toLowerCase() === identifier.toLowerCase(),
-      );
+      // A API administrativa é paginada. Percorre todas as páginas para não
+      // limitar a recuperação aos primeiros 200 colaboradores cadastrados.
+      let found: any = null;
+      for (let page = 1; page <= 100 && !found; page++) {
+        const { data: usersList, error: usersError } = await (supabase.auth.admin as any).listUsers({
+          page,
+          perPage: 200,
+        });
+        if (usersError) throw usersError;
+        const users = usersList?.users || [];
+        found = users.find(
+          (u: any) => (u.email || "").toLowerCase() === identifier.toLowerCase(),
+        );
+        if (users.length < 200) break;
+      }
       if (found) {
         targetEmail = found.email;
         targetUserId = found.id;

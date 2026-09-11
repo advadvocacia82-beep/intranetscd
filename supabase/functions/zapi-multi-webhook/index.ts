@@ -29,6 +29,17 @@ function normalizeProviderTimestamp(value: unknown): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+function isNumericIdentity(value: unknown): boolean {
+  return /^\+?[\d\s()-]{5,}$/.test(String(value || "").trim());
+}
+
+function trustedDisplayName(...values: unknown[]): string | null {
+  const value = values
+    .map((item) => String(item || "").trim())
+    .find((item) => item && !isNumericIdentity(item));
+  return value || null;
+}
+
 // ─── Resolve sector a partir do instance_id do webhook ───────────────────────
 function resolveSectorFromInstance(
   instanceId: string | null,
@@ -385,9 +396,9 @@ serve(async (req) => {
           ).replace(/@(?:s\.whatsapp\.net|c\.us|lid)$/i, "").replace(/[^0-9]/g, "") || null
         : null;
       const senderName = isGroup
-        ? groupName
+        ? trustedDisplayName(groupName)
         : !fromMe
-          ? payload.senderName || payload.pushName || payload.chatName || null
+          ? trustedDisplayName(payload.senderName, payload.pushName, payload.chatName)
           : null;
       const profilePicUrl = isGroup
         ? groupPic
@@ -456,7 +467,7 @@ serve(async (req) => {
       if (!conv) {
         const newConversationPayload: any = {
           user_id: userId,
-          contact_phone: isGroup ? phone || rawPhone.replace(/\D/g, "") : phone,
+          contact_phone: isGroup ? null : (isLid ? null : phone),
           contact_name: senderName || (isGroup ? "Carregando identificação do grupo…" : null),
           profile_picture_url: profilePicUrl,
           channel: "whatsapp",
@@ -493,10 +504,8 @@ serve(async (req) => {
         updates.zapi_instance_id = instanceId;
         updates.canonical_chat_id = isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`);
         if (isGroup && (groupName || groupPic)) updates.group_metadata_updated_at = new Date().toISOString();
-        if (
-          senderName &&
-          senderName.length >= ((conv as any).contact_name || "").length
-        )
+        const currentName = String((conv as any).contact_name || "").trim();
+        if (senderName && (!currentName || isNumericIdentity(currentName)))
           updates.contact_name = senderName;
         if (
           profilePicUrl &&
