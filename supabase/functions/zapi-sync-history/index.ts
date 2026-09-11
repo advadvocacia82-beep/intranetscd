@@ -98,7 +98,7 @@ serve(async (req) => {
       const isLid = /@lid$/i.test(rawChatId);
       const chatDigits = digits(rawChatId);
       if (!rawChatId || (!chatDigits && !isGroup)) continue;
-      const canonicalChatId = isGroup ? rawChatId : isLid ? `lid:${chatDigits}` : `phone:${chatDigits}`;
+      const canonicalChatId = isGroup ? `group:${rawChatId}` : isLid ? `lid:${chatDigits}` : `phone:${chatDigits}`;
 
       let { data: conversation } = await cloud.from("whatsapp_conversations")
         .select("id")

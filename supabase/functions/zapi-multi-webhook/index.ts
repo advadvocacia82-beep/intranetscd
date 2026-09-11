@@ -216,38 +216,9 @@ serve(async (req) => {
       }
     }
 
-    // Fallback: ai_assistant_config ativo → admin mais recente
     if (!userId) {
-      const { data: aiConfig } = await supabase
-        .from("ai_assistant_config")
-        .select("user_id")
-        .eq("is_active", true)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (aiConfig?.user_id) {
-        userId = aiConfig.user_id;
-        console.log("Resolved user_id from ai_assistant_config:", userId);
-      } else {
-        const { data: roleData } = await supabase
-          .from("user_roles")
-          .select("user_id")
-          .eq("role", "admin")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        userId = roleData?.user_id ?? null;
-        console.log(
-          "Resolved user_id from user_roles (most recent admin):",
-          userId,
-        );
-      }
-    }
-
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "No user resolved" }), {
-        status: 400,
+      return new Response(JSON.stringify({ error: "Instance without active owner" }), {
+        status: 409,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -495,7 +466,7 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
-          canonical_chat_id: isGroup ? rawPhone : (isLid ? `lid:${lidDigits}` : `phone:${phone}`),
+          canonical_chat_id: isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`),
           contact_lid: isLid ? lidDigits : null,
           zapi_instance_id: instanceId,
         };
@@ -520,7 +491,7 @@ serve(async (req) => {
         if (isGroup) updates.is_group = true;
         if (isGroup) updates.group_id = rawPhone;
         updates.zapi_instance_id = instanceId;
-        updates.canonical_chat_id = isGroup ? rawPhone : (isLid ? `lid:${lidDigits}` : `phone:${phone}`);
+        updates.canonical_chat_id = isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`);
         if (isGroup && (groupName || groupPic)) updates.group_metadata_updated_at = new Date().toISOString();
         if (
           senderName &&

@@ -113,7 +113,7 @@ serve(async (req) => {
           const patch = {
             is_group: true,
             group_id: group.group_id,
-            canonical_chat_id: group.group_id,
+            canonical_chat_id: `group:${group.group_id}`,
             zapi_instance_id: INSTANCE_ID,
             contact_name: group.group_name === "(sem nome)" ? "Carregando identificação do grupo…" : group.group_name,
             profile_picture_url: group.group_photo,
