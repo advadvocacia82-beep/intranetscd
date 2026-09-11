@@ -378,7 +378,9 @@ async function analisarPdf(
 
 function imagemParagrafo(bloco: BlocoImagem, recuoPt = 0, nome = "elemento", antesPt = 0): Paragraph {
   return new Paragraph({
-    spacing: { before: Math.round(antesPt * TWIP), after: 0, line: 240, lineRule: "exact" as never },
+    // Sem "line/lineRule exact": altura de linha fixa CORTAVA a imagem do
+    // timbre e do rodapé no Word (só aparecia a última faixa).
+    spacing: { before: Math.round(antesPt * TWIP), after: 0 },
     indent: Math.abs(recuoPt) > 1 ? { left: Math.round(recuoPt * TWIP) } : undefined,
     children: [
       new ImageRun({
