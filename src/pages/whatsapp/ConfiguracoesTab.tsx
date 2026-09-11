@@ -573,7 +573,7 @@ function TemplatesTab() {
 
 function AgendamentosTab() {
   const { data: scheduled = [], createScheduled, cancelScheduled } = useScheduledMessages();
-  const { data: convs = [] } = useConversations();
+  const { data: convs = [] } = useConversations("atendimento");
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ conversation_id: "", content: "", scheduled_at: "" });
