@@ -352,7 +352,7 @@ async function analisarPdf(
 function imagemParagrafo(bloco: BlocoImagem, recuoPt = 0, nome = "elemento"): Paragraph {
   return new Paragraph({
     spacing: { before: 0, after: 0, line: 240, lineRule: "exact" as never },
-    indent: recuoPt ? { left: Math.round(recuoPt * TWIP) } : undefined,
+    indent: Math.abs(recuoPt) > 1 ? { left: Math.round(recuoPt * TWIP) } : undefined,
     children: [
       new ImageRun({
         type: "png",
@@ -497,14 +497,14 @@ export async function pdfParaWordHibrido(
       headers: pagina.cabecalho
         ? {
             default: new Header({
-              children: [imagemParagrafo(pagina.cabecalho, 0, "cabecalho").let_(recuoCabecalho)],
+              children: [imagemParagrafo(pagina.cabecalho, recuoCabecalho / TWIP, "cabecalho")],
             }),
           }
         : undefined,
       footers: pagina.rodape
         ? {
             default: new Footer({
-              children: [imagemParagrafo(pagina.rodape, 0, "rodape").let_(recuoCabecalho)],
+              children: [imagemParagrafo(pagina.rodape, recuoCabecalho / TWIP, "rodape")],
             }),
           }
         : undefined,
