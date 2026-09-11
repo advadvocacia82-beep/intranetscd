@@ -201,6 +201,7 @@ function useCommercialWaSettings() {
 
 // ─── Auto-qualify toggle ───────────────────────────────────────────────────
 function AutoQualifyToggle() {
+  const cfg = useCfg();
   const { data, setSetting, togglePackAgent } = useCommercialWaSettings();
   const agents = data?.agents || [];
   const qualify = data?.settings?.comercial_auto_qualify || {
