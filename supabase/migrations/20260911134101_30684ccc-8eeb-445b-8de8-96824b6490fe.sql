@@ -1,0 +1,1 @@
+ALTER FUNCTION public.doc_templates_versionar_conteudo() SET search_path = public;

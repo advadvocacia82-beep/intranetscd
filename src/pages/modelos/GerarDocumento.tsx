@@ -47,6 +47,7 @@ import {
   RecuoPrimeiraLinha,
 } from "@/lib/modelos/paragrafoExtensions";
 import { limparHtmlColado } from "@/lib/modelos/colar";
+import { chavesParaMarcadores } from "@/lib/modelos/campos";
 import {
   ATRIBUTO_VAZIO,
   MarcadorVazioNode,
@@ -204,7 +205,7 @@ function GeradorInterno({
   const { data: advogados = [] } = useAdvogadosEscritorio();
 
   const htmlOriginal = useMemo(
-    () => (emBranco ? "<p></p>" : template?.conteudo || "<p></p>"),
+    () => chavesParaMarcadores(emBranco ? "<p></p>" : template?.conteudo || "<p></p>"),
     [emBranco, template?.conteudo]
   );
   const margens = useMemo(() => lerMargens(template?.margens), [template?.margens]);
@@ -300,16 +301,22 @@ function GeradorInterno({
      resultado anterior — é o que impede valor dentro de valor. */
   const formatacaoV2 = configGlobal?.formatacao_v2 === true;
 
-  const resultado = useMemo(
-    () =>
-      preencher(
+  const resultado = useMemo(() => {
+    const inicio = performance.now();
+    const preenchido = preencher(
         htmlOriginal,
         { registros, advogados: advogadosContexto, manuais },
         catalogo,
         { formatacaoV2 }
-      ),
-    [htmlOriginal, registros, advogadosContexto, manuais, catalogo, formatacaoV2]
-  );
+      );
+    if (import.meta.env.DEV) {
+      console.debug("[Modelos] preenchimento concluído", {
+        duracaoMs: Math.round((performance.now() - inicio) * 10) / 10,
+        pendencias: preenchido.pendentes.length,
+      });
+    }
+    return preenchido;
+  }, [htmlOriginal, registros, advogadosContexto, manuais, catalogo, formatacaoV2]);
 
   const conteudoInicial = useRef(preenchidoParaEditor(resultado.html));
 

@@ -69,6 +69,10 @@ function criarResolvedor(
   opcoes: OpcoesPreenchimento
 ) {
   const v2 = opcoes.formatacaoV2 === true;
+  // Uma variável pode aparecer dezenas de vezes no mesmo modelo. A resolução
+  // automática é pura e usa o mesmo contexto já carregado, portanto calculamos
+  // cada chave apenas uma vez por preenchimento.
+  const automaticas = new Map<string, ReturnType<typeof resolverDetalhado>>();
 
   const manualDe = (rotulo: string, chave?: string | null) =>
     contexto.manuais[rotulo] ??
@@ -128,7 +132,11 @@ function criarResolvedor(
       return { valor: "", destacar, variavel };
     }
 
-    const automatico = resolverDetalhado(variavel, contexto);
+    let automatico = automaticas.get(variavel.chave);
+    if (!automatico) {
+      automatico = resolverDetalhado(variavel, contexto);
+      automaticas.set(variavel.chave, automatico);
+    }
     if (automatico.valor) {
       return { valor: decorar(automatico.valor, variavel), destacar, variavel };
     }

@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION public.doc_templates_versionar_conteudo() TO service_role;

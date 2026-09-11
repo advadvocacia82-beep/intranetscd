@@ -39,6 +39,16 @@ describe("colar do Word", () => {
     expect(limpo).toContain("A");
     expect(limpo).not.toContain("<div");
   });
+
+  it("preserva colunas, largura e espaçamento úteis de tabelas coladas", () => {
+    const limpo = limparHtmlColado(
+      '<table style="width:100%"><colgroup><col width="40%" style="width:40%"></colgroup><tr><td style="vertical-align:top;letter-spacing:0.2px">A</td></tr></table>'
+    );
+    expect(limpo).toContain("<colgroup>");
+    expect(limpo).toContain('width="40%"');
+    expect(limpo).toContain("vertical-align: top");
+    expect(limpo).toContain("letter-spacing: 0.2px");
+  });
 });
 
 describe("padrão do escritório", () => {

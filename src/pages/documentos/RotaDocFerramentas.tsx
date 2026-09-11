@@ -110,7 +110,7 @@ export default function RotaDocFerramentas() {
   const [grupos, setGrupos] = useState<GrupoPaginas[]>([]);
   const [quality, setQuality] = useState(0.6);
   const [imgFormat, setImgFormat] = useState<"jpeg" | "png">("jpeg");
-  const [modoWord, setModoWord] = useState<ops.ModoPdfWord>("editavel");
+  const [modoWord, setModoWord] = useState<ops.ModoPdfWord>("fiel");
   const [angle, setAngle] = useState("90");
   const [posicao, setPosicao] = useState<ops.Posicao>("rodape-centro");
   const [numDe, setNumDe] = useState(1);
@@ -532,12 +532,12 @@ export default function RotaDocFerramentas() {
             <Select value={modoWord} onValueChange={(v) => setModoWord(v as ops.ModoPdfWord)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="editavel">Texto editável (com OCR se for escaneado)</SelectItem>
-                <SelectItem value="fiel">Cópia fiel do layout (imagem por página)</SelectItem>
+                <SelectItem value="fiel">Cópia fiel — recomendada</SelectItem>
+                <SelectItem value="editavel">Word editável — sujeito à conferência</SelectItem>
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              A cópia fiel mantém cada página como no PDF. O modo editável separa cabeçalho, corpo e rodapé e usa OCR quando necessário.
+              A cópia fiel mantém cada página como no PDF. O Word editável só será liberado se a comparação visual for aprovada; OCR é usado apenas em páginas escaneadas.
             </p>
             <p className="text-xs text-amber-600">
               A conversão cria outro arquivo. Assinaturas digitais, como Gov.br, podem perder a validade criptográfica.

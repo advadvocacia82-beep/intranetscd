@@ -18,7 +18,9 @@ import {
   inspecionarArquivo,
   extrairPaginaParaPrevia,
   countPages,
+  pdfToWord,
 } from "@/lib/rotadoc-ops";
+import JSZip from "jszip";
 
 /** Cria um PDF real de teste com texto em cada página. */
 async function criarPdf(
@@ -180,5 +182,17 @@ describe("operações de PDF (arquivos reais)", () => {
     const zip = await zipResults(partes, "resultados");
     expect(zip.name).toBe("resultados.zip");
     expect(zip.blob.size).toBeGreaterThan(0);
+  });
+
+  it.runIf(typeof Worker !== "undefined")("PDF para Word usa Cópia fiel por padrão e preserva uma seção por página", async () => {
+    const f = await criarPdf(2, { nome: "procuracao.pdf" });
+    const resultado = await pdfToWord(f);
+    expect(resultado.name).toBe("procuracao_convertido.docx");
+    expect(resultado.nota).toMatch(/Cópia fiel validada com 2 página/);
+    const zip = await JSZip.loadAsync(await resultado.blob.arrayBuffer());
+    const xml = await zip.file("word/document.xml")?.async("string");
+    expect((xml?.match(/<w:sectPr[\s>]/g) ?? [])).toHaveLength(2);
+    expect(xml).toContain("Página 1");
+    expect(xml).toContain("Página 2");
   });
 });

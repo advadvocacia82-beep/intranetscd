@@ -709,7 +709,7 @@ export type ModoPdfWord = "editavel" | "fiel";
 
 export async function pdfToWord(
   file: File,
-  modo: ModoPdfWord = "editavel",
+  modo: ModoPdfWord = "fiel",
   onProgress?: Progress,
   signal?: AbortSignal,
 ): Promise<ResultFile> {
@@ -729,11 +729,11 @@ export async function pdfToWord(
     const conferencia = await validarConversaoVisual(file, docxFile, {
       onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
       signal,
-      limite: hibrido.ocr ? 1 : 0.3,
+      limite: hibrido.ocr ? 0.3 : 0.18,
     });
     if (conferencia.bloquear) {
       throw new Error(
-        `A conversão fiel não foi possível neste documento e o download foi bloqueado para você não receber um arquivo desformatado. Motivo: ${conferencia.problemas.join(" ")} Use o modo “Cópia fiel (imagem)”.`,
+        `Conversão editável não atingiu fidelidade suficiente. Utilize Cópia fiel. ${conferencia.problemas.join(" ")}`,
       );
     }
     onProgress?.(100, "Word híbrido conferido");
@@ -781,12 +781,13 @@ export async function pdfToWord(
       ],
     };
   }, onProgress, "Preservando página", undefined, signal);
+  if (!sections.length) throw new Error("O PDF não possui páginas válidas para conversão.");
   const doc = new Document({ sections });
   onProgress?.(100, "Word visualmente fiel gerado");
   return {
-    name: `${baseName(file.name)}-copia-fiel.docx`,
+    name: `${baseName(file.name)}_convertido.docx`,
     blob: await Packer.toBlob(doc),
-    nota: "Cópia visual página a página; o conteúdo não fica totalmente editável.",
+    nota: `Cópia fiel validada com ${sections.length} página(s), preservando tamanho e orientação. O conteúdo não fica totalmente editável.`,
   };
 }
 
