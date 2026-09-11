@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -1696,7 +1696,7 @@ function LeadPanel({
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────────────
-function Workspace({ extras }: { extras?: React.ReactNode }) {
+function Workspace({ extras }: { extras?: ReactNode }) {
   const cfg = useCfg();
   const { data: allConvs = [] } = useConversations();
   const { data: chatAgents = [] } = useWhatsAppAIPackAgents(cfg.sector);
@@ -2002,8 +2002,12 @@ function Workspace({ extras }: { extras?: React.ReactNode }) {
 
       {/* Lista + conversa — no celular mostra uma coluna por vez */}
       <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[320px_1fr]">
-        {/* ── Left: conv list ── */}
-        <div className="border-r flex flex-col min-h-0 bg-card">
+        {/* ── Esquerda: lista de conversas ── */}
+        <div
+          className={`border-r flex-col min-h-0 bg-card md:flex ${
+            active ? "hidden" : "flex"
+          }`}
+        >
           <div className="p-3 border-b shrink-0">
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -2050,8 +2054,12 @@ function Workspace({ extras }: { extras?: React.ReactNode }) {
           </div>
         </div>
 
-        {/* ── Center: chat ── */}
-        <div className="flex flex-col min-h-0 bg-muted/20">
+        {/* ── Centro: conversa ── */}
+        <div
+          className={`flex-col min-h-0 bg-muted/20 md:flex ${
+            active ? "flex" : "hidden"
+          }`}
+        >
           {!active ? (
             <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
               Selecione uma conversa para começar.
@@ -2059,7 +2067,16 @@ function Workspace({ extras }: { extras?: React.ReactNode }) {
           ) : (
             <>
               {/* Chat header */}
-              <div className="px-4 py-3 border-b bg-card flex items-center gap-3 shrink-0">
+              <div className="px-4 py-3 border-b bg-card flex items-center gap-3 shrink-0 flex-wrap">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0 md:hidden"
+                  aria-label="Voltar para a lista de conversas"
+                  onClick={() => setActiveId(null)}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
                 <Avatar className="h-10 w-10">
                   {active.profile_picture_url && (
                     <AvatarImage src={active.profile_picture_url} />
@@ -2258,7 +2275,7 @@ export default function WhatsAppWorkspace({
   extras,
 }: {
   config: WhatsAppSetorConfig;
-  extras?: React.ReactNode;
+  extras?: ReactNode;
 }) {
   return (
     <ConfigCtx.Provider value={config}>
