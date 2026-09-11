@@ -279,12 +279,34 @@ async function analisarPdf(
         };
       };
 
-      // Cabeçalho: primeira banda, quando termina na faixa superior da página.
-      if (primeira && primeira.basePx < limiteTopo) {
+      // Cabeçalho: primeira banda, apenas quando ela realmente parece um
+      // timbre — faixa curta, no topo, com poucas linhas e separada do corpo.
+      // (Sem essa checagem, documentos sem timbre tinham o corpo inteiro
+      // engolido pelo cabeçalho e o Word saía vazio.)
+      const linhasNaBanda = (b: Banda) =>
+        linhas.filter((l) => {
+          const y = (viewport.height - l.base) * ESCALA;
+          return y >= b.topoPx - 2 && y <= b.basePx + 2;
+        }).length;
+      const proxima = todas[1];
+      const folgaAposTopo = primeira && proxima ? proxima.topoPx - primeira.basePx : Infinity;
+      if (
+        primeira &&
+        primeira.basePx < limiteTopo &&
+        primeira.basePx - primeira.topoPx < height * 0.17 &&
+        linhasNaBanda(primeira) <= 6 &&
+        folgaAposTopo > 10 * ESCALA
+      ) {
         cabecalho = recorte(primeira);
       }
       // Rodapé: última banda, quando começa na faixa inferior.
-      if (ultima && ultima !== primeira && ultima.topoPx > limiteBase) {
+      if (
+        ultima &&
+        ultima !== primeira &&
+        ultima.topoPx > limiteBase &&
+        ultima.basePx - ultima.topoPx < height * 0.14 &&
+        linhasNaBanda(ultima) <= 6
+      ) {
         rodape = recorte(ultima);
       }
 
@@ -447,6 +469,11 @@ export async function pdfParaWordHibrido(
     }
     onProgress?.(82, "PDF digitalizado — reconhecendo texto em português");
     ocrLinhas = await ocrPorPagina(file, (p, l) => onProgress?.(82 + p * 0.12, l), signal);
+    if (!ocrLinhas.some((linhas) => linhas.join("").trim().length > 10)) {
+      throw new Error(
+        "Este PDF é digitalizado e o reconhecimento de texto não conseguiu ler o conteúdo (imagem com pouca nitidez). Use o modo “Cópia fiel (imagem)”.",
+      );
+    }
   }
 
   const sections = paginas.map((pagina, idx) => {
@@ -524,7 +551,7 @@ export async function pdfParaWordHibrido(
     paginas: paginas.length,
     ocr: Boolean(ocrLinhas),
     nota: ocrLinhas
-      ? "PDF digitalizado: o texto veio de reconhecimento automático (OCR) e precisa de revisão. Timbre e assinaturas foram preservados como imagem."
+      ? "PDF digitalizado: o texto veio de reconhecimento automático (OCR) e precisa de revisão. Para ter timbre e assinatura exatamente como na imagem, gere também a versão “Cópia fiel (imagem)”."
       : "Timbre, logomarca, rodapé e assinaturas preservados como imagem; o corpo do texto é editável. A conversão gera um arquivo novo e não mantém a validade criptográfica de assinatura digital (ex.: Gov.br).",
   };
 }

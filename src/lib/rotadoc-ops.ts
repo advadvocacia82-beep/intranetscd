@@ -724,9 +724,12 @@ export async function pdfToWord(
     const docxFile = new File([hibrido.blob], hibrido.name, {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     });
+    // Em PDF digitalizado a comparação visual nunca casa (o original é foto e
+    // o resultado é texto), então nesse caso conferimos apenas páginas e texto.
     const conferencia = await validarConversaoVisual(file, docxFile, {
       onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
       signal,
+      limite: hibrido.ocr ? 1 : 0.3,
     });
     if (conferencia.bloquear) {
       throw new Error(
