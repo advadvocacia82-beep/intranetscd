@@ -16981,6 +16981,25 @@ export type Database = {
         }
         Returns: boolean
       }
+      internal_latest_messages: {
+        Args: { p_conversation_ids: string[] }
+        Returns: {
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          is_edited: boolean
+          reply_to_id: string | null
+          sender_id: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "messages"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       internal_unread_counts: {
         Args: never
         Returns: {
