@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.doc_templates_versionar_conteudo() FROM PUBLIC, anon, authenticated;

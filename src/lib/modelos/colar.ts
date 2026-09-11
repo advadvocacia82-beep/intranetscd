@@ -21,6 +21,8 @@ const TAGS_PERMITIDAS = new Set([
   "ol",
   "li",
   "table",
+  "colgroup",
+  "col",
   "thead",
   "tbody",
   "tr",
@@ -47,6 +49,11 @@ const ESTILOS_PERMITIDOS = new Set([
   "margin-bottom",
   "color",
   "background-color",
+  "letter-spacing",
+  "text-transform",
+  "width",
+  "height",
+  "vertical-align",
 ]);
 
 const ATRIBUTOS_POR_TAG: Record<string, string[]> = {
@@ -54,6 +61,7 @@ const ATRIBUTOS_POR_TAG: Record<string, string[]> = {
   img: ["src", "alt", "width", "height"],
   td: ["colspan", "rowspan"],
   th: ["colspan", "rowspan"],
+  col: ["span", "width"],
 };
 
 function estiloFiltrado(bruto: string): string {

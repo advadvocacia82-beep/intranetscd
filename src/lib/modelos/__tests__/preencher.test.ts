@@ -173,4 +173,15 @@ describe("preencher", () => {
     expect(html).toContain('class="var-vazia"');
     expect(pendentes).toHaveLength(1);
   });
+
+  it("preenche todas as ocorrências repetidas sem duplicar o conteúdo", () => {
+    const html = Array.from({ length: 34 }, () => "<p>[[Nome completo do cliente]]</p>").join("");
+    const resultado = preencher(
+      html,
+      contexto({ "Nome completo do cliente": "MARIA SILVA" }),
+      catalogo(nome)
+    );
+    expect(resultado.html.match(/MARIA SILVA/g)).toHaveLength(34);
+    expect(resultado.pendentes).toHaveLength(0);
+  });
 });
