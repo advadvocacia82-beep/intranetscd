@@ -1,6 +1,6 @@
 - [x] Criar backup dos fluxos WhatsApp e Comunicação antes das alterações
 - [x] Unificar chave oficial de conversa Z-API por instância, chat e setor
-- [ ] Reparar vínculos antigos sem apagar mensagens ou conversas
+- [x] Reparar grupos reais do Escritório sem apagar mensagens ou conversas
 - [x] Implementar histórico completo e rápido com paginação progressiva
 - [x] Completar metadados de contatos, grupos e participantes
 - [x] Exibir autor, foto e identificação consistente nas mensagens de grupo
