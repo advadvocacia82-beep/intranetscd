@@ -333,6 +333,11 @@ serve(async (req) => {
               : type === "document"
                 ? "application/pdf"
                 : null;
+      const { data: scopedConversation } = await supabase
+        .from("whatsapp_conversations")
+        .select("sector, zapi_instance_id")
+        .eq("id", conversationId)
+        .maybeSingle();
       const { data: insertedMessage, error: insertMsgError } = await supabase
         .from("whatsapp_messages")
         .insert({
@@ -347,6 +352,9 @@ serve(async (req) => {
           zapi_message_id: zapiData?.messageId || zapiData?.id || null,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
+          sector: scopedConversation?.sector || sector,
+          zapi_instance_id: INSTANCE_ID,
+          persisted_at: new Date().toISOString(),
         } as any)
         .select("id")
         .maybeSingle();
