@@ -787,6 +787,34 @@ export async function pdfToWord(
   signal?: AbortSignal,
 ): Promise<ResultFile> {
   if (modo === "editavel") {
+    // MOTOR NOVO (híbrido): timbre/logo/rodapé/assinaturas como imagem nas
+    // seções reais de cabeçalho e rodapé + corpo realmente editável.
+    const hibrido = await pdfParaWordHibrido(file, {
+      onProgress: (p, l) => onProgress?.(p * 0.82, l),
+      signal,
+      ocrPorPagina: ocrTextoPorPagina,
+    });
+    const docxFile = new File([hibrido.blob], hibrido.name, {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    const conferencia = await validarConversaoVisual(file, docxFile, {
+      onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
+      signal,
+    });
+    if (conferencia.bloquear) {
+      throw new Error(
+        `A conversão fiel não foi possível neste documento e o download foi bloqueado para você não receber um arquivo desformatado. Motivo: ${conferencia.problemas.join(" ")} Use o modo “Cópia fiel (imagem)”.`,
+      );
+    }
+    onProgress?.(100, "Word híbrido conferido");
+    return {
+      name: hibrido.name,
+      blob: hibrido.blob,
+      nota: [hibrido.nota, conferencia.resumo].filter(Boolean).join(" "),
+    };
+  }
+
+  if (modo === "legado-texto") {
     let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l), signal);
     const temTexto = paginas.some((p) => [...p.cabecalho, ...p.corpo, ...p.rodape].join("").trim().length > 20);
 
