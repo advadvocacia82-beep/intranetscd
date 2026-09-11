@@ -689,8 +689,19 @@ export async function wordToPdf(file: File, onProgress?: Progress, signal?: Abor
   });
 
   if (pdf.getPageCount() === 0) throw new Error("O documento Word não gerou nenhuma página");
+  const ausentes = await fontesAusentesDocx(file);
   onProgress?.(100, "PDF fiel e pesquisável gerado");
-  return { name: `${baseName(file.name)}.pdf`, blob: pdfBlob(await pdf.save()) };
+  return {
+    name: `${baseName(file.name)}_convertido.pdf`,
+    blob: pdfBlob(await pdf.save()),
+    nota: [
+      "A4/orientação, margens, cabeçalho, rodapé, imagens e quebras foram preservados; o texto continua pesquisável.",
+      ausentes.length
+        ? `Atenção: estas fontes do documento não estão instaladas neste computador e foram desenhadas com a fonte mais próxima — ${ausentes.join(", ")}. Instale-as para fidelidade total.`
+        : "",
+      "A conversão cria um arquivo novo e não mantém a validade criptográfica de assinatura digital (ex.: Gov.br).",
+    ].filter(Boolean).join(" "),
+  };
 }
 
 /* ---------------------------- 5. PDF → Word ------------------------------ */
