@@ -1899,10 +1899,18 @@ function Workspace() {
   const { data: waStatus } = useQuery({
     queryKey: ["wa-header-status", cfg.sector],
     queryFn: async () => {
-      const { data } = await supabase.functions.invoke(cfg.qrFn!, {
-        body: { action: "status" },
-      });
-      return (data?.status as "connected" | "waiting_scan" | "disconnected") ?? "disconnected";
+      if (cfg.qrFn) {
+        const { data } = await supabase.functions.invoke(cfg.qrFn, {
+          body: { action: "status" },
+        });
+        return (data?.status as "connected" | "waiting_scan" | "disconnected") ?? "disconnected";
+      }
+      // Contas sem QR próprio: usamos o teste de conexão da instância do setor.
+      const { data } = await supabase.functions.invoke(
+        `zapi-test-connection?sector=${cfg.sector}`,
+        { body: {} },
+      );
+      return data?.ok ? ("connected" as const) : ("disconnected" as const);
     },
     refetchInterval: 60_000,
     staleTime: 30_000,
