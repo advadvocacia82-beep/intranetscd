@@ -101,6 +101,7 @@ export default function RotaDocFerramentas() {
   const inputRef = useRef<HTMLInputElement>(null);
   const trava = useRef(criarTrava());
   const abortRef = useRef<AbortController | null>(null);
+  const execucaoRef = useRef(0);
 
 
   // opções
@@ -170,6 +171,7 @@ export default function RotaDocFerramentas() {
   }, [imagemEditada, files, tool?.id]);
 
   const reset = () => {
+    execucaoRef.current += 1;
     setFiles([]);
     setInfos({});
     setResults([]);
@@ -227,6 +229,8 @@ export default function RotaDocFerramentas() {
       validos.push(f);
     }
     if (!validos.length) return;
+    execucaoRef.current += 1;
+    setPrevia(null);
     setResults([]);
     const proximos = tool.multiple ? [...files, ...validos] : [validos[0]];
     setFiles(proximos);
@@ -346,6 +350,9 @@ export default function RotaDocFerramentas() {
     setBusy(true);
     setPct(1);
     setResults([]);
+    setPrevia(null);
+    const idExecucao = execucaoRef.current + 1;
+    execucaoRef.current = idExecucao;
     const inicio = Date.now();
     setInicioMs(inicio);
     setDuracaoMs(0);
@@ -356,6 +363,7 @@ export default function RotaDocFerramentas() {
       if (!out.length || out.some((r) => !r.blob || r.blob.size === 0)) {
         throw new Error("O arquivo final não foi gerado. Nenhum download foi liberado.");
       }
+      if (idExecucao !== execucaoRef.current || controle.signal.aborted) return;
       setResults(out);
       setPct(100);
       toast.success("Pronto! Confira o resultado antes de baixar.");
@@ -528,7 +536,19 @@ export default function RotaDocFerramentas() {
                 <SelectItem value="fiel">Cópia fiel do layout (imagem por página)</SelectItem>
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              A cópia fiel mantém cada página como no PDF. O modo editável separa cabeçalho, corpo e rodapé e usa OCR quando necessário.
+            </p>
+            <p className="text-xs text-amber-600">
+              A conversão cria outro arquivo. Assinaturas digitais, como Gov.br, podem perder a validade criptográfica.
+            </p>
           </div>
+        );
+      case "word-pdf":
+        return (
+          <p className="text-xs text-amber-600">
+            A conversão cria outro arquivo e mantém o original. Assinaturas digitais, como Gov.br, podem perder a validade criptográfica.
+          </p>
         );
       case "pdf-img":
         return (
@@ -737,6 +757,9 @@ export default function RotaDocFerramentas() {
             </div>
             <p className="text-xs text-muted-foreground">
               {assinatura ? "Arraste a assinatura na prévia e use o ponto no canto para redimensionar." : "Envie a imagem para posicionar direto na prévia."}
+            </p>
+            <p className="text-xs text-amber-600">
+              Esta ferramenta insere uma imagem de assinatura; ela não cria assinatura digital ICP-Brasil ou Gov.br.
             </p>
           </div>
         );

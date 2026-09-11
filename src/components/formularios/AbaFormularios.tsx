@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Copy, CopyPlus, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles } from "lucide-react";
+import { Copy, CopyPlus, Eye, Pencil, Plus, QrCode, ClipboardList, Sparkles, Share2 } from "lucide-react";
 import {
   useAlternarAtivo,
   useCriarModelosIniciais,
@@ -14,7 +14,6 @@ import {
 import { linkPublico, linkVencido } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
 import EditorFormularioDialog from "./EditorFormularioDialog";
-import PreviewFormularioDialog from "./PreviewFormularioDialog";
 import QrCodeDialog from "./QrCodeDialog";
 import { toast } from "sonner";
 
@@ -26,8 +25,21 @@ export default function AbaFormularios() {
 
   const [editando, setEditando] = useState<string | null>(null);
   const [editorAberto, setEditorAberto] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
   const [qr, setQr] = useState<{ nome: string; link: string } | null>(null);
+
+  async function compartilhar(nome: string, token: string) {
+    const url = linkPublico(token);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: nome, text: `Formulário — ${nome}`, url });
+        return;
+      } catch (e) {
+        if ((e as { name?: string })?.name === "AbortError") return;
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    toast.success("Link público copiado para compartilhar");
+  }
 
   return (
     <div className="space-y-4">
@@ -120,8 +132,19 @@ export default function AbaFormularios() {
                   >
                     <Pencil size={14} className="mr-1.5" /> Editar
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setPreview(f.id)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => window.open(linkPublico(f.token_publico), "_blank", "noopener,noreferrer")}
+                  >
                     <Eye size={14} className="mr-1.5" /> Visualizar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void compartilhar(f.nome, f.token_publico)}
+                  >
+                    <Share2 size={14} className="mr-1.5" /> Compartilhar
                   </Button>
                   <Button
                     size="sm"
@@ -159,11 +182,6 @@ export default function AbaFormularios() {
         formularioId={editando}
         open={editorAberto}
         onOpenChange={setEditorAberto}
-      />
-      <PreviewFormularioDialog
-        formularioId={preview}
-        open={!!preview}
-        onOpenChange={(v) => !v && setPreview(null)}
       />
       {qr && (
         <QrCodeDialog
