@@ -298,7 +298,12 @@ serve(async (req) => {
       // Heurística LID: rawPhone marca @lid OU dígitos têm 15+ caracteres
       // (telefones internacionais válidos têm no máx 14, e LIDs do WhatsApp Business
       // companion costumam ter 15+ — ex: 115019308105883).
-      const looksLikeLidByLength = phoneDigits.length >= 15;
+      const payloadIsGroup =
+        payload.isGroup === true ||
+        payload.isGroupMessage === true ||
+        /@g\.us$/i.test(rawPhone) ||
+        /-group$/i.test(rawPhone);
+      const looksLikeLidByLength = !payloadIsGroup && phoneDigits.length >= 15;
       const hasLidMarker = /@lid\b/i.test(rawPhone);
       const isLid = (hasLidMarker && !phoneDigits) || looksLikeLidByLength;
       const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
@@ -366,11 +371,7 @@ serve(async (req) => {
       const chatName = payload.chatName || payload.senderName || payload.pushName || null;
       // Detecta grupo: Z-API marca isGroup=true e/ou IDs de grupo (@g.us).
       // NÃO inferir grupo por comprimento — IDs @lid também têm 15+ dígitos.
-      const isGroup =
-        payload.isGroup === true ||
-        payload.isGroupMessage === true ||
-        /@g\.us$/i.test(rawPhone) ||
-        /-group$/i.test(rawPhone);
+      const isGroup = payloadIsGroup;
       // Para GRUPO: usa SEMPRE o nome/foto do grupo (chatName/groupPicture), independente de fromMe.
       // Para 1-a-1: senderName/pushName em fromMe=true é o nome do ESCRITÓRIO — ignorar.
       const groupName = isGroup
@@ -382,6 +383,24 @@ serve(async (req) => {
           payload.chatPhoto ||
           payload.photo ||
           null
+        : null;
+      const groupSenderName = isGroup && !fromMe
+        ? payload.senderName ||
+          payload.participantName ||
+          payload.pushName ||
+          payload.authorName ||
+          payload.notifyName ||
+          null
+        : null;
+      const groupSenderPhone = isGroup
+        ? String(
+            payload.participantPhone ||
+            payload.participant ||
+            payload.author ||
+            payload.senderPhone ||
+            payload.sender?.phone ||
+            "",
+          ).replace(/@(?:s\.whatsapp\.net|c\.us|lid)$/i, "").replace(/[^0-9]/g, "") || null
         : null;
       const senderName = isGroup
         ? groupName
@@ -573,11 +592,13 @@ serve(async (req) => {
           webhook_received_at: webhookReceivedAt,
           provider_timestamp: payload.momment || payload.timestamp || null,
           persisted_at: new Date().toISOString(),
+          group_sender_name: groupSenderName,
+          group_sender_phone: groupSenderPhone,
         } as any)
         .select("id")
         .maybeSingle();
 
-      if (senderName || profilePicUrl) {
+      if (!isGroup && (senderName || profilePicUrl)) {
         const { data: existingContact } = await supabase
           .from("whatsapp_contacts")
           .select("id, name, profile_picture_url")

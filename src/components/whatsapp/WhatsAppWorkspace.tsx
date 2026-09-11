@@ -1510,6 +1510,11 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
+        {!mine && m.group_sender_name && (
+          <div className="mb-1 text-xs font-semibold text-primary">
+            {m.group_sender_name}
+          </div>
+        )}
         {editing ? (
           <div className="space-y-2 min-w-[240px]">
             <textarea

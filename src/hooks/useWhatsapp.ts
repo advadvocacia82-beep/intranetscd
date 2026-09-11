@@ -156,6 +156,10 @@ export interface WMessage {
   read_at?: string | null;
   media_url?: string | null;
   media_mime?: string | null;
+  group_sender_name?: string | null;
+  group_sender_phone?: string | null;
+  webhook_received_at?: string | null;
+  persisted_at?: string | null;
 }
 
 export interface WContact {
