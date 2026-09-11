@@ -15,8 +15,6 @@ import {
   Packer,
   PageOrientation,
   Paragraph,
-  Tab,
-  TabStopType,
   TextRun,
 } from "docx";
 import { renderAsync } from "docx-preview";
@@ -697,89 +695,6 @@ export async function wordToPdf(file: File, onProgress?: Progress, signal?: Abor
 
 /* ---------------------------- 5. PDF → Word ------------------------------ */
 export type ModoPdfWord = "editavel" | "fiel";
-
-interface PedacoTexto {
-  x: number;
-  fim: number;
-  texto: string;
-}
-
-interface LinhaTexto {
-  y: number;
-  pedacos: PedacoTexto[];
-}
-
-interface PaginaTexto {
-  widthPt: number;
-  heightPt: number;
-  cabecalho: string[];
-  corpo: string[];
-  rodape: string[];
-}
-
-/**
- * CAUSA RAIZ CORRIGIDA: os pedaços de texto eram concatenados na ordem em que
- * o PDF os declara e sem espaçamento, então células de tabela e colunas
- * grudavam ("ItemDescriçãoValor") e a ordem podia inverter. Agora cada linha é
- * ordenada pela posição horizontal real e as colunas ficam separadas por
- * tabulação, mantendo a leitura e o alinhamento do documento original.
- */
-async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<PaginaTexto[]> {
-  const pdf = await abrirPdfJs(file);
-  try {
-    const paginas: PaginaTexto[] = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      checarCancelamento(signal);
-      const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      const linhas: LinhaTexto[] = [];
-      for (const item of content.items as Array<{ str?: string; transform?: number[]; width?: number }>) {
-        const texto = String(item.str ?? "");
-        if (!texto.trim()) continue;
-        const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
-        const x = item.transform?.[4] ?? 0;
-        const pedaco: PedacoTexto = { x, fim: x + (item.width ?? 0), texto };
-        const anterior = linhas.find((l) => Math.abs(l.y - y) < 3);
-        if (anterior) anterior.pedacos.push(pedaco);
-        else linhas.push({ y, pedacos: [pedaco] });
-      }
-      linhas.sort((a, b) => b.y - a.y);
-      const textoLinhas = linhas.map((l) => {
-        l.pedacos.sort((a, b) => a.x - b.x);
-        let saida = "";
-        let fimAnterior: number | null = null;
-        for (const p of l.pedacos) {
-          if (fimAnterior !== null) {
-            const vazio = p.x - fimAnterior;
-            if (vazio > 18) saida += "\t"; // coluna/célula diferente
-            else if (vazio > 1 && !/\s$/.test(saida)) saida += " ";
-          }
-          saida += p.texto;
-          fimAnterior = p.fim;
-        }
-        return { y: l.y, texto: saida.replace(/[ ]{2,}/g, " ").trim() };
-      }).filter((linha) => Boolean(linha.texto));
-
-      // PDF mede Y a partir da base. As faixas posicionais impedem que timbre e
-      // rodapé sejam inseridos como parágrafos comuns e desloquem todo o corpo.
-      const limiteCabecalho = viewport.height * 0.84;
-      const limiteRodape = viewport.height * 0.12;
-      paginas.push({
-        widthPt: viewport.width,
-        heightPt: viewport.height,
-        cabecalho: textoLinhas.filter((l) => l.y >= limiteCabecalho).map((l) => l.texto),
-        corpo: textoLinhas.filter((l) => l.y < limiteCabecalho && l.y > limiteRodape).map((l) => l.texto),
-        rodape: textoLinhas.filter((l) => l.y <= limiteRodape).map((l) => l.texto),
-      });
-      onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
-      await respirar();
-    }
-    return paginas;
-  } finally {
-    await pdf.destroy();
-  }
-}
 
 export async function pdfToWord(
   file: File,
