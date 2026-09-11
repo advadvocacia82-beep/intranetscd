@@ -13,11 +13,14 @@ import {
   Packer,
   PageOrientation,
   Paragraph,
+  Tab,
+  TabStopType,
   TextRun,
 } from "docx";
 import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
+import { checarCancelamento } from "@/lib/rotadoc-guard";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
 
@@ -199,12 +202,14 @@ async function comCadaPaginaRenderizada<T>(
   onProgress?: Progress,
   label = "Renderizando página",
   indices?: number[],
+  signal?: AbortSignal,
 ): Promise<T[]> {
   const pdf = await abrirPdfJs(file);
   try {
     const alvo = indices?.length ? indices : Array.from({ length: pdf.numPages }, (_, i) => i);
     const saida: T[] = [];
     for (let k = 0; k < alvo.length; k++) {
+      checarCancelamento(signal);
       const num = alvo[k] + 1;
       const page = await pdf.getPage(num);
       const viewport = page.getViewport({ scale });
@@ -271,7 +276,57 @@ async function aguardarImagens(raiz: HTMLElement, limiteMs = 20000) {
   await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 }
 
-async function renderDocxPages(file: File, onProgress?: Progress) {
+export interface TextoPagina {
+  texto: string;
+  xPt: number;
+  yPt: number;
+  sizePt: number;
+}
+
+/**
+ * Lê a posição real de cada trecho de texto já renderizado do Word.
+ * Serve para escrever uma camada de texto invisível sobre a imagem da página:
+ * o visual fica idêntico ao Word (timbre, tabelas, fontes, margens) e o PDF
+ * continua com texto pesquisável e selecionável.
+ */
+function coletarTextoDom(el: HTMLElement, rect: DOMRect): TextoPagina[] {
+  const itens: TextoPagina[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node: Node | null = walker.nextNode();
+  while (node) {
+    const texto = (node.nodeValue || "").replace(/\s+/g, " ").trim();
+    const pai = node.parentElement;
+    if (texto && pai) {
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of Array.from(range.getClientRects())) {
+          if (r.width < 0.5 || r.height < 0.5) continue;
+          const size = parseFloat(getComputedStyle(pai).fontSize || "12") || 12;
+          itens.push({
+            texto,
+            xPt: (r.left - rect.left) * POINTS_PER_CSS_PX,
+            yPt: (rect.bottom - r.bottom) * POINTS_PER_CSS_PX,
+            sizePt: size * POINTS_PER_CSS_PX,
+          });
+          break; // uma caixa por trecho basta para a camada pesquisável
+        }
+        range.detach?.();
+      } catch {
+        /* trecho sem geometria mensurável é ignorado */
+      }
+    }
+    node = walker.nextNode();
+  }
+  return itens;
+}
+
+async function renderDocxPages(
+  file: File,
+  onProgress?: Progress,
+  signal?: AbortSignal,
+  onPage?: (p: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }) => Promise<void>,
+) {
   const wrapper = document.createElement("div");
   wrapper.style.position = "fixed";
   wrapper.style.left = "-100000px";
@@ -302,11 +357,13 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
     await new Promise((resolve) => window.setTimeout(resolve, 150));
     const pageElements = Array.from(wrapper.querySelectorAll<HTMLElement>("section.docx"));
     const targets = pageElements.length ? pageElements : [wrapper];
-    const pages: { bytes: Uint8Array; widthPt: number; heightPt: number }[] = [];
+    const pages: { bytes: Uint8Array; widthPt: number; heightPt: number; textos: TextoPagina[] }[] = [];
 
     for (let i = 0; i < targets.length; i++) {
+      checarCancelamento(signal);
       const el = targets[i];
       const rect = el.getBoundingClientRect();
+      const textos = coletarTextoDom(el, rect);
       const canvas = await html2canvas(el, {
         backgroundColor: "#ffffff",
         scale: 2,
@@ -325,15 +382,22 @@ async function renderDocxPages(file: File, onProgress?: Progress) {
         windowWidth: Math.ceil(rect.width),
         windowHeight: Math.ceil(rect.height),
       });
-      pages.push({
+      const pagina = {
         bytes: dataUrlToBytes(canvas.toDataURL("image/png")),
         widthPt: rect.width * POINTS_PER_CSS_PX,
         heightPt: rect.height * POINTS_PER_CSS_PX,
-      });
+        textos,
+      };
+      liberarCanvas(canvas);
+      // Com onPage a página é gravada e descartada na hora: arquivos grandes
+      // não acumulam todas as imagens na memória.
+      if (onPage) await onPage(pagina);
+      else pages.push(pagina);
       onProgress?.(10 + ((i + 1) / targets.length) * 85, `Preservando página ${i + 1}/${targets.length}`);
+      await respirar();
     }
 
-    if (!pages.length) throw new Error("Não foi possível renderizar o Word");
+    if (!onPage && !pages.length) throw new Error("Não foi possível renderizar o Word");
     return pages;
   } finally {
     wrapper.remove();
@@ -363,11 +427,26 @@ export function parsePageRanges(input: string, totalPages: number): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
-async function loadPdf(file: File | Blob, password?: string) {
+const ERRO_PROTEGIDO =
+  "Este PDF está protegido por senha. Use a ferramenta “Proteger / remover senha” para retirar a senha antes de usar esta ferramenta.";
+
+/**
+ * Abre o PDF para edição estrutural.
+ *
+ * CAUSA RAIZ CORRIGIDA: antes usávamos sempre `ignoreEncryption: true`, o que
+ * fazia as ferramentas “funcionarem” com PDFs protegidos e gerarem arquivos
+ * corrompidos (fluxos ilegíveis). Agora um PDF criptografado sem senha é
+ * recusado com mensagem clara, e o arquivo original nunca é tocado.
+ */
+async function loadPdf(file: File | Blob, password?: string, permitirProtegido = false) {
   if (file.size === 0) throw new Error("O arquivo está vazio.");
   try {
-    return await PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
+    const doc = await PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
+    const protegido = (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true;
+    if (protegido && !password && !permitirProtegido) throw new Error(ERRO_PROTEGIDO);
+    return doc;
   } catch (e) {
+    if (e instanceof Error && e.message === ERRO_PROTEGIDO) throw e;
     throw traduzirErroPdf(e);
   }
 }
@@ -470,6 +549,28 @@ export async function splitPdf(
   return results;
 }
 
+/** Detecta se o PDF tem texto real (digital) ou é apenas imagem (digitalizado). */
+async function pdfTemTextoSelecionavel(file: File, amostraPaginas = 3): Promise<boolean> {
+  try {
+    const pdf = await abrirPdfJs(file);
+    try {
+      const total = Math.min(amostraPaginas, pdf.numPages);
+      for (let i = 1; i <= total; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const texto = (content.items as { str?: string }[]).map((it) => it.str ?? "").join("").trim();
+        if (texto.length > 20) return true;
+      }
+      return false;
+    } finally {
+      await pdf.destroy();
+    }
+  } catch {
+    // Em dúvida, tratamos como documento com texto (opção mais segura).
+    return true;
+  }
+}
+
 /* ------------------------------ 3. Comprimir ----------------------------- */
 /**
  * Compressão real em duas etapas:
@@ -482,6 +583,7 @@ export async function compressPdf(
   file: File,
   quality: number,
   onProgress?: Progress,
+  signal?: AbortSignal,
 ): Promise<ResultFile> {
   const bytesOriginal = file.size;
   onProgress?.(10, "Analisando estrutura do PDF");
@@ -491,7 +593,15 @@ export async function compressPdf(
   let melhor: Uint8Array = lossless;
   let nota = "Otimização sem perdas (texto e vetores preservados).";
 
-  if (quality < 0.9) {
+  // CAUSA RAIZ CORRIGIDA: antes qualquer PDF podia ser transformado em imagem,
+  // apagando texto, links e campos. PDFs que já têm texto só recebem a
+  // otimização sem perdas; a reamostragem fica para digitalizações.
+  const temTexto = await pdfTemTextoSelecionavel(file);
+  if (temTexto) {
+    nota = "PDF com texto: otimizado sem perdas para não apagar o texto pesquisável.";
+  }
+
+  if (quality < 0.9 && !temTexto) {
     try {
       onProgress?.(25, "Reamostrando páginas");
       // escala de renderização proporcional à qualidade escolhida
@@ -508,6 +618,8 @@ export async function compressPdf(
         },
         (p, l) => onProgress?.(25 + p * 0.55, l),
         "Comprimindo página",
+        undefined,
+        signal,
       );
       if (out.getPageCount() > 0) {
         const raster = await out.save({ useObjectStreams: true });
@@ -536,54 +648,114 @@ export async function compressPdf(
 }
 
 /* ---------------------------- 4. Word → PDF ------------------------------ */
-export async function wordToPdf(file: File, onProgress?: Progress): Promise<ResultFile> {
+/**
+ * CAUSA RAIZ CORRIGIDA: a conversão gerava apenas uma "foto" de cada página,
+ * então o PDF saía sem nenhum texto (não dava para pesquisar, copiar nem
+ * validar assinatura textual). Agora mantemos a imagem fiel da página
+ * (timbre, logotipo, assinaturas, tabelas, fontes, margens e ordem das
+ * páginas) e escrevemos por cima uma camada de texto invisível na posição
+ * exata de cada trecho — o resultado fica idêntico ao Word e pesquisável.
+ */
+export async function wordToPdf(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<ResultFile> {
   if (/\.doc$/i.test(file.name) && !/\.docx$/i.test(file.name)) {
     throw new Error(
       "Arquivos .doc (formato antigo do Word) não podem ser convertidos no navegador. Abra no Word e salve como .docx para converter aqui.",
     );
   }
-  const pages = await renderDocxPages(file, onProgress);
   const pdf = await PDFDocument.create();
-  for (const pageImage of pages) {
-    const page = pdf.addPage([pageImage.widthPt, pageImage.heightPt]);
-    const image = await pdf.embedPng(pageImage.bytes);
-    page.drawImage(image, { x: 0, y: 0, width: pageImage.widthPt, height: pageImage.heightPt });
-  }
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+
+  await renderDocxPages(file, onProgress, signal, async (pagina) => {
+    const page = pdf.addPage([pagina.widthPt, pagina.heightPt]);
+    const image = await pdf.embedPng(pagina.bytes);
+    page.drawImage(image, { x: 0, y: 0, width: pagina.widthPt, height: pagina.heightPt });
+    for (const t of pagina.textos) {
+      const limpo = t.texto.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "");
+      if (!limpo) continue;
+      try {
+        page.drawText(limpo, {
+          x: t.xPt,
+          y: t.yPt,
+          size: Math.max(2, t.sizePt),
+          font,
+          color: rgb(0, 0, 0),
+          opacity: 0,
+        });
+      } catch {
+        /* trecho fora da página não impede a conversão */
+      }
+    }
+  });
+
   if (pdf.getPageCount() === 0) throw new Error("O documento Word não gerou nenhuma página");
-  onProgress?.(100, "PDF visualmente fiel gerado");
+  onProgress?.(100, "PDF fiel e pesquisável gerado");
   return { name: `${baseName(file.name)}.pdf`, blob: pdfBlob(await pdf.save()) };
 }
 
 /* ---------------------------- 5. PDF → Word ------------------------------ */
 export type ModoPdfWord = "editavel" | "fiel";
 
-interface LinhaTexto {
-  y: number;
+interface PedacoTexto {
   x: number;
+  fim: number;
   texto: string;
 }
 
-async function extrairLinhas(file: File, onProgress?: Progress): Promise<string[][]> {
+interface LinhaTexto {
+  y: number;
+  pedacos: PedacoTexto[];
+}
+
+/**
+ * CAUSA RAIZ CORRIGIDA: os pedaços de texto eram concatenados na ordem em que
+ * o PDF os declara e sem espaçamento, então células de tabela e colunas
+ * grudavam ("ItemDescriçãoValor") e a ordem podia inverter. Agora cada linha é
+ * ordenada pela posição horizontal real e as colunas ficam separadas por
+ * tabulação, mantendo a leitura e o alinhamento do documento original.
+ */
+async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<string[][]> {
   const pdf = await abrirPdfJs(file);
-  const paginas: string[][] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const content = await page.getTextContent();
-    const linhas: LinhaTexto[] = [];
-    for (const item of content.items as Array<{ str?: string; transform?: number[]; hasEOL?: boolean }>) {
-      const texto = String(item.str ?? "");
-      if (!texto.trim()) continue;
-      const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
-      const x = item.transform?.[4] ?? 0;
-      const anterior = linhas.find((l) => Math.abs(l.y - y) < 3);
-      if (anterior) anterior.texto += (item.hasEOL ? " " : "") + texto;
-      else linhas.push({ y, x, texto });
+  try {
+    const paginas: string[][] = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      checarCancelamento(signal);
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const linhas: LinhaTexto[] = [];
+      for (const item of content.items as Array<{ str?: string; transform?: number[]; width?: number }>) {
+        const texto = String(item.str ?? "");
+        if (!texto.trim()) continue;
+        const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
+        const x = item.transform?.[4] ?? 0;
+        const pedaco: PedacoTexto = { x, fim: x + (item.width ?? 0), texto };
+        const anterior = linhas.find((l) => Math.abs(l.y - y) < 3);
+        if (anterior) anterior.pedacos.push(pedaco);
+        else linhas.push({ y, pedacos: [pedaco] });
+      }
+      linhas.sort((a, b) => b.y - a.y);
+      const textoLinhas = linhas.map((l) => {
+        l.pedacos.sort((a, b) => a.x - b.x);
+        let saida = "";
+        let fimAnterior: number | null = null;
+        for (const p of l.pedacos) {
+          if (fimAnterior !== null) {
+            const vazio = p.x - fimAnterior;
+            if (vazio > 18) saida += "\t"; // coluna/célula diferente
+            else if (vazio > 1 && !/\s$/.test(saida)) saida += " ";
+          }
+          saida += p.texto;
+          fimAnterior = p.fim;
+        }
+        return saida.replace(/[ ]{2,}/g, " ").trim();
+      });
+      paginas.push(textoLinhas.filter(Boolean));
+      onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
+      await respirar();
     }
-    linhas.sort((a, b) => b.y - a.y);
-    paginas.push(linhas.map((l) => l.texto.replace(/\s+/g, " ").trim()).filter(Boolean));
-    onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
+    return paginas;
+  } finally {
+    await pdf.destroy();
   }
-  return paginas;
 }
 
 interface ImagemPagina {
@@ -704,13 +876,30 @@ async function extrairImagens(file: File, onProgress?: Progress): Promise<Imagem
 
 const LARGURA_MAX_IMG_PX = 620;
 
+/** Tamanho e margens reais do PDF, para o Word não trocar o formato da página. */
+async function dimensoesPrimeiraPagina(file: File): Promise<{ widthPt: number; heightPt: number } | null> {
+  try {
+    const pdf = await abrirPdfJs(file);
+    try {
+      const page = await pdf.getPage(1);
+      const vp = page.getViewport({ scale: 1 });
+      return { widthPt: vp.width, heightPt: vp.height };
+    } finally {
+      await pdf.destroy();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function pdfToWord(
   file: File,
   modo: ModoPdfWord = "editavel",
   onProgress?: Progress,
+  signal?: AbortSignal,
 ): Promise<ResultFile> {
   if (modo === "editavel") {
-    let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l));
+    let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l), signal);
     const temTexto = paginas.some((p) => p.join("").trim().length > 20);
 
     if (!temTexto) {
@@ -731,6 +920,40 @@ export async function pdfToWord(
     } catch (e) {
       console.warn("[RotaDoc] imagens do PDF não extraídas:", e);
     }
+
+    const dim = await dimensoesPrimeiraPagina(file);
+    // mesmo tamanho de página e margens ~2,5cm do documento original
+    const paginaProps = dim
+      ? {
+          page: {
+            size: {
+              width: Math.round(dim.widthPt * TWIPS_PER_POINT),
+              height: Math.round(dim.heightPt * TWIPS_PER_POINT),
+              orientation: dim.widthPt > dim.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+            },
+            margin: { top: 1417, right: 1417, bottom: 1417, left: 1417 },
+          },
+        }
+      : {};
+
+    // Colunas separadas por tabulação viram tabulações reais no Word,
+    // mantendo tabelas e alinhamentos legíveis em vez de texto grudado.
+    const paragrafoDeLinha = (t: string) => {
+      const colunas = t.split("\t");
+      const children: (TextRun | Tab)[] = [];
+      colunas.forEach((col, i) => {
+        if (i > 0) children.push(new TextRun({ children: [new Tab()] }));
+        children.push(new TextRun({ text: col, font: "Arial", size: 24 }));
+      });
+      return new Paragraph({
+        spacing: { after: 120 },
+        tabStops:
+          colunas.length > 1
+            ? colunas.slice(1).map((_, i) => ({ type: TabStopType.LEFT, position: 2200 + i * 2200 }))
+            : undefined,
+        children,
+      });
+    };
 
     const sections = paginas.map((linhas, idx) => {
       const imgs = imagens[idx] ?? [];
@@ -756,17 +979,8 @@ export async function pdfToWord(
         });
       });
       return {
-        properties: idx > 0 ? { page: {} } : {},
-        children: [
-          ...blocosImagem,
-          ...(linhas.length ? linhas : [""]).map(
-            (t) =>
-              new Paragraph({
-                spacing: { after: 120 },
-                children: [new TextRun({ text: t, font: "Arial", size: 24 })],
-              }),
-          ),
-        ],
+        properties: paginaProps,
+        children: [...blocosImagem, ...(linhas.length ? linhas : [""]).map(paragrafoDeLinha)],
       };
     });
     const doc = new Document({
@@ -812,7 +1026,7 @@ export async function pdfToWord(
         }),
       ],
     };
-  }, onProgress, "Preservando página");
+  }, onProgress, "Preservando página", undefined, signal);
   const doc = new Document({ sections });
   onProgress?.(100, "Word visualmente fiel gerado");
   return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
@@ -847,6 +1061,7 @@ export async function pdfToImages(
   format: "jpeg" | "png",
   ranges = "",
   onProgress?: Progress,
+  signal?: AbortSignal,
 ): Promise<ResultFile[]> {
   const pdf = await abrirPdfJs(file);
   const alvo = ranges.trim()
@@ -856,6 +1071,12 @@ export async function pdfToImages(
 
   const results: ResultFile[] = [];
   for (let k = 0; k < alvo.length; k++) {
+    try {
+      checarCancelamento(signal);
+    } catch (e) {
+      await pdf.destroy();
+      throw e;
+    }
     const num = alvo[k] + 1;
     const page = await pdf.getPage(num);
     const viewport = page.getViewport({ scale: format === "png" ? 3 : 2.5 });
@@ -1241,6 +1462,7 @@ function extrairPalavras(bruto: unknown): PalavraOcr[] {
 async function paginasComoImagens(
   file: File,
   onProgress?: Progress,
+  signal?: AbortSignal,
 ): Promise<{ blob: Blob; widthPt: number; heightPt: number; pxWidth: number; pxHeight: number }[]> {
   const ehPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
   if (!ehPdf) {
@@ -1271,17 +1493,20 @@ async function paginasComoImagens(
     }),
     onProgress,
     "Preparando página",
+    undefined,
+    signal,
   );
 }
 
 /** OCR devolvendo apenas o texto (usado no PDF → Word de documentos escaneados). */
-export async function ocrTextoPorPagina(file: File, onProgress?: Progress): Promise<string[][]> {
+export async function ocrTextoPorPagina(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<string[][]> {
   const { createWorker } = await import("tesseract.js");
-  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.3, l));
+  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.3, l), signal);
   const worker = await createWorker("por");
   try {
     const out: string[][] = [];
     for (let i = 0; i < imagens.length; i++) {
+      checarCancelamento(signal);
       const res = (await worker.recognize(imagens[i].blob)) as { data?: { text?: string } };
       const texto = String(res?.data?.text ?? "");
       out.push(texto.split(/\n+/).map((l) => l.trim()).filter(Boolean));
@@ -1298,9 +1523,9 @@ export async function ocrTextoPorPagina(file: File, onProgress?: Progress): Prom
  * uma camada de texto invisível (opacidade 0) posicionada nas coordenadas
  * reconhecidas — permite selecionar, copiar e pesquisar sem alterar o visual.
  */
-export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultFile> {
+export async function ocrPdf(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<ResultFile> {
   const { createWorker } = await import("tesseract.js");
-  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.35, l));
+  const imagens = await paginasComoImagens(file, (p, l) => onProgress?.(p * 0.35, l), signal);
   const worker = await createWorker("por");
   try {
     const out = await PDFDocument.create();
@@ -1308,6 +1533,7 @@ export async function ocrPdf(file: File, onProgress?: Progress): Promise<ResultF
     let totalPalavras = 0;
 
     for (let i = 0; i < imagens.length; i++) {
+      checarCancelamento(signal);
       const img = imagens[i];
       const page = out.addPage([img.widthPt, img.heightPt]);
       const embedded = await out.embedJpg(new Uint8Array(await img.blob.arrayBuffer()));

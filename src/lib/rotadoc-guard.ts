@@ -21,6 +21,25 @@ export class ExecucaoEmAndamentoError extends Error {
   }
 }
 
+/** Cancelamento pedido pelo usuário — não é erro, o arquivo original fica intacto. */
+export class OperacaoCanceladaError extends Error {
+  constructor() {
+    super("Processamento cancelado. O arquivo original continua intacto.");
+    this.name = "OperacaoCanceladaError";
+  }
+}
+
+export function foiCancelado(e: unknown): boolean {
+  return e instanceof OperacaoCanceladaError
+    || (e as { name?: string })?.name === "OperacaoCanceladaError"
+    || (e as { name?: string })?.name === "AbortError";
+}
+
+/** Interrompe o laço de processamento assim que o usuário clica em cancelar. */
+export function checarCancelamento(signal?: AbortSignal) {
+  if (signal?.aborted) throw new OperacaoCanceladaError();
+}
+
 /** Interrompe a promessa após `ms` com mensagem clara, sem travar a tela. */
 export function comTimeout<T>(
   promessa: Promise<T>,
