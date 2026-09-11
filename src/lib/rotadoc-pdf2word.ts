@@ -267,12 +267,17 @@ async function analisarPdf(
       const primeira = todas[0];
       const ultima = todas[todas.length - 1];
 
-      const recorte = (b: Banda): BlocoImagem => {
-        const alturaPx = b.basePx - b.topoPx + 1;
+      // O recorte do timbre começa na BORDA da página (topo real) e o do rodapé
+      // termina na borda inferior: assim a margem branca original é preservada
+      // e o Word não sobe a faixa de contatos para fora da página.
+      const recorte = (b: Banda, tipo: "cabecalho" | "rodape"): BlocoImagem => {
+        const topoPx = tipo === "cabecalho" ? 0 : b.topoPx;
+        const basePx = tipo === "rodape" ? height - 1 : b.basePx;
+        const alturaPx = basePx - topoPx + 1;
         return {
           tipo: "imagem",
-          yPx: b.topoPx,
-          bytes: pngDaRegiao(canvas, 0, b.topoPx, width, alturaPx),
+          yPx: topoPx,
+          bytes: pngDaRegiao(canvas, 0, topoPx, width, alturaPx),
           larguraPt: width / ESCALA,
           alturaPt: alturaPx / ESCALA,
           esquerdaPt: 0,
@@ -297,7 +302,7 @@ async function analisarPdf(
         linhasNaBanda(primeira) <= 6 &&
         folgaAposTopo > 10 * ESCALA
       ) {
-        cabecalho = recorte(primeira);
+        cabecalho = recorte(primeira, "cabecalho");
       }
       // Rodapé: última banda, quando começa na faixa inferior.
       if (
@@ -307,10 +312,10 @@ async function analisarPdf(
         ultima.basePx - ultima.topoPx < height * 0.14 &&
         linhasNaBanda(ultima) <= 6
       ) {
-        rodape = recorte(ultima);
+        rodape = recorte(ultima, "rodape");
       }
 
-      const corpoTopoPx = cabecalho ? cabecalho.yPx + cabecalho.alturaPt * ESCALA + 1 : 0;
+      const corpoTopoPx = cabecalho ? cabecalho.alturaPt * ESCALA + 1 : 0;
       const corpoBasePx = rodape ? rodape.yPx - 1 : height - 1;
 
       const blocos: (BlocoTexto | BlocoImagem)[] = [];
@@ -371,9 +376,9 @@ async function analisarPdf(
   }
 }
 
-function imagemParagrafo(bloco: BlocoImagem, recuoPt = 0, nome = "elemento"): Paragraph {
+function imagemParagrafo(bloco: BlocoImagem, recuoPt = 0, nome = "elemento", antesPt = 0): Paragraph {
   return new Paragraph({
-    spacing: { before: 0, after: 0, line: 240, lineRule: "exact" as never },
+    spacing: { before: Math.round(antesPt * TWIP), after: 0, line: 240, lineRule: "exact" as never },
     indent: Math.abs(recuoPt) > 1 ? { left: Math.round(recuoPt * TWIP) } : undefined,
     children: [
       new ImageRun({
@@ -477,8 +482,8 @@ export async function pdfParaWordHibrido(
   }
 
   const sections = paginas.map((pagina, idx) => {
-    const topoPt = pagina.cabecalho ? pagina.cabecalho.alturaPt + 6 : 42;
-    const basePt = pagina.rodape ? pagina.rodape.alturaPt + 6 : 42;
+    const topoPt = pagina.cabecalho ? pagina.cabecalho.alturaPt + 4 : 42;
+    const basePt = pagina.rodape ? pagina.rodape.alturaPt + 4 : 42;
     const recuoCabecalho = -Math.round(pagina.margemEsquerdaPt * TWIP);
 
     let children: Paragraph[];
@@ -493,10 +498,21 @@ export async function pdfParaWordHibrido(
       if (!children.length) children = [new Paragraph({ children: [new TextRun("")] })];
     } else {
       let anterior: BlocoTexto | null = null;
+      let ultimoYPx = pagina.cabecalho ? pagina.cabecalho.alturaPt * ESCALA : 0;
       children = pagina.blocos.map((b) => {
-        if (b.tipo === "imagem") return imagemParagrafo(b, b.esquerdaPt - pagina.margemEsquerdaPt, "elemento-grafico");
+        if (b.tipo === "imagem") {
+          const folgaPt = Math.max(0, (b.yPx - ultimoYPx) / ESCALA - 4);
+          ultimoYPx = b.yPx + b.alturaPt * ESCALA;
+          return imagemParagrafo(
+            b,
+            b.esquerdaPt - pagina.margemEsquerdaPt,
+            "elemento-grafico",
+            Math.min(folgaPt, 220),
+          );
+        }
         const p = textoParagrafo(b, pagina, anterior);
         anterior = b;
+        ultimoYPx = b.yPx;
         return p;
       });
       if (!children.length) children = [new Paragraph({ children: [new TextRun("")] })];
