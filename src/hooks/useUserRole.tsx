@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 export function useUserRole() {
   const { user } = useAuth();
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["user_role_approval", user?.id],
     queryFn: async () => {
       const [rolesResult, profileResult] = await Promise.all([
@@ -40,6 +40,8 @@ export function useUserRole() {
     isAdmin: data?.isAdmin ?? false,
     approved: data?.approved ?? false,
     loading: isLoading,
+    // Falha de rede/backend: a tela deve avisar em vez de ficar carregando eterno.
+    error: (error as Error | null) ?? null,
     refetch,
   };
 }
