@@ -7,7 +7,7 @@ import { useMessaging, type Conversation, type Message } from "@/hooks/useMessag
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,6 +43,7 @@ interface UserProfile {
   user_id: string;
   full_name: string;
   avatar_url: string | null;
+  cargo?: string | null;
 }
 
 interface MessageTemplate {
@@ -991,7 +992,7 @@ export default function Mensagens() {
                       <div key={msg.id} className={cn("flex group", isMe ? "justify-end" : "justify-start")}>
                         {!isMe && activeConversation.is_group && (
                           <Avatar className="h-7 w-7 mr-2 mt-1 shrink-0">
-                            {msg.sender?.avatar_url && <img src={msg.sender.avatar_url} alt="" />}
+                            {msg.sender?.avatar_url && <AvatarImage src={msg.sender.avatar_url} alt={msg.sender.full_name} />}
                             <AvatarFallback className="text-[10px]">
                               {getInitials(msg.sender?.full_name)}
                             </AvatarFallback>
@@ -1005,9 +1006,16 @@ export default function Mensagens() {
                             )}
                           >
                             {!isMe && activeConversation.is_group && (
-                              <p className="text-[11px] font-semibold mb-1 text-primary">
-                                {msg.sender?.full_name || "Usuário"}
-                              </p>
+                              <div className="mb-1">
+                                <p className="text-[11px] font-semibold text-primary">
+                                  {msg.sender?.full_name || "Conta removida"}
+                                </p>
+                                {msg.sender?.cargo && (
+                                  <p className="text-[10px] text-muted-foreground">
+                                    {msg.sender.cargo}
+                                  </p>
+                                )}
+                              </div>
                             )}
                             {msg.reply_to && (
                               <div
@@ -1016,7 +1024,7 @@ export default function Mensagens() {
                                   isMe ? "bg-primary-foreground/15 border-primary-foreground/40" : "bg-background/50 border-primary"
                                 )}
                               >
-                                <p className="font-semibold">{msg.reply_to.sender?.full_name || "Usuário"}</p>
+                                 <p className="font-semibold">{msg.reply_to.sender?.full_name || "Conta removida"}</p>
                                 <p className="opacity-80 truncate">{msg.reply_to.content.split("\n")[0]}</p>
                               </div>
                             )}
@@ -1095,7 +1103,7 @@ export default function Mensagens() {
               <div className="px-4 py-2 border-t border-border bg-accent/30 flex items-center gap-2">
                 <Reply className="w-4 h-4 text-primary shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold">Respondendo a {replyingTo.sender?.full_name || "Usuário"}</p>
+                  <p className="text-xs font-semibold">Respondendo a {replyingTo.sender?.full_name || "Conta removida"}</p>
                   <p className="text-xs text-muted-foreground truncate">{replyingTo.content.split("\n")[0]}</p>
                 </div>
                 <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => setReplyingTo(null)}>

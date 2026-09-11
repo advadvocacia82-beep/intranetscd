@@ -101,17 +101,19 @@ serve(async (req) => {
     }));
 
     let repaired = 0;
+    let pending = 0;
+    const errors: Array<{ group_id: string; error: string }> = [];
     if (body?.repair === true && unique.length > 0) {
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
       if (supabaseUrl && serviceKey) {
         const supabase = createClient(supabaseUrl, serviceKey);
         for (const group of unique) {
-          if (!/^(?:\d+[-@])+(?:group|g\.us)$/.test(group.group_id)) continue;
           const digits = group.group_id.replace(/[^0-9]/g, "");
           const patch = {
             is_group: true,
             group_id: group.group_id,
+            canonical_chat_id: `group:${group.group_id}`,
             zapi_instance_id: INSTANCE_ID,
             contact_name: group.group_name === "(sem nome)" ? "Carregando identificação do grupo…" : group.group_name,
             profile_picture_url: group.group_photo,
@@ -128,19 +130,23 @@ serve(async (req) => {
           const target = byGroup?.id
             ? byGroup
             : (await supabase.from("whatsapp_conversations").select("id").eq("sector", sector).eq("contact_phone", digits).limit(1).maybeSingle()).data;
-          if (!target?.id) continue;
+          if (!target?.id) {
+            pending++;
+            continue;
+          }
           const { error } = await supabase
             .from("whatsapp_conversations")
             .update(patch)
             .eq("id", target.id)
             .eq("sector", sector);
           if (!error) repaired++;
+          else errors.push({ group_id: group.group_id, error: error.message });
         }
       }
     }
 
     return new Response(
-      JSON.stringify({ connected, sector, instanceId: INSTANCE_ID, groups: unique, total: unique.length, repaired }),
+      JSON.stringify({ connected, sector, instanceId: INSTANCE_ID, groups: unique, total: unique.length, repaired, pending, errors }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {

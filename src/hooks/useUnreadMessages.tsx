@@ -31,16 +31,16 @@ export function useUnreadMessages() {
       .select("id, name, is_group, updated_at")
       .in("id", convIds);
 
+    const { data: unreadRows, error: unreadError } = await (supabase.rpc as any)("internal_unread_counts");
+    if (unreadError) console.error("internal_unread_counts error:", unreadError);
+    const counts = new Map<string, number>(
+      ((unreadRows as any[]) || []).map((row) => [row.conversation_id, Number(row.unread_count || 0)]),
+    );
+
     let sum = 0;
     const list: typeof perConversation = [];
     for (const p of parts as any[]) {
-      const { count } = await supabase
-        .from("messages" as any)
-        .select("id", { count: "exact", head: true })
-        .eq("conversation_id", p.conversation_id)
-        .neq("sender_id", user.id)
-        .gt("created_at", p.last_read_at || "1970-01-01");
-      const c = count || 0;
+      const c = counts.get(p.conversation_id) || 0;
       if (c > 0) {
         const conv = (convs as any[])?.find((x) => x.id === p.conversation_id);
         list.push({

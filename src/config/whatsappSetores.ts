@@ -34,7 +34,7 @@ export const WA_COMERCIAL: WhatsAppSetorConfig = {
   sector: "comercial",
   titulo: "WhatsApp Comercial",
   vazio: "Nenhuma conversa no setor Comercial ainda.",
-  syncMessagesFn: "comercial-sync-messages",
+  syncMessagesFn: "zapi-sync-history",
   syncProfileFn: "comercial-sync-profile",
   qrFn: "zapi-comercial-qr",
   diagnosticsFn: "comercial-wa-diagnostics",

@@ -1,0 +1,1 @@
+ALTER FUNCTION public.wa_repair_dry_run(text) SECURITY INVOKER;

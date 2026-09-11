@@ -32,18 +32,15 @@ function normalizeProviderTimestamp(value: unknown): string | null {
 // ─── Resolve sector a partir do instance_id do webhook ───────────────────────
 function resolveSectorFromInstance(
   instanceId: string | null,
-): "atendimento" | "comercial" {
-  if (!instanceId) return "atendimento";
+): "atendimento" | "comercial" | null {
+  if (!instanceId) return null;
   const idComercial = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const idAtendimento = Deno.env.get("ZAPI_INSTANCE_ID");
   if (idComercial && timingSafeEqual(instanceId, idComercial))
     return "comercial";
   if (idAtendimento && timingSafeEqual(instanceId, idAtendimento))
     return "atendimento";
-  console.warn(
-    `[zapi-multi-webhook] WARNING fallback: instanceId=${instanceId} nao bate nenhum secret, caindo em sector=atendimento. Verifique secrets ZAPI_INSTANCE_ID e ZAPI_INSTANCE_ID_COMERCIAL.`,
-  );
-  return "atendimento"; // fallback seguro
+  return null;
 }
 
 // === Transcrição de áudio via Gemini multimodal (Lovable AI Gateway) ===
@@ -179,6 +176,12 @@ serve(async (req) => {
       });
     }
     const sector = resolveSectorFromInstance(instanceId);
+    if (!sector) {
+      return new Response(JSON.stringify({ error: "Unknown instance" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const webhookReceivedAt = new Date().toISOString();
 
     const supabase = createClient(
@@ -213,38 +216,9 @@ serve(async (req) => {
       }
     }
 
-    // Fallback: ai_assistant_config ativo → admin mais recente
     if (!userId) {
-      const { data: aiConfig } = await supabase
-        .from("ai_assistant_config")
-        .select("user_id")
-        .eq("is_active", true)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (aiConfig?.user_id) {
-        userId = aiConfig.user_id;
-        console.log("Resolved user_id from ai_assistant_config:", userId);
-      } else {
-        const { data: roleData } = await supabase
-          .from("user_roles")
-          .select("user_id")
-          .eq("role", "admin")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        userId = roleData?.user_id ?? null;
-        console.log(
-          "Resolved user_id from user_roles (most recent admin):",
-          userId,
-        );
-      }
-    }
-
-    if (!userId) {
-      return new Response(JSON.stringify({ error: "No user resolved" }), {
-        status: 400,
+      return new Response(JSON.stringify({ error: "Instance without active owner" }), {
+        status: 409,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -303,20 +277,16 @@ serve(async (req) => {
         .replace("@c.us", "")
         .replace(/@lid.*$/i, "")
         .replace(/[^0-9]/g, "");
-      // Heurística LID: rawPhone marca @lid OU dígitos têm 15+ caracteres
-      // (telefones internacionais válidos têm no máx 14, e LIDs do WhatsApp Business
-      // companion costumam ter 15+ — ex: 115019308105883).
       const payloadIsGroup =
         payload.isGroup === true ||
         payload.isGroupMessage === true ||
         /@g\.us$/i.test(rawPhone) ||
         /-group$/i.test(rawPhone);
-      const looksLikeLidByLength = !payloadIsGroup && phoneDigits.length >= 15;
       const hasLidMarker = /@lid\b/i.test(rawPhone);
-      const isLid = (hasLidMarker && !phoneDigits) || looksLikeLidByLength;
+      const explicitChatLid = String(payload.chatLid || payload.lid || "");
+      const isLid = hasLidMarker;
       const lidDigits = (rawPhone.match(/(\d+)@lid/i)?.[1] ||
-        (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
-        (looksLikeLidByLength ? phoneDigits : "") ||
+        explicitChatLid.replace(/[^0-9]/g, "") ||
         "").trim();
       let phone = isLid ? "" : phoneDigits;
       const mediaCaption =
@@ -429,7 +399,7 @@ serve(async (req) => {
             null
           : null;
 
-      if (!content || (!phone && !isLid)) {
+      if (!content || (!phone && !isLid && !isGroup)) {
         await finishLog("skipped_no_content");
         return new Response(
           JSON.stringify({ ok: true, skipped: "no phone or content" }),
@@ -454,42 +424,15 @@ serve(async (req) => {
             .maybeSingle();
           if (data) lidResolvedConv = data;
         }
-        if (!lidResolvedConv && chatName) {
-          const normalizedChatName = String(chatName)
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .replace(/[^a-zA-Z0-9 ]/g, " ")
-            .replace(/\s+/g, " ")
-            .trim();
-          const { data } = await supabase
-            .from("whatsapp_conversations")
-            .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
-            .eq("user_id", userId)
-            .eq("sector", sector)
-            .ilike("contact_name", `%${normalizedChatName || chatName}%`)
-            .not("contact_phone", "is", null)
-            .order("last_message_at", { ascending: false, nullsFirst: false })
-            .limit(1)
-            .maybeSingle();
-          if (data) {
-            lidResolvedConv = data;
-            // memoiza o LID na conversa real para próximas vezes
-            if (lidDigits) {
-              await supabase
-                .from("whatsapp_conversations")
-                .update({ contact_lid: lidDigits })
-                .eq("id", data.id);
-            }
-          }
-        }
         if (!lidResolvedConv) {
           console.warn(
-            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — criando vínculo provisório`,
+            `[zapi-multi-webhook] LID sem vínculo técnico confirmado: lid=${lidDigits} sector=${sector}`,
           );
-          // O LID é um identificador oficial do WhatsApp. Persistir por ele evita
-          // perder mensagens enviadas pelo celular; quando o número real surgir,
-          // a conversa é vinculada sem classificar o registro como grupo.
-          phone = lidDigits;
+          await finishLog("pending_lid_resolution");
+          return new Response(JSON.stringify({ ok: true, pending: "lid_resolution" }), {
+            status: 202,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
         }
       }
 
@@ -501,7 +444,7 @@ serve(async (req) => {
         const { data: existingConv } = await supabase
           .from("whatsapp_conversations")
           .select(
-            "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url",
+            "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, canonical_chat_id",
           )
           .eq("user_id", userId)
           .eq("sector", sector)
@@ -523,6 +466,7 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
+          canonical_chat_id: isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`),
           contact_lid: isLid ? lidDigits : null,
           zapi_instance_id: instanceId,
         };
@@ -547,6 +491,7 @@ serve(async (req) => {
         if (isGroup) updates.is_group = true;
         if (isGroup) updates.group_id = rawPhone;
         updates.zapi_instance_id = instanceId;
+        updates.canonical_chat_id = isGroup ? `group:${rawPhone}` : (isLid ? `lid:${lidDigits}` : `phone:${phone}`);
         if (isGroup && (groupName || groupPic)) updates.group_metadata_updated_at = new Date().toISOString();
         if (
           senderName &&
