@@ -15,14 +15,13 @@ import {
   Packer,
   PageOrientation,
   Paragraph,
-  Tab,
-  TabStopType,
   TextRun,
 } from "docx";
 import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
 import { checarCancelamento } from "@/lib/rotadoc-guard";
+import { pdfParaWordHibrido } from "@/lib/rotadoc-pdf2word";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
 
@@ -690,95 +689,23 @@ export async function wordToPdf(file: File, onProgress?: Progress, signal?: Abor
   });
 
   if (pdf.getPageCount() === 0) throw new Error("O documento Word não gerou nenhuma página");
+  const ausentes = await fontesAusentesDocx(file);
   onProgress?.(100, "PDF fiel e pesquisável gerado");
-  return { name: `${baseName(file.name)}.pdf`, blob: pdfBlob(await pdf.save()) };
+  return {
+    name: `${baseName(file.name)}_convertido.pdf`,
+    blob: pdfBlob(await pdf.save()),
+    nota: [
+      "A4/orientação, margens, cabeçalho, rodapé, imagens e quebras foram preservados; o texto continua pesquisável.",
+      ausentes.length
+        ? `Atenção: estas fontes do documento não estão instaladas neste computador e foram desenhadas com a fonte mais próxima — ${ausentes.join(", ")}. Instale-as para fidelidade total.`
+        : "",
+      "A conversão cria um arquivo novo e não mantém a validade criptográfica de assinatura digital (ex.: Gov.br).",
+    ].filter(Boolean).join(" "),
+  };
 }
 
 /* ---------------------------- 5. PDF → Word ------------------------------ */
 export type ModoPdfWord = "editavel" | "fiel";
-
-interface PedacoTexto {
-  x: number;
-  fim: number;
-  texto: string;
-}
-
-interface LinhaTexto {
-  y: number;
-  pedacos: PedacoTexto[];
-}
-
-interface PaginaTexto {
-  widthPt: number;
-  heightPt: number;
-  cabecalho: string[];
-  corpo: string[];
-  rodape: string[];
-}
-
-/**
- * CAUSA RAIZ CORRIGIDA: os pedaços de texto eram concatenados na ordem em que
- * o PDF os declara e sem espaçamento, então células de tabela e colunas
- * grudavam ("ItemDescriçãoValor") e a ordem podia inverter. Agora cada linha é
- * ordenada pela posição horizontal real e as colunas ficam separadas por
- * tabulação, mantendo a leitura e o alinhamento do documento original.
- */
-async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<PaginaTexto[]> {
-  const pdf = await abrirPdfJs(file);
-  try {
-    const paginas: PaginaTexto[] = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      checarCancelamento(signal);
-      const page = await pdf.getPage(i);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      const linhas: LinhaTexto[] = [];
-      for (const item of content.items as Array<{ str?: string; transform?: number[]; width?: number }>) {
-        const texto = String(item.str ?? "");
-        if (!texto.trim()) continue;
-        const y = Math.round((item.transform?.[5] ?? 0) * 2) / 2;
-        const x = item.transform?.[4] ?? 0;
-        const pedaco: PedacoTexto = { x, fim: x + (item.width ?? 0), texto };
-        const anterior = linhas.find((l) => Math.abs(l.y - y) < 3);
-        if (anterior) anterior.pedacos.push(pedaco);
-        else linhas.push({ y, pedacos: [pedaco] });
-      }
-      linhas.sort((a, b) => b.y - a.y);
-      const textoLinhas = linhas.map((l) => {
-        l.pedacos.sort((a, b) => a.x - b.x);
-        let saida = "";
-        let fimAnterior: number | null = null;
-        for (const p of l.pedacos) {
-          if (fimAnterior !== null) {
-            const vazio = p.x - fimAnterior;
-            if (vazio > 18) saida += "\t"; // coluna/célula diferente
-            else if (vazio > 1 && !/\s$/.test(saida)) saida += " ";
-          }
-          saida += p.texto;
-          fimAnterior = p.fim;
-        }
-        return { y: l.y, texto: saida.replace(/[ ]{2,}/g, " ").trim() };
-      }).filter((linha) => Boolean(linha.texto));
-
-      // PDF mede Y a partir da base. As faixas posicionais impedem que timbre e
-      // rodapé sejam inseridos como parágrafos comuns e desloquem todo o corpo.
-      const limiteCabecalho = viewport.height * 0.84;
-      const limiteRodape = viewport.height * 0.12;
-      paginas.push({
-        widthPt: viewport.width,
-        heightPt: viewport.height,
-        cabecalho: textoLinhas.filter((l) => l.y >= limiteCabecalho).map((l) => l.texto),
-        corpo: textoLinhas.filter((l) => l.y < limiteCabecalho && l.y > limiteRodape).map((l) => l.texto),
-        rodape: textoLinhas.filter((l) => l.y <= limiteRodape).map((l) => l.texto),
-      });
-      onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
-      await respirar();
-    }
-    return paginas;
-  } finally {
-    await pdf.destroy();
-  }
-}
 
 export async function pdfToWord(
   file: File,
@@ -787,86 +714,36 @@ export async function pdfToWord(
   signal?: AbortSignal,
 ): Promise<ResultFile> {
   if (modo === "editavel") {
-    let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l), signal);
-    const temTexto = paginas.some((p) => [...p.cabecalho, ...p.corpo, ...p.rodape].join("").trim().length > 20);
-
-    if (!temTexto) {
-      // PDF escaneado → OCR em português para produzir texto editável
-      onProgress?.(20, "PDF escaneado detectado — aplicando OCR");
-      const ocr = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.5, l), signal);
-      paginas = ocr.map((linhas) => ({
-        widthPt: A4_PORTRAIT.width,
-        heightPt: A4_PORTRAIT.height,
-        cabecalho: [],
-        corpo: linhas,
-        rodape: [],
-      }));
-    }
-
-    const conteudoTotal = paginas.flatMap((p) => [...p.cabecalho, ...p.corpo, ...p.rodape]).join("").trim();
-    if (!conteudoTotal) {
-      throw new Error("Não foi possível extrair texto deste PDF. Use o modo “Cópia fiel (imagem)”.");
-    }
-
-    // Colunas separadas por tabulação viram tabulações reais no Word,
-    // mantendo tabelas e alinhamentos legíveis em vez de texto grudado.
-    const paragrafoDeLinha = (t: string) => {
-      const colunas = t.split("\t");
-      const children: (TextRun | Tab)[] = [];
-      colunas.forEach((col, i) => {
-        if (i > 0) children.push(new TextRun({ children: [new Tab()] }));
-        children.push(new TextRun({ text: col, font: "Arial", size: 20 }));
-      });
-      return new Paragraph({
-        spacing: { after: 20, line: 220 },
-        tabStops:
-          colunas.length > 1
-            ? colunas.slice(1).map((_, i) => ({ type: TabStopType.LEFT, position: 2200 + i * 2200 }))
-            : undefined,
-        children,
-      });
-    };
-
-    const sections = paginas.map((pagina) => {
-      const width = Math.round(pagina.widthPt * TWIPS_PER_POINT);
-      const height = Math.round(pagina.heightPt * TWIPS_PER_POINT);
-      const linhaSimples = (texto: string) => new Paragraph({
-        spacing: { before: 0, after: 40 },
-        children: [new TextRun({ text: texto, font: "Arial", size: 20 })],
-      });
-      return {
-        properties: {
-          page: {
-            size: {
-              width,
-              height,
-              orientation: pagina.widthPt > pagina.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
-            },
-            // Margens moderadas; o conteúdo do cabeçalho/rodapé vive nas áreas
-            // próprias do Word e não cria o antigo vazio gigante no corpo.
-            margin: { top: 720, right: 900, bottom: 720, left: 900, header: 180, footer: 180 },
-          },
-        },
-        headers: pagina.cabecalho.length
-          ? { default: new Header({ children: pagina.cabecalho.map(linhaSimples) }) }
-          : undefined,
-        footers: pagina.rodape.length
-          ? { default: new Footer({ children: pagina.rodape.map(linhaSimples) }) }
-          : undefined,
-        children: (pagina.corpo.length ? pagina.corpo : [""]).map(paragrafoDeLinha),
-      };
+    // MOTOR NOVO (híbrido): timbre/logo/rodapé/assinaturas como imagem nas
+    // seções reais de cabeçalho e rodapé + corpo realmente editável.
+    const hibrido = await pdfParaWordHibrido(file, {
+      onProgress: (p, l) => onProgress?.(p * 0.82, l),
+      signal,
+      ocrPorPagina: ocrTextoPorPagina,
     });
-    const doc = new Document({
-      styles: { default: { document: { run: { font: "Arial", size: 20 } } } },
-      sections,
+    const docxFile = new File([hibrido.blob], hibrido.name, {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     });
-    onProgress?.(100, "Word editável gerado");
+    // Em PDF digitalizado a comparação visual nunca casa (o original é foto e
+    // o resultado é texto), então nesse caso conferimos apenas páginas e texto.
+    const conferencia = await validarConversaoVisual(file, docxFile, {
+      onProgress: (p, l) => onProgress?.(82 + p * 0.18, l),
+      signal,
+      limite: hibrido.ocr ? 1 : 0.3,
+    });
+    if (conferencia.bloquear) {
+      throw new Error(
+        `A conversão fiel não foi possível neste documento e o download foi bloqueado para você não receber um arquivo desformatado. Motivo: ${conferencia.problemas.join(" ")} Use o modo “Cópia fiel (imagem)”.`,
+      );
+    }
+    onProgress?.(100, "Word híbrido conferido");
     return {
-      name: `${baseName(file.name)}-editavel.docx`,
-      blob: await Packer.toBlob(doc),
-      nota: "Cabeçalho e rodapé foram separados pela posição. Confira imagens e tabelas antes de usar.",
+      name: hibrido.name,
+      blob: hibrido.blob,
+      nota: [hibrido.nota, conferencia.resumo].filter(Boolean).join(" "),
     };
   }
+
 
   let indice = 0;
   const sections = await comCadaPaginaRenderizada(file, 2.5, async (page) => {
@@ -1504,4 +1381,145 @@ export async function extrairPaginaParaPrevia(file: File, indice = 0): Promise<F
   out.addPage(p);
   const bytes = await out.save();
   return new File([bytes as unknown as BlobPart], file.name, { type: "application/pdf" });
+}
+
+/* ------------------- 12. Conferência visual das conversões ---------------- */
+export interface ConferenciaVisual {
+  paginasOriginal: number;
+  paginasResultado: number;
+  diferencaMedia: number;
+  textoEditavel: boolean;
+  problemas: string[];
+  bloquear: boolean;
+  resumo: string;
+}
+
+const ASSINATURA_W = 110;
+const ASSINATURA_H = 156;
+
+function assinaturaDeFonte(fonte: HTMLCanvasElement | HTMLImageElement, w: number, h: number): Float32Array {
+  const c = document.createElement("canvas");
+  c.width = ASSINATURA_W;
+  c.height = ASSINATURA_H;
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("Canvas indisponível para conferir a conversão");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(fonte, 0, 0, w, h, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  const out = new Float32Array(c.width * c.height);
+  for (let i = 0; i < out.length; i++) {
+    const p = i * 4;
+    out[i] = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
+  }
+  liberarCanvas(c);
+  return out;
+}
+
+async function assinaturaDePng(bytes: Uint8Array): Promise<Float32Array> {
+  const blob = new Blob([bytes as unknown as BlobPart], { type: "image/png" });
+  const img = await imageBitmapFromFile(blob);
+  return assinaturaDeFonte(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+}
+
+function diferenca(a: Float32Array, b: Float32Array): number {
+  let soma = 0;
+  for (let i = 0; i < a.length; i++) soma += Math.abs(a[i] - b[i]);
+  return soma / a.length;
+}
+
+/** Quantidade de caracteres editáveis dentro do DOCX gerado. */
+async function contarTextoDocx(file: File): Promise<number> {
+  try {
+    const zip = await JSZip.loadAsync(await buf(file));
+    const doc = zip.file("word/document.xml");
+    if (!doc) return 0;
+    const xml = await doc.async("string");
+    // Conta os CARACTERES realmente editáveis (não a quantidade de tags):
+    // documentos curtos, como uma procuração de poucas linhas, têm poucas tags.
+    return [...xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
+      .map((m) => m[1].replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, " ").trim())
+      .join(" ")
+      .trim().length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Compara página por página o PDF original com o Word gerado (renderizado de
+ * novo) e confere número de páginas, deslocamentos grandes e se o resultado
+ * continua com texto editável. Diferença acima do limite BLOQUEIA o download.
+ */
+export async function validarConversaoVisual(
+  originalPdf: File,
+  resultadoDocx: File,
+  opts: { onProgress?: Progress; signal?: AbortSignal; limite?: number } = {},
+): Promise<ConferenciaVisual> {
+  const { onProgress, signal, limite = 0.3 } = opts;
+  const problemas: string[] = [];
+  onProgress?.(5, "Conferindo o resultado com o original");
+
+  const originais = await comCadaPaginaRenderizada(
+    originalPdf,
+    1.4,
+    async (p) => assinaturaDeFonte(p.canvas, p.canvas.width, p.canvas.height),
+    (p, l) => onProgress?.(5 + p * 0.35, l),
+    "Lendo original",
+    undefined,
+    signal,
+  );
+
+  const convertidas: Float32Array[] = [];
+  await renderDocxPages(resultadoDocx as File, (p, l) => onProgress?.(45 + p * 0.4, l), signal, async (pagina) => {
+    convertidas.push(await assinaturaDePng(pagina.bytes));
+  });
+
+  const textoEditavel = (await contarTextoDocx(resultadoDocx)) > 20;
+  if (!textoEditavel) problemas.push("O resultado não ficou com texto editável.");
+  if (convertidas.length !== originais.length) {
+    problemas.push(`O original tem ${originais.length} página(s) e o resultado ficou com ${convertidas.length}.`);
+  }
+
+  const comparaveis = Math.min(originais.length, convertidas.length);
+  let pior = 0;
+  let soma = 0;
+  for (let i = 0; i < comparaveis; i++) {
+    const d = diferenca(originais[i], convertidas[i]);
+    soma += d;
+    if (d > pior) pior = d;
+    if (d > limite) problemas.push(`A página ${i + 1} ficou visualmente diferente do original.`);
+  }
+  const diferencaMedia = comparaveis ? soma / comparaveis : 1;
+  onProgress?.(100, "Conferência concluída");
+
+  const bloquear = !textoEditavel || convertidas.length !== originais.length || pior > limite;
+  const resumo = bloquear
+    ? "Conferência visual reprovada."
+    : `Conferência visual aprovada: ${comparaveis} página(s) comparadas, diferença média de ${(diferencaMedia * 100).toFixed(1)}%.`;
+
+  return { paginasOriginal: originais.length, paginasResultado: convertidas.length, diferencaMedia, textoEditavel, problemas, bloquear, resumo };
+}
+
+/** Fontes citadas no DOCX que o navegador não possui (sem troca silenciosa). */
+export async function fontesAusentesDocx(file: File): Promise<string[]> {
+  try {
+    const zip = await JSZip.loadAsync(await buf(file));
+    const tabela = zip.file("word/fontTable.xml");
+    if (!tabela) return [];
+    const xml = await tabela.async("string");
+    const nomes = [...xml.matchAll(/w:name="([^"]+)"/g)].map((m) => m[1]);
+    const unicas = [...new Set(nomes)].filter((n) => n && !/^(Symbol|Wingdings|Cambria Math)$/i.test(n));
+    const ausentes: string[] = [];
+    for (const nome of unicas) {
+      try {
+        if (!document.fonts.check(`12px "${nome}"`)) ausentes.push(nome);
+      } catch {
+        /* navegador sem API de fontes: não bloqueia a conversão */
+      }
+    }
+    return ausentes;
+  } catch {
+    return [];
+  }
 }
