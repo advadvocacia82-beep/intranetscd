@@ -1428,13 +1428,19 @@ function diferenca(a: Float32Array, b: Float32Array): number {
   return soma / a.length;
 }
 
+/** Quantidade de caracteres editáveis dentro do DOCX gerado. */
 async function contarTextoDocx(file: File): Promise<number> {
   try {
     const zip = await JSZip.loadAsync(await buf(file));
     const doc = zip.file("word/document.xml");
     if (!doc) return 0;
     const xml = await doc.async("string");
-    return (xml.match(/<w:t[ >]/g) ?? []).length;
+    // Conta os CARACTERES realmente editáveis (não a quantidade de tags):
+    // documentos curtos, como uma procuração de poucas linhas, têm poucas tags.
+    return [...xml.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)]
+      .map((m) => m[1].replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, " ").trim())
+      .join(" ")
+      .trim().length;
   } catch {
     return 0;
   }
@@ -1469,7 +1475,7 @@ export async function validarConversaoVisual(
     convertidas.push(await assinaturaDePng(pagina.bytes));
   });
 
-  const textoEditavel = (await contarTextoDocx(resultadoDocx)) > 5;
+  const textoEditavel = (await contarTextoDocx(resultadoDocx)) > 20;
   if (!textoEditavel) problemas.push("O resultado não ficou com texto editável.");
   if (convertidas.length !== originais.length) {
     problemas.push(`O original tem ${originais.length} página(s) e o resultado ficou com ${convertidas.length}.`);
