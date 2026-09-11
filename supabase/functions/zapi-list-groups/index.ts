@@ -1,5 +1,7 @@
 // Lista grupos disponíveis na instância oficial do WhatsApp (Z-API).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,10 +11,16 @@ const corsHeaders = {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  try { await requireApprovedUser(req); }
+  catch (resp) { if (resp instanceof Response) return resp; throw resp; }
+
   try {
-    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-    const TOKEN = Deno.env.get("ZAPI_TOKEN");
-    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+    const body = await req.json().catch(() => ({}));
+    const sector = body?.sector === "comercial" ? "comercial" : "atendimento";
+    const suffix = sector === "comercial" ? "_COMERCIAL" : "";
+    const INSTANCE_ID = Deno.env.get(`ZAPI_INSTANCE_ID${suffix}`);
+    const TOKEN = Deno.env.get(`ZAPI_TOKEN${suffix}`);
+    const CLIENT_TOKEN = Deno.env.get(`ZAPI_CLIENT_TOKEN${suffix}`);
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
       return new Response(JSON.stringify({ error: "Credenciais Z-API ausentes" }), {
@@ -41,11 +49,14 @@ serve(async (req) => {
       if (!Array.isArray(chunk) || chunk.length === 0) break;
       for (const c of chunk) {
         // Z-API marca grupo com isGroup true ou phone que termina em -group ou @g.us
-        const isGroup = c.isGroup === true || String(c.phone || "").includes("-") || String(c.phone || "").endsWith("@g.us");
+        const groupId = String(c.phone || c.id || "");
+        const isGroup = c.isGroup === true || groupId.endsWith("-group") || groupId.endsWith("@g.us");
         if (isGroup) {
           groups.push({
-            group_id: c.phone || c.id,
+            group_id: groupId,
             group_name: c.name || c.title || "(sem nome)",
+            group_photo: c.photo || c.profilePicture || c.profilePictureUrl || null,
+            participants: Array.isArray(c.participants) ? c.participants : [],
             participants_count: c.participantsCount ?? null,
           });
         }
@@ -62,8 +73,47 @@ serve(async (req) => {
       return true;
     });
 
+    let repaired = 0;
+    if (body?.repair === true && unique.length > 0) {
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (supabaseUrl && serviceKey) {
+        const supabase = createClient(supabaseUrl, serviceKey);
+        for (const group of unique) {
+          if (!/^(?:\d+[-@])+(?:group|g\.us)$/.test(group.group_id)) continue;
+          const digits = group.group_id.replace(/[^0-9]/g, "");
+          const patch = {
+            is_group: true,
+            group_id: group.group_id,
+            zapi_instance_id: INSTANCE_ID,
+            contact_name: group.group_name === "(sem nome)" ? "Carregando identificação do grupo…" : group.group_name,
+            profile_picture_url: group.group_photo,
+            group_participants: group.participants,
+            group_metadata_updated_at: new Date().toISOString(),
+          };
+          const { data: byGroup } = await supabase
+            .from("whatsapp_conversations")
+            .select("id")
+            .eq("sector", sector)
+            .eq("group_id", group.group_id)
+            .limit(1)
+            .maybeSingle();
+          const target = byGroup?.id
+            ? byGroup
+            : (await supabase.from("whatsapp_conversations").select("id").eq("sector", sector).eq("contact_phone", digits).limit(1).maybeSingle()).data;
+          if (!target?.id) continue;
+          const { error } = await supabase
+            .from("whatsapp_conversations")
+            .update(patch)
+            .eq("id", target.id)
+            .eq("sector", sector);
+          if (!error) repaired++;
+        }
+      }
+    }
+
     return new Response(
-      JSON.stringify({ connected, instanceId: INSTANCE_ID, groups: unique, total: unique.length }),
+      JSON.stringify({ connected, sector, instanceId: INSTANCE_ID, groups: unique, total: unique.length, repaired }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {

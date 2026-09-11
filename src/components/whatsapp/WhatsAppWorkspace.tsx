@@ -444,7 +444,7 @@ function SyncMessagesButton({
       const { data, error } = await supabase.functions.invoke(
         cfg.syncMessagesFn,
         {
-          body: conversationId ? { conversation_id: conversationId } : {},
+          body: { sector: cfg.sector, ...(conversationId ? { conversation_id: conversationId } : {}) },
           method: "POST",
         },
       );
@@ -1401,7 +1401,7 @@ function ConvRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-sm truncate">
-            {c.contact_name || c.contact_phone}
+            {c.contact_name || (c.is_group ? "Carregando identificação do grupo…" : c.contact_phone)}
           </span>
           <span className="text-[10px] text-muted-foreground shrink-0">
             {fmtTime(c.last_message_at)}
@@ -1699,7 +1699,7 @@ function LeadPanel({
 // ─── Main Page ─────────────────────────────────────────────────────────────
 function Workspace({ extras }: { extras?: ReactNode }) {
   const cfg = useCfg();
-  const { data: allConvs = [] } = useConversations();
+  const { data: allConvs = [] } = useConversations(cfg.sector);
   const { data: chatAgents = [] } = useWhatsAppAIPackAgents(cfg.sector);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -1711,9 +1711,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
 
   // filter to comercial sector (cast for sector field not yet typed)
   const convs = useMemo(() => {
-    const list = (
-      allConvs as Array<WConversation & { sector?: string | null }>
-    ).filter((c) => (c.sector || "atendimento").toLowerCase() === cfg.sector);
+    const list = allConvs as Array<WConversation & { sector?: string | null }>;
     const q = search.trim().toLowerCase();
     if (!q) return list;
     return list.filter(
@@ -1781,16 +1779,27 @@ function Workspace({ extras }: { extras?: ReactNode }) {
       })
       .catch(() => null);
 
-    supabase.functions
-      .invoke(cfg.syncProfileFn!, {
-        body: { conversation_id: activeId },
-        method: "POST",
-      })
-      .then(() =>
-        qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] }),
-      )
-      .catch(() => null);
-  }, [activeId]);
+    if (cfg.syncProfileFn) {
+      supabase.functions
+        .invoke(cfg.syncProfileFn, {
+          body: { conversation_id: activeId },
+          method: "POST",
+        })
+        .then(() =>
+          qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] }),
+        )
+        .catch(() => null);
+    }
+  }, [activeId, cfg.sector, cfg.syncMessagesFn, cfg.syncProfileFn, markAsRead, qc]);
+
+  useEffect(() => {
+    supabase.functions.invoke("zapi-list-groups", {
+      method: "POST",
+      body: { sector: cfg.sector, repair: true },
+    }).then(() => {
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+    }).catch(() => null);
+  }, [cfg.sector, qc]);
 
   // scroll to bottom on new messages / conv switch
   useEffect(() => {

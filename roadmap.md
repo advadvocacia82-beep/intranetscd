@@ -11,8 +11,8 @@
 - [x] Corrigir impressão de Modelos com timbre, margens e quebras consistentes
 - [x] Tornar Cópia fiel o padrão de PDF→Word e endurecer a trava visual do modo editável
 - [x] Validar PDF→Word com comparação original, Word renderizado e PDF de retorno em documentos equivalentes
-- [ ] Diagnosticar latência Z-API → webhook → banco → tela no WhatsApp Escritório
-- [ ] Corrigir webhooks, grupos, mídias, deduplicação e separação por instância Z-API
-- [ ] Ativar e validar atualização em tempo real, reconexão e sincronização incremental
-- [ ] Reparar metadados dos grupos antigos sem alterar mensagens existentes
-- [ ] Executar testes do WhatsApp Escritório e registrar evidências sem publicar
+- [x] Diagnosticar latência Z-API → webhook → banco → tela no WhatsApp Escritório
+- [x] Corrigir webhooks, grupos, mídias, deduplicação e separação por instância Z-API
+- [x] Ativar e validar atualização em tempo real, reconexão e sincronização incremental
+- [x] Reparar metadados dos grupos antigos sem alterar mensagens existentes
+- [ ] Executar testes reais de envio/recebimento individual, grupo e mídias (aguardando destinos controlados)

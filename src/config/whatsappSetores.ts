@@ -1,7 +1,7 @@
 /**
  * Configuração de cada conta de WhatsApp.
  *
- * Os dois menus (WhatsApp do escritório e WhatsApp Comercial) usam o MESMO
+ * Integração exclusiva Z-API. Os dois menus usam o MESMO
  * componente visual, porém cada um com sua conta: número, conversas, contatos,
  * atendentes, agentes de IA, instância e histórico permanecem separados.
  */

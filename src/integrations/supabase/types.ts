@@ -14798,11 +14798,14 @@ export type Database = {
       }
       whatsapp_agents: {
         Row: {
+          connection_changed_at: string | null
+          connection_status: string | null
           created_at: string | null
           description: string | null
           id: string
           is_active: boolean | null
           is_default: boolean | null
+          last_webhook_at: string | null
           name: string
           phone_number: string | null
           sector: string
@@ -14814,11 +14817,14 @@ export type Database = {
           zapi_token: string | null
         }
         Insert: {
+          connection_changed_at?: string | null
+          connection_status?: string | null
           created_at?: string | null
           description?: string | null
           id?: string
           is_active?: boolean | null
           is_default?: boolean | null
+          last_webhook_at?: string | null
           name?: string
           phone_number?: string | null
           sector?: string
@@ -14830,11 +14836,14 @@ export type Database = {
           zapi_token?: string | null
         }
         Update: {
+          connection_changed_at?: string | null
+          connection_status?: string | null
           created_at?: string | null
           description?: string | null
           id?: string
           is_active?: boolean | null
           is_default?: boolean | null
+          last_webhook_at?: string | null
           name?: string
           phone_number?: string | null
           sector?: string
@@ -15711,6 +15720,9 @@ export type Database = {
           contact_phone: string
           conversation_state: Json
           created_at: string
+          group_id: string | null
+          group_metadata_updated_at: string | null
+          group_participants: Json
           id: string
           is_archived: boolean
           is_favorite: boolean
@@ -15727,6 +15739,7 @@ export type Database = {
           unread_count: number
           updated_at: string
           user_id: string
+          zapi_instance_id: string | null
         }
         Insert: {
           agent_id?: string | null
@@ -15739,6 +15752,9 @@ export type Database = {
           contact_phone: string
           conversation_state?: Json
           created_at?: string
+          group_id?: string | null
+          group_metadata_updated_at?: string | null
+          group_participants?: Json
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
@@ -15755,6 +15771,7 @@ export type Database = {
           unread_count?: number
           updated_at?: string
           user_id: string
+          zapi_instance_id?: string | null
         }
         Update: {
           agent_id?: string | null
@@ -15767,6 +15784,9 @@ export type Database = {
           contact_phone?: string
           conversation_state?: Json
           created_at?: string
+          group_id?: string | null
+          group_metadata_updated_at?: string | null
+          group_participants?: Json
           id?: string
           is_archived?: boolean
           is_favorite?: boolean
@@ -15783,6 +15803,7 @@ export type Database = {
           unread_count?: number
           updated_at?: string
           user_id?: string
+          zapi_instance_id?: string | null
         }
         Relationships: [
           {
@@ -15916,11 +15937,16 @@ export type Database = {
           media_processed_at: string | null
           media_url: string | null
           message_type: string
+          persisted_at: string
+          provider_timestamp: string | null
           read_at: string | null
           replied_to_id: string | null
+          sector: string | null
           status: string
           transcription: string | null
           user_id: string
+          webhook_received_at: string | null
+          zapi_instance_id: string | null
           zapi_message_id: string | null
         }
         Insert: {
@@ -15939,11 +15965,16 @@ export type Database = {
           media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
+          persisted_at?: string
+          provider_timestamp?: string | null
           read_at?: string | null
           replied_to_id?: string | null
+          sector?: string | null
           status?: string
           transcription?: string | null
           user_id: string
+          webhook_received_at?: string | null
+          zapi_instance_id?: string | null
           zapi_message_id?: string | null
         }
         Update: {
@@ -15962,11 +15993,16 @@ export type Database = {
           media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
+          persisted_at?: string
+          provider_timestamp?: string | null
           read_at?: string | null
           replied_to_id?: string | null
+          sector?: string | null
           status?: string
           transcription?: string | null
           user_id?: string
+          webhook_received_at?: string | null
+          zapi_instance_id?: string | null
           zapi_message_id?: string | null
         }
         Relationships: [
@@ -16150,22 +16186,40 @@ export type Database = {
           event_type: string
           id: string
           payload: Json | null
+          processed_at: string | null
+          processing_ms: number | null
+          processing_status: string | null
           received_at: string
+          sector: string | null
           user_id: string
+          zapi_instance_id: string | null
+          zapi_message_id: string | null
         }
         Insert: {
           event_type: string
           id?: string
           payload?: Json | null
+          processed_at?: string | null
+          processing_ms?: number | null
+          processing_status?: string | null
           received_at?: string
+          sector?: string | null
           user_id: string
+          zapi_instance_id?: string | null
+          zapi_message_id?: string | null
         }
         Update: {
           event_type?: string
           id?: string
           payload?: Json | null
+          processed_at?: string | null
+          processing_ms?: number | null
+          processing_status?: string | null
           received_at?: string
+          sector?: string | null
           user_id?: string
+          zapi_instance_id?: string | null
+          zapi_message_id?: string | null
         }
         Relationships: []
       }

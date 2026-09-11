@@ -1,0 +1,422 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireApprovedUser } from "../_shared/auth.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS")
+    return new Response(null, { headers: corsHeaders });
+
+  // Onda 1 — guardião de autenticação centralizado
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) return resp;
+    throw resp;
+  }
+
+  try {
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+
+    const body = await req.json();
+
+    // ─── Roteamento por sector (FASE 5 v2) ────────────────────────────────────
+    const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
+    const sector: "atendimento" | "comercial" =
+      sectorRaw === "comercial" ? "comercial" : "atendimento";
+
+    const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
+    const INSTANCE_ID = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);
+    const TOKEN = Deno.env.get(`ZAPI_TOKEN${SUFFIX}`);
+    const CLIENT_TOKEN = Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+
+    const missing: string[] = [];
+    if (!INSTANCE_ID) missing.push(`ZAPI_INSTANCE_ID${SUFFIX}`);
+    if (!TOKEN) missing.push(`ZAPI_TOKEN${SUFFIX}`);
+    if (!CLIENT_TOKEN) missing.push(`ZAPI_CLIENT_TOKEN${SUFFIX}`);
+
+    if (missing.length > 0) {
+      if (sector === "comercial") {
+        return new Response(
+          JSON.stringify({
+            error:
+              "Setor comercial nao configurado. Cadastre os secrets ZAPI_INSTANCE_ID_COMERCIAL, ZAPI_TOKEN_COMERCIAL e ZAPI_CLIENT_TOKEN_COMERCIAL na UI Lovable.",
+            sector_requested: "comercial",
+            missing_secrets: missing,
+          }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: "Z-API secrets not configured",
+          missing_secrets: missing,
+        }),
+        {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    const tokenPreview = `${TOKEN!.slice(0, 8)}...`;
+    console.log(
+      `[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`,
+    );
+
+    const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
+    const ZAPI_HEADERS = {
+      "Client-Token": CLIENT_TOKEN!,
+      "Content-Type": "application/json",
+    };
+
+    const {
+      action,
+      conversationId,
+      phone,
+      lid,
+      content,
+      messageType,
+      fileUrl,
+      fileBase64,
+      fileName,
+      userId,
+      birthdayLog,
+    } = body;
+
+    if (action === "check-status") {
+      const res = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+      const data = await res.json();
+      return new Response(JSON.stringify(data), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "list-groups") {
+      const res = await fetch(`${BASE_URL}/chats`, { headers: ZAPI_HEADERS });
+      const data = await res.json();
+      const groups = (Array.isArray(data) ? data : [])
+        .filter((c: any) => c.isGroup || c.phone?.includes("@g.us"))
+        .map((g: any) => ({ id: g.phone, name: g.name || g.phone }));
+      return new Response(JSON.stringify(groups), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const recipient = lid || phone;
+    if (!recipient) {
+      return new Response(JSON.stringify({ error: "phone or lid required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const type = messageType || "text";
+    const todayIso = new Date().toISOString().split("T")[0];
+
+    // ── Birthday: server-side dedup + instance status check ─────────────
+    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      if (birthdayLog.clientId) {
+        const { data: existing } = await supabase
+          .from("birthday_greetings_log")
+          .select("id, status")
+          .eq("client_id", birthdayLog.clientId)
+          .eq("sent_date", todayIso)
+          .eq("status", "sent")
+          .maybeSingle();
+        if (existing) {
+          return new Response(
+            JSON.stringify({
+              error: "Cliente já recebeu mensagem de aniversário hoje.",
+              alreadySent: true,
+            }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      }
+      // Check Z-API instance connection
+      try {
+        const st = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+        const stData = await st.json();
+        const connected = stData?.connected === true || stData?.status === "connected";
+        if (!connected) {
+          await supabase.from("birthday_greetings_log").insert({
+            client_name: birthdayLog.clientName,
+            client_phone: birthdayLog.clientPhone,
+            client_id: birthdayLog.clientId ?? null,
+            sent_date: todayIso,
+            status: "failed",
+            error_message: `Instância WhatsApp desconectada: ${JSON.stringify(stData).slice(0, 400)}`,
+            sent_by: birthdayLog.sentBy ?? null,
+            sent_type: birthdayLog.sentType ?? "manual",
+          });
+          return new Response(
+            JSON.stringify({
+              error: "Instância oficial do WhatsApp está desconectada. Reconecte antes de enviar.",
+              status: stData,
+            }),
+            { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      } catch (e) {
+        console.error("[zapi-send-message] status check failed", e);
+      }
+    }
+
+    // ── Send helper com retry em 502/503/504 e erros de rede ────────────
+    const sendOne = async (endpoint: string, body: any) => {
+      const started = Date.now();
+      const maxAttempts = 4;
+      let lastStatus = 0;
+      let lastData: any = { error: "network_error" };
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          const res = await fetch(`${BASE_URL}${endpoint}`, {
+            method: "POST",
+            headers: ZAPI_HEADERS,
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timer));
+          const data = await res.json().catch(() => ({}));
+          lastStatus = res.status;
+          lastData = data;
+          const succeeded =
+            res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
+          if (succeeded) {
+            return { ok: true, data, endpoint, body, latency: Date.now() - started, http: res.status };
+          }
+          // Retry apenas em 5xx/429
+          if ([429, 502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+            const wait = 1500 * attempt;
+            console.log(`[zapi] ${endpoint} HTTP ${res.status} tentativa ${attempt}, esperando ${wait}ms`);
+            await new Promise((r) => setTimeout(r, wait));
+            continue;
+          }
+          return { ok: false, data, endpoint, body, latency: Date.now() - started, http: res.status };
+        } catch (e: any) {
+          lastData = { error: String(e?.message || e) };
+          console.error(`[zapi] ${endpoint} erro rede tentativa ${attempt}:`, lastData.error);
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+        }
+      }
+      return { ok: false, data: lastData, endpoint, body, latency: Date.now() - started, http: lastStatus || 0 };
+    };
+
+    // ── Birthday two-step (video first, then text) ──────────────────────
+    let zapiEndpoint = "";
+    let zapiBody: any = {};
+    let zapiData: any = null;
+    let deliverySucceeded = false;
+    let latencyMs = 0;
+    let zapiHttpStatus = 200;
+    const isBirthdayVideo =
+      birthdayLog?.clientName && type === "video" && (fileUrl || fileBase64) && content;
+
+    if (isBirthdayVideo) {
+      // 1) Send video WITHOUT caption
+      const videoPayload: any = { phone: recipient };
+      if (fileBase64) videoPayload.video = fileBase64;
+      else videoPayload.video = fileUrl;
+      const videoRes = await sendOne("/send-video", videoPayload);
+      if (!videoRes.ok) {
+        zapiEndpoint = videoRes.endpoint;
+        zapiBody = videoRes.body;
+        zapiData = { step: "video", ...videoRes.data };
+        deliverySucceeded = false;
+        latencyMs = videoRes.latency;
+        zapiHttpStatus = videoRes.http;
+      } else {
+        // 2) Send text as separate message
+        await new Promise((r) => setTimeout(r, 1500));
+        const textRes = await sendOne("/send-text", { phone: recipient, message: content });
+        zapiEndpoint = "/send-video + /send-text";
+        zapiBody = { video: videoPayload, text: { phone: recipient, message: content } };
+        zapiData = { video: videoRes.data, text: textRes.data };
+        deliverySucceeded = textRes.ok;
+        latencyMs = videoRes.latency + textRes.latency;
+        zapiHttpStatus = textRes.http;
+      }
+    } else {
+      if (type === "text") {
+        zapiEndpoint = "/send-text";
+        zapiBody = { phone: recipient, message: content };
+      } else if (type === "image") {
+        zapiEndpoint = "/send-image";
+        zapiBody = fileBase64
+          ? { phone: recipient, image: fileBase64, caption: content || "" }
+          : { phone: recipient, image: fileUrl, caption: content || "" };
+      } else if (type === "document") {
+        zapiEndpoint = "/send-document/pdf";
+        zapiBody = fileBase64
+          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: content || "" }
+          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
+      } else if (type === "video") {
+        zapiEndpoint = "/send-video";
+        zapiBody = fileBase64
+          ? { phone: recipient, video: fileBase64, caption: content || "" }
+          : { phone: recipient, video: fileUrl, caption: content || "" };
+      } else if (type === "audio" || type === "ptt") {
+        zapiEndpoint = "/send-audio";
+        zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
+      }
+      const r = await sendOne(zapiEndpoint, zapiBody);
+      zapiData = r.data;
+      deliverySucceeded = r.ok;
+      latencyMs = r.latency;
+      zapiHttpStatus = r.http;
+    }
+
+    console.log("Z-API response:", zapiData);
+    const zapiRes = { ok: deliverySucceeded, status: zapiHttpStatus } as any;
+
+    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      const logStatus = deliverySucceeded ? "sent" : "failed";
+      const logError = deliverySucceeded ? null : JSON.stringify(zapiData).slice(0, 2000);
+
+      const { error: birthdayLogError } = await supabase
+        .from("birthday_greetings_log")
+        .insert({
+          client_name: birthdayLog.clientName,
+          client_phone: birthdayLog.clientPhone,
+          client_id: birthdayLog.clientId ?? null,
+          sent_date: todayIso,
+          status: logStatus,
+          error_message: logError,
+          sent_by: birthdayLog.sentBy ?? null,
+          sent_type: birthdayLog.sentType ?? "manual",
+        });
+
+      if (birthdayLogError) {
+        console.error("Birthday log insert error:", birthdayLogError);
+      } else {
+        console.log(`Birthday log saved: ${birthdayLog.clientName} -> ${logStatus}`);
+      }
+    }
+
+    let dbMessageId: string | null = null;
+    if (conversationId && userId) {
+      // Para mensagens outbound de mídia, persistimos uma URL renderizável (data URL
+      // quando o cliente enviou base64, ou a URL pública informada) para que o próprio
+      // atendente visualize o que enviou imediatamente na conversa.
+      const outboundMediaUrl =
+        type !== "text"
+          ? fileUrl ||
+            (fileBase64
+              ? fileBase64.startsWith("data:")
+                ? fileBase64
+                : `data:${type === "image" ? "image/jpeg" : type === "audio" ? "audio/ogg" : type === "video" ? "video/mp4" : "application/octet-stream"};base64,${fileBase64}`
+              : null)
+          : null;
+      const outboundMime =
+        type === "image"
+          ? "image/jpeg"
+          : type === "audio"
+            ? "audio/ogg"
+            : type === "video"
+              ? "video/mp4"
+              : type === "document"
+                ? "application/pdf"
+                : null;
+      const { data: insertedMessage, error: insertMsgError } = await supabase
+        .from("whatsapp_messages")
+        .insert({
+          conversation_id: conversationId,
+          user_id: userId,
+          message_type: type,
+          content: content || fileName || "",
+          media_url: outboundMediaUrl,
+          media_mime: outboundMime,
+          is_from_contact: false,
+          is_ai_response: false,
+          zapi_message_id: zapiData?.messageId || zapiData?.id || null,
+          status: deliverySucceeded ? "sent" : "failed",
+          channel: "whatsapp",
+        } as any)
+        .select("id")
+        .maybeSingle();
+      if (insertMsgError)
+        console.error("whatsapp_messages insert error:", insertMsgError);
+      dbMessageId = insertedMessage?.id ?? null;
+
+      await supabase
+        .from("whatsapp_conversations")
+        .update({
+          last_message: content || fileUrl || "",
+          last_message_at: new Date().toISOString(),
+        })
+        .eq("id", conversationId);
+
+      if (sector === "comercial" && dbMessageId) {
+        const syncPromise = fetch(
+          `${Deno.env.get("SUPABASE_URL")!}/functions/v1/crm-sync-from-whatsapp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!}`,
+            },
+            body: JSON.stringify({
+              conversation_id: conversationId,
+              message_id: dbMessageId,
+              source: "zapi-send-message",
+            }),
+          },
+        ).catch((e) => console.error("[zapi-send-message] crm sync failed", e));
+        (globalThis as any).EdgeRuntime?.waitUntil?.(syncPromise);
+      }
+    }
+
+    await supabase
+      .from("whatsapp_message_send_log" as any)
+      .insert({
+        message_id: dbMessageId,
+        phone_to: recipient,
+        payload: { sector, endpoint: zapiEndpoint, body: zapiBody },
+        zapi_response: zapiData,
+        status_http: zapiRes.status,
+        latency_ms: latencyMs,
+        error_text: deliverySucceeded
+          ? null
+          : JSON.stringify(zapiData).slice(0, 1000),
+      })
+      .then(
+        () => null,
+        (e) => console.error("send log insert failed", e),
+      );
+
+    const normalizedResponse = deliverySucceeded
+      ? {
+          success: true,
+          messageId: zapiData?.messageId || zapiData?.id || zapiData?.zaapId || zapiData?.text?.messageId || zapiData?.video?.messageId || null,
+          ...zapiData,
+        }
+      : zapiData;
+
+    return new Response(JSON.stringify(normalizedResponse), {
+      status: deliverySucceeded ? 200 : 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (error) {
+    console.error("Send message error:", error);
+    return new Response(JSON.stringify({ error: String(error) }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

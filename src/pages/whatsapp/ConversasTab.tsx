@@ -1201,7 +1201,7 @@ export default function ConversasTab({ sector }: { sector?: "atendimento" | "com
   const [responsavelOptions, setResponsavelOptions] = useState<{ user_id: string; full_name: string }[]>([]);
   const [assigneeMap, setAssigneeMap] = useState<Record<string, string[]>>({}); // conv_id -> user_ids
   const [firstContactIds, setFirstContactIds] = useState<Set<string>>(new Set());
-  const { data: convs = [], isLoading } = useConversations(channel);
+  const { data: convs = [], isLoading } = useConversations(sector || "atendimento", channel);
   const toggleFav = useToggleFavorite();
   const { data: agents = [] } = useAgents();
   const selectedConv = convs.find((c) => c.id === selectedConvId) ?? null;

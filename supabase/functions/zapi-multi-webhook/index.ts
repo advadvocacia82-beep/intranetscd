@@ -151,33 +151,27 @@ serve(async (req) => {
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
 
-  // ── Shadow mode — apenas LOGA, comparação constant-time ────────────────────
-  try {
-    const SHADOW_TOKEN = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
-    const _shadowUrl = new URL(req.url);
-    const incomingToken = _shadowUrl.searchParams.get("token");
-    const tokenMatch = timingSafeEqual(incomingToken, SHADOW_TOKEN);
-    console.log(
-      JSON.stringify({
-        source: "zapi-webhook-shadow",
-        fn: "zapi-multi-webhook",
-        shadow_mode: true,
-        has_secret_configured: !!SHADOW_TOKEN,
-        has_incoming_token: !!incomingToken,
-        token_match: tokenMatch,
-        url_path: _shadowUrl.pathname,
-        url_search: _shadowUrl.search,
-        ts: new Date().toISOString(),
-      }),
-    );
-  } catch (_shadowErr) {
-    console.error("[zapi-webhook-shadow] log failure", _shadowErr);
-  }
-
   try {
     const url = new URL(req.url);
     const instanceId = url.searchParams.get("instanceId");
+    const configuredToken = Deno.env.get("ZAPI_WEBHOOK_TOKEN");
+    const incomingToken = url.searchParams.get("token") || req.headers.get("client-token");
+    if (!configuredToken || !timingSafeEqual(incomingToken, configuredToken)) {
+      return new Response(JSON.stringify({ error: "Unauthorized webhook" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const officeInstance = Deno.env.get("ZAPI_INSTANCE_ID");
+    const commercialInstance = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+    if (!instanceId || (instanceId !== officeInstance && instanceId !== commercialInstance)) {
+      return new Response(JSON.stringify({ error: "Unknown instance" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const sector = resolveSectorFromInstance(instanceId);
+    const webhookReceivedAt = new Date().toISOString();
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -248,12 +242,44 @@ serve(async (req) => {
     }
 
     // ─── Log do webhook ───────────────────────────────────────────────────────
-    await supabase.from("whatsapp_webhook_logs" as any).insert({
+    const { data: webhookLog } = await supabase.from("whatsapp_webhook_logs" as any).insert({
       user_id: userId,
       event_type: eventType,
       payload,
-      received_at: new Date().toISOString(),
-    });
+      received_at: webhookReceivedAt,
+      zapi_instance_id: instanceId,
+      sector,
+      zapi_message_id: payload.messageId || payload.id || null,
+      processing_status: "received",
+    }).select("id").maybeSingle();
+
+    const finishLog = async (status = "processed") => {
+      if (!webhookLog?.id) return;
+      const processedAt = new Date();
+      await supabase.from("whatsapp_webhook_logs" as any).update({
+        processed_at: processedAt.toISOString(),
+        processing_ms: processedAt.getTime() - new Date(webhookReceivedAt).getTime(),
+        processing_status: status,
+      }).eq("id", webhookLog.id);
+    };
+
+    if (eventType === "message_status" || eventType === "delivery") {
+      const messageId = payload.messageId || payload.id;
+      const status = String(payload.status || payload.type || "sent").toLowerCase();
+      if (messageId) await supabase.from("whatsapp_messages").update({ status }).eq("zapi_message_id", messageId).eq("zapi_instance_id", instanceId);
+      await finishLog();
+      return new Response(JSON.stringify({ ok: true, sector }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    if (eventType === "connected" || eventType === "disconnected") {
+      await supabase.from("whatsapp_agents").update({
+        connection_status: eventType,
+        connection_changed_at: webhookReceivedAt,
+        last_webhook_at: webhookReceivedAt,
+      }).eq("zapi_instance_id", instanceId).eq("is_active", true);
+      await finishLog();
+      return new Response(JSON.stringify({ ok: true, sector }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     // ─── Processar mensagem recebida ──────────────────────────────────────────
     if (eventType === "message") {
@@ -343,7 +369,8 @@ serve(async (req) => {
       const isGroup =
         payload.isGroup === true ||
         payload.isGroupMessage === true ||
-        /@g\.us$/i.test(rawPhone);
+        /@g\.us$/i.test(rawPhone) ||
+        /-group$/i.test(rawPhone);
       // Para GRUPO: usa SEMPRE o nome/foto do grupo (chatName/groupPicture), independente de fromMe.
       // Para 1-a-1: senderName/pushName em fromMe=true é o nome do ESCRITÓRIO — ignorar.
       const groupName = isGroup
@@ -440,7 +467,7 @@ serve(async (req) => {
           )
           .eq("user_id", userId)
           .eq("sector", sector)
-          .eq("contact_phone", phone)
+          .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawPhone : phone)
           .maybeSingle();
         conv = existingConv;
       }
@@ -448,8 +475,8 @@ serve(async (req) => {
       if (!conv) {
         const newConversationPayload: any = {
           user_id: userId,
-          contact_phone: phone,
-          contact_name: senderName,
+          contact_phone: isGroup ? phone || rawPhone.replace(/\D/g, "") : phone,
+          contact_name: senderName || (isGroup ? "Carregando identificação do grupo…" : null),
           profile_picture_url: profilePicUrl,
           channel: "whatsapp",
           sector,
@@ -457,6 +484,8 @@ serve(async (req) => {
           last_message: content,
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
+          group_id: isGroup ? rawPhone : null,
+          zapi_instance_id: instanceId,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
 
@@ -477,6 +506,9 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : ((conv as any).unread_count || 0) + 1,
         };
         if (isGroup) updates.is_group = true;
+        if (isGroup) updates.group_id = rawPhone;
+        updates.zapi_instance_id = instanceId;
+        if (isGroup && (groupName || groupPic)) updates.group_metadata_updated_at = new Date().toISOString();
         if (
           senderName &&
           senderName.length >= ((conv as any).contact_name || "").length
@@ -536,6 +568,11 @@ serve(async (req) => {
           status: "delivered",
           channel: "whatsapp",
           created_at: new Date().toISOString(),
+          sector,
+          zapi_instance_id: instanceId,
+          webhook_received_at: webhookReceivedAt,
+          provider_timestamp: payload.momment || payload.timestamp || null,
+          persisted_at: new Date().toISOString(),
         } as any)
         .select("id")
         .maybeSingle();
@@ -564,7 +601,9 @@ serve(async (req) => {
         }
       }
 
-      // ─── Transcrição inbound de áudio ANTES do crm-sync ────────────────────
+      await finishLog(insertedMsg?.id ? "processed" : "insert_failed");
+
+      // ─── Transcrição inbound de áudio em segundo plano ─────────────────────
       // Garante que o matcher de gatilhos do CRM veja o texto real do áudio,
       // não a string "[áudio recebido]".
       if (
@@ -573,7 +612,7 @@ serve(async (req) => {
         mediaUrl &&
         insertedMsg?.id
       ) {
-        try {
+        const transcriptionTask = (async () => { try {
           const transcript = await transcribeAudioGemini(mediaUrl, mediaMime);
           if (transcript) {
             const newContent = `🎙️ ${transcript}`;
@@ -597,7 +636,8 @@ serve(async (req) => {
           }
         } catch (e) {
           console.error("[zapi-multi-webhook] transcribe inbound failed", e);
-        }
+        } })();
+        (globalThis as any).EdgeRuntime?.waitUntil?.(transcriptionTask);
       }
 
 
@@ -643,8 +683,7 @@ serve(async (req) => {
             return null;
           });
 
-        if (!fromMe) await crmSyncCall;
-        else (globalThis as any).EdgeRuntime?.waitUntil?.(crmSyncCall);
+        (globalThis as any).EdgeRuntime?.waitUntil?.(crmSyncCall);
       }
 
       // Comercial: só dispara agente se o CRM NÃO tiver acabado de detectar handoff.

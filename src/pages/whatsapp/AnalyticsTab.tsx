@@ -25,8 +25,8 @@ function KpiCard({ title, value, icon: Icon, description }: { title: string; val
 }
 
 export default function AnalyticsTab() {
-  const { data: allConvs = [] } = useConversations();
-  const { data: waConvs = [] } = useConversations("whatsapp");
+  const { data: allConvs = [] } = useConversations("atendimento");
+  const { data: waConvs = [] } = useConversations("atendimento", "whatsapp");
   const [aiStats, setAiStats] = React.useState<{ total: number; aiResponded: number } | null>(null);
 
   const last30 = subDays(new Date(), 30);

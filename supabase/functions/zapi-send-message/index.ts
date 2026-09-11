@@ -103,17 +103,6 @@ serve(async (req) => {
       });
     }
 
-    if (action === "list-groups") {
-      const res = await fetch(`${BASE_URL}/chats`, { headers: ZAPI_HEADERS });
-      const data = await res.json();
-      const groups = (Array.isArray(data) ? data : [])
-        .filter((c: any) => c.isGroup || c.phone?.includes("@g.us"))
-        .map((g: any) => ({ id: g.phone, name: g.name || g.phone }));
-      return new Response(JSON.stringify(groups), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const recipient = lid || phone;
     if (!recipient) {
       return new Response(JSON.stringify({ error: "phone or lid required" }), {
@@ -333,6 +322,11 @@ serve(async (req) => {
               : type === "document"
                 ? "application/pdf"
                 : null;
+      const { data: scopedConversation } = await supabase
+        .from("whatsapp_conversations")
+        .select("sector, zapi_instance_id")
+        .eq("id", conversationId)
+        .maybeSingle();
       const { data: insertedMessage, error: insertMsgError } = await supabase
         .from("whatsapp_messages")
         .insert({
@@ -347,6 +341,9 @@ serve(async (req) => {
           zapi_message_id: zapiData?.messageId || zapiData?.id || null,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
+          sector: scopedConversation?.sector || sector,
+          zapi_instance_id: INSTANCE_ID,
+          persisted_at: new Date().toISOString(),
         } as any)
         .select("id")
         .maybeSingle();
