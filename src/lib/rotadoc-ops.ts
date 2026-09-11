@@ -23,6 +23,7 @@ import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
 import { checarCancelamento } from "@/lib/rotadoc-guard";
+import { pdfParaWordHibrido } from "@/lib/rotadoc-pdf2word";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
 
@@ -814,87 +815,6 @@ export async function pdfToWord(
     };
   }
 
-  if (modo === "legado-texto") {
-    let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l), signal);
-    const temTexto = paginas.some((p) => [...p.cabecalho, ...p.corpo, ...p.rodape].join("").trim().length > 20);
-
-    if (!temTexto) {
-      // PDF escaneado → OCR em português para produzir texto editável
-      onProgress?.(20, "PDF escaneado detectado — aplicando OCR");
-      const ocr = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.5, l), signal);
-      paginas = ocr.map((linhas) => ({
-        widthPt: A4_PORTRAIT.width,
-        heightPt: A4_PORTRAIT.height,
-        cabecalho: [],
-        corpo: linhas,
-        rodape: [],
-      }));
-    }
-
-    const conteudoTotal = paginas.flatMap((p) => [...p.cabecalho, ...p.corpo, ...p.rodape]).join("").trim();
-    if (!conteudoTotal) {
-      throw new Error("Não foi possível extrair texto deste PDF. Use o modo “Cópia fiel (imagem)”.");
-    }
-
-    // Colunas separadas por tabulação viram tabulações reais no Word,
-    // mantendo tabelas e alinhamentos legíveis em vez de texto grudado.
-    const paragrafoDeLinha = (t: string) => {
-      const colunas = t.split("\t");
-      const children: (TextRun | Tab)[] = [];
-      colunas.forEach((col, i) => {
-        if (i > 0) children.push(new TextRun({ children: [new Tab()] }));
-        children.push(new TextRun({ text: col, font: "Arial", size: 20 }));
-      });
-      return new Paragraph({
-        spacing: { after: 20, line: 220 },
-        tabStops:
-          colunas.length > 1
-            ? colunas.slice(1).map((_, i) => ({ type: TabStopType.LEFT, position: 2200 + i * 2200 }))
-            : undefined,
-        children,
-      });
-    };
-
-    const sections = paginas.map((pagina) => {
-      const width = Math.round(pagina.widthPt * TWIPS_PER_POINT);
-      const height = Math.round(pagina.heightPt * TWIPS_PER_POINT);
-      const linhaSimples = (texto: string) => new Paragraph({
-        spacing: { before: 0, after: 40 },
-        children: [new TextRun({ text: texto, font: "Arial", size: 20 })],
-      });
-      return {
-        properties: {
-          page: {
-            size: {
-              width,
-              height,
-              orientation: pagina.widthPt > pagina.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
-            },
-            // Margens moderadas; o conteúdo do cabeçalho/rodapé vive nas áreas
-            // próprias do Word e não cria o antigo vazio gigante no corpo.
-            margin: { top: 720, right: 900, bottom: 720, left: 900, header: 180, footer: 180 },
-          },
-        },
-        headers: pagina.cabecalho.length
-          ? { default: new Header({ children: pagina.cabecalho.map(linhaSimples) }) }
-          : undefined,
-        footers: pagina.rodape.length
-          ? { default: new Footer({ children: pagina.rodape.map(linhaSimples) }) }
-          : undefined,
-        children: (pagina.corpo.length ? pagina.corpo : [""]).map(paragrafoDeLinha),
-      };
-    });
-    const doc = new Document({
-      styles: { default: { document: { run: { font: "Arial", size: 20 } } } },
-      sections,
-    });
-    onProgress?.(100, "Word editável gerado");
-    return {
-      name: `${baseName(file.name)}-editavel.docx`,
-      blob: await Packer.toBlob(doc),
-      nota: "Cabeçalho e rodapé foram separados pela posição. Confira imagens e tabelas antes de usar.",
-    };
-  }
 
   let indice = 0;
   const sections = await comCadaPaginaRenderizada(file, 2.5, async (page) => {
