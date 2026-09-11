@@ -195,6 +195,16 @@ export async function fetchCompleteWhatsAppHistory(conversationId: string) {
   );
 }
 
+export function mergeWhatsAppMessagePages(...pages: WMessage[][]) {
+  const unique = new Map<string, WMessage>();
+  pages.flat().forEach((message) => unique.set(message.id, message));
+  return [...unique.values()].sort((a, b) =>
+    a.created_at === b.created_at
+      ? a.id.localeCompare(b.id)
+      : new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+  );
+}
+
 export interface WContact {
   id: string;
   user_id: string;
@@ -647,7 +657,26 @@ export function useMessages(conversationId: string | null) {
     queryKey: ["whatsapp_messages", conversationId],
     queryFn: async () => {
       if (!conversationId) return [];
-      return fetchCompleteWhatsAppHistory(conversationId);
+      const { data, error } = await supabase
+        .from("whatsapp_messages")
+        .select("*")
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE);
+      if (error) throw error;
+      const recent = ((data || []) as WMessage[]).reverse();
+      if (recent.length === MESSAGE_PAGE_SIZE) {
+        void fetchCompleteWhatsAppHistory(conversationId)
+          .then((complete) => {
+            queryClient.setQueryData(
+              ["whatsapp_messages", conversationId],
+              (current: WMessage[] | undefined) => mergeWhatsAppMessagePages(current || [], complete),
+            );
+          })
+          .catch((historyError) => console.error("Falha ao completar histórico do WhatsApp", historyError));
+      }
+      return recent;
     },
     enabled: !!conversationId && !!user,
     staleTime: 0,

@@ -31,16 +31,28 @@ export function useUnreadMessages() {
       .select("id, name, is_group, updated_at")
       .in("id", convIds);
 
+    const oldestRead = (parts as any[]).reduce(
+      (oldest, part) => part.last_read_at && part.last_read_at < oldest ? part.last_read_at : oldest,
+      "1970-01-01",
+    );
+    const { data: unreadRows } = await supabase
+      .from("messages" as any)
+      .select("conversation_id, sender_id, created_at")
+      .in("conversation_id", convIds)
+      .neq("sender_id", user.id)
+      .gt("created_at", oldestRead);
+    const counts = new Map<string, number>();
+    for (const row of (unreadRows as any[]) || []) {
+      const part = (parts as any[]).find((item) => item.conversation_id === row.conversation_id);
+      if (new Date(row.created_at) > new Date(part?.last_read_at || "1970-01-01")) {
+        counts.set(row.conversation_id, (counts.get(row.conversation_id) || 0) + 1);
+      }
+    }
+
     let sum = 0;
     const list: typeof perConversation = [];
     for (const p of parts as any[]) {
-      const { count } = await supabase
-        .from("messages" as any)
-        .select("id", { count: "exact", head: true })
-        .eq("conversation_id", p.conversation_id)
-        .neq("sender_id", user.id)
-        .gt("created_at", p.last_read_at || "1970-01-01");
-      const c = count || 0;
+      const c = counts.get(p.conversation_id) || 0;
       if (c > 0) {
         const conv = (convs as any[])?.find((x) => x.id === p.conversation_id);
         list.push({
