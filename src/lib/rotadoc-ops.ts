@@ -1368,3 +1368,138 @@ export async function extrairPaginaParaPrevia(file: File, indice = 0): Promise<F
   const bytes = await out.save();
   return new File([bytes as unknown as BlobPart], file.name, { type: "application/pdf" });
 }
+
+/* ------------------- 12. Conferência visual das conversões ---------------- */
+export interface ConferenciaVisual {
+  paginasOriginal: number;
+  paginasResultado: number;
+  diferencaMedia: number;
+  textoEditavel: boolean;
+  problemas: string[];
+  bloquear: boolean;
+  resumo: string;
+}
+
+const ASSINATURA_W = 110;
+const ASSINATURA_H = 156;
+
+function assinaturaDeFonte(fonte: HTMLCanvasElement | HTMLImageElement, w: number, h: number): Float32Array {
+  const c = document.createElement("canvas");
+  c.width = ASSINATURA_W;
+  c.height = ASSINATURA_H;
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("Canvas indisponível para conferir a conversão");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(fonte, 0, 0, w, h, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  const out = new Float32Array(c.width * c.height);
+  for (let i = 0; i < out.length; i++) {
+    const p = i * 4;
+    out[i] = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255;
+  }
+  liberarCanvas(c);
+  return out;
+}
+
+async function assinaturaDePng(bytes: Uint8Array): Promise<Float32Array> {
+  const blob = new Blob([bytes as unknown as BlobPart], { type: "image/png" });
+  const img = await imageBitmapFromFile(blob);
+  return assinaturaDeFonte(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+}
+
+function diferenca(a: Float32Array, b: Float32Array): number {
+  let soma = 0;
+  for (let i = 0; i < a.length; i++) soma += Math.abs(a[i] - b[i]);
+  return soma / a.length;
+}
+
+async function contarTextoDocx(file: File): Promise<number> {
+  try {
+    const zip = await JSZip.loadAsync(await buf(file));
+    const doc = zip.file("word/document.xml");
+    if (!doc) return 0;
+    const xml = await doc.async("string");
+    return (xml.match(/<w:t[ >]/g) ?? []).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Compara página por página o PDF original com o Word gerado (renderizado de
+ * novo) e confere número de páginas, deslocamentos grandes e se o resultado
+ * continua com texto editável. Diferença acima do limite BLOQUEIA o download.
+ */
+export async function validarConversaoVisual(
+  originalPdf: File,
+  resultadoDocx: File,
+  opts: { onProgress?: Progress; signal?: AbortSignal; limite?: number } = {},
+): Promise<ConferenciaVisual> {
+  const { onProgress, signal, limite = 0.3 } = opts;
+  const problemas: string[] = [];
+  onProgress?.(5, "Conferindo o resultado com o original");
+
+  const originais = await comCadaPaginaRenderizada(
+    originalPdf,
+    1.4,
+    async (p) => assinaturaDeFonte(p.canvas, p.canvas.width, p.canvas.height),
+    (p, l) => onProgress?.(5 + p * 0.35, l),
+    "Lendo original",
+    undefined,
+    signal,
+  );
+
+  const convertidas: Float32Array[] = [];
+  await renderDocxPages(resultadoDocx as File, (p, l) => onProgress?.(45 + p * 0.4, l), signal, async (pagina) => {
+    convertidas.push(await assinaturaDePng(pagina.bytes));
+  });
+
+  const textoEditavel = (await contarTextoDocx(resultadoDocx)) > 5;
+  if (!textoEditavel) problemas.push("O resultado não ficou com texto editável.");
+  if (convertidas.length !== originais.length) {
+    problemas.push(`O original tem ${originais.length} página(s) e o resultado ficou com ${convertidas.length}.`);
+  }
+
+  const comparaveis = Math.min(originais.length, convertidas.length);
+  let pior = 0;
+  let soma = 0;
+  for (let i = 0; i < comparaveis; i++) {
+    const d = diferenca(originais[i], convertidas[i]);
+    soma += d;
+    if (d > pior) pior = d;
+    if (d > limite) problemas.push(`A página ${i + 1} ficou visualmente diferente do original.`);
+  }
+  const diferencaMedia = comparaveis ? soma / comparaveis : 1;
+  onProgress?.(100, "Conferência concluída");
+
+  const bloquear = !textoEditavel || convertidas.length !== originais.length || pior > limite;
+  const resumo = bloquear
+    ? "Conferência visual reprovada."
+    : `Conferência visual aprovada: ${comparaveis} página(s) comparadas, diferença média de ${(diferencaMedia * 100).toFixed(1)}%.`;
+
+  return { paginasOriginal: originais.length, paginasResultado: convertidas.length, diferencaMedia, textoEditavel, problemas, bloquear, resumo };
+}
+
+/** Fontes citadas no DOCX que o navegador não possui (sem troca silenciosa). */
+export async function fontesAusentesDocx(file: File): Promise<string[]> {
+  try {
+    const zip = await JSZip.loadAsync(await buf(file));
+    const tabela = zip.file("word/fontTable.xml");
+    if (!tabela) return [];
+    const xml = await tabela.async("string");
+    const nomes = [...xml.matchAll(/w:name="([^"]+)"/g)].map((m) => m[1]);
+    const unicas = [...new Set(nomes)].filter((n) => n && !/^(Symbol|Wingdings|Cambria Math)$/i.test(n));
+    const ausentes: string[] = [];
+    for (const nome of unicas) {
+      try {
+        if (!document.fonts.check(`12px "${nome}"`)) ausentes.push(nome);
+      } catch {
+        /* navegador sem API de fontes: não bloqueia a conversão */
+      }
+    }
+    return ausentes;
+  } catch {
+    return [];
+  }
+}
