@@ -8,3 +8,9 @@
 - [x] Melhorar Comunicação > Mensagens com perfis, cargo/setor e não lidas
 - [ ] Validar separação Escritório/Comercial, integridade e telas desktop/celular
 - [x] Não publicar sem autorização explícita
+
+- [ ] Corrigir nomes numéricos/LID no WhatsApp sem sobrescrever nomes válidos
+- [ ] Corrigir login, cadastro e recuperação de acesso
+- [ ] Aplicar design premium minimalista na tela de acesso
+- [ ] Testar autenticação e WhatsApp, além das telas desktop/celular
+- [ ] Não publicar sem autorização explícita
