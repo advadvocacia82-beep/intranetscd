@@ -1960,37 +1960,48 @@ function Workspace() {
                 Conexão
               </DropdownMenuLabel>
               <div className="flex flex-col gap-1 py-1 [&_button]:w-full [&_button]:justify-start [&_a]:w-full">
-                <ConectarWhatsAppButton />
+                {cfg.qrFn && <ConectarWhatsAppButton />}
                 <ZapiTestConnectionButton />
-                <DiagnosticsButton />
-                <SetupWebhookButton />
+                {cfg.diagnosticsFn && <DiagnosticsButton />}
+                {cfg.qrFn && <SetupWebhookButton />}
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 Atendimento
               </DropdownMenuLabel>
               <div className="flex flex-col gap-1 py-1 [&_button]:w-full [&_button]:justify-start [&_a]:w-full">
-                <Link to={cfg.configuracoesLink!}>
+                {cfg.configuracoesLink && (
+                  <Link to={cfg.configuracoesLink}>
+                    <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
+                      <Settings className="h-3.5 w-3.5" />
+                      <span className="text-xs">Atendente humano</span>
+                    </Button>
+                  </Link>
+                )}
+                {cfg.settingsFn && <ScheduleForwardingButton />}
+                <Link to={cfg.agentesLink}>
                   <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
-                    <Settings className="h-3.5 w-3.5" />
-                    <span className="text-xs">Atendente humano</span>
+                    <Bot className="h-3.5 w-3.5" />
+                    <span className="text-xs">Agentes de IA</span>
                   </Button>
                 </Link>
-                <ScheduleForwardingButton />
-                <Link to={cfg.configuracoesLink!}>
-                  <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
-                    <Settings className="h-3.5 w-3.5" />
-                    <span className="text-xs">Configurações da instância</span>
-                  </Button>
-                </Link>
+                {cfg.configuracoesLink && (
+                  <Link to={cfg.configuracoesLink}>
+                    <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
+                      <Settings className="h-3.5 w-3.5" />
+                      <span className="text-xs">Configurações da instância</span>
+                    </Button>
+                  </Link>
+                )}
+                {extras}
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
 
-      {/* 3-column grid — fixed widths, no reflow */}
-      <div className="flex-1 min-h-0 grid grid-cols-[320px_1fr]">
+      {/* Lista + conversa — no celular mostra uma coluna por vez */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[320px_1fr]">
         {/* ── Left: conv list ── */}
         <div className="border-r flex flex-col min-h-0 bg-card">
           <div className="p-3 border-b shrink-0">
