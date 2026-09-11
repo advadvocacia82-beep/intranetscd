@@ -318,7 +318,7 @@ serve(async (req) => {
         (payload.chatLid || "").toString().replace(/[^0-9]/g, "") ||
         (looksLikeLidByLength ? phoneDigits : "") ||
         "").trim();
-      const phone = isLid ? "" : phoneDigits;
+      let phone = isLid ? "" : phoneDigits;
       const mediaCaption =
         payload.image?.caption ||
         payload.video?.caption ||
@@ -430,6 +430,7 @@ serve(async (req) => {
           : null;
 
       if (!content || (!phone && !isLid)) {
+        await finishLog("skipped_no_content");
         return new Response(
           JSON.stringify({ ok: true, skipped: "no phone or content" }),
           {
@@ -483,12 +484,12 @@ serve(async (req) => {
         }
         if (!lidResolvedConv) {
           console.warn(
-            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — descartando`,
+            `[zapi-multi-webhook] LID sem conversa real: lid=${lidDigits} chatName=${chatName} sector=${sector} — criando vínculo provisório`,
           );
-          return new Response(
-            JSON.stringify({ ok: true, skipped: "lid_unresolved", lid: lidDigits }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-          );
+          // O LID é um identificador oficial do WhatsApp. Persistir por ele evita
+          // perder mensagens enviadas pelo celular; quando o número real surgir,
+          // a conversa é vinculada sem classificar o registro como grupo.
+          phone = lidDigits;
         }
       }
 
@@ -522,6 +523,7 @@ serve(async (req) => {
           unread_count: fromMe ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
+          contact_lid: isLid ? lidDigits : null,
           zapi_instance_id: instanceId,
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
@@ -580,6 +582,7 @@ serve(async (req) => {
           .eq("zapi_message_id", messageId)
           .maybeSingle();
         if (existing) {
+          await finishLog("duplicate");
           return new Response(
             JSON.stringify({ ok: true, skipped: "duplicate" }),
             {
@@ -821,6 +824,7 @@ serve(async (req) => {
       }
     }
 
+    await finishLog("ignored");
     return new Response(JSON.stringify({ ok: true, sector }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
