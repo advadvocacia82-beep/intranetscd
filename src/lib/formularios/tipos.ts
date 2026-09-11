@@ -354,7 +354,13 @@ export function formatarTamanho(bytes?: number | null): string {
 
 /** Link público do formulário (token longo e aleatório). */
 export function linkPublico(token: string): string {
-  return `${window.location.origin}/f/${token}`;
+  const base = String(import.meta.env.VITE_PUBLIC_APP_URL ?? "https://intranetscd.lovable.app")
+    .trim()
+    .replace(/\/+$/, "");
+  const origem = base && !/id-preview--/i.test(base)
+    ? base
+    : "https://intranetscd.lovable.app";
+  return `${origem}/f/${encodeURIComponent(token)}`;
 }
 
 /** Link vencido quando a data de validade já passou. */

@@ -29,6 +29,7 @@ import {
 } from "@/lib/formularios/tipos";
 import { toast } from "sonner";
 import logoScd from "@/assets/logo-scd.jpeg";
+import { ehDominioPreview, urlCanonicaDoLocal } from "@/config/publicAppUrl";
 
 const TEXTO_INICIAL_PADRAO =
   "Olá! Seja bem-vindo à ScD Advocacia. Responda às perguntas abaixo com suas próprias palavras. Essas informações ajudarão nossa equipe a entender melhor como podemos ajudar.";
@@ -53,6 +54,7 @@ interface Carregado {
 export default function FormularioPublico() {
   const { token = "" } = useParams();
   const chaveLocal = `form-rascunho-${token}`;
+  const redirecionando = ehDominioPreview(window.location.hostname);
 
   const [dados, setDados] = useState<Carregado | null>(null);
   const [erroCarregar, setErroCarregar] = useState<string | null>(null);
@@ -69,6 +71,12 @@ export default function FormularioPublico() {
   const [temRascunho, setTemRascunho] = useState(false);
 
   useEffect(() => {
+    if (!redirecionando) return;
+    window.location.replace(urlCanonicaDoLocal(window.location));
+  }, [redirecionando]);
+
+  useEffect(() => {
+    if (redirecionando) return;
     (async () => {
       try {
         const res = await fetch(FUNCTION_URL, {
@@ -90,7 +98,7 @@ export default function FormularioPublico() {
         setCarregando(false);
       }
     })();
-  }, [token]);
+  }, [token, redirecionando]);
 
   // Retomada: guarda as respostas de texto no próprio aparelho (fotos não).
   useEffect(() => {
