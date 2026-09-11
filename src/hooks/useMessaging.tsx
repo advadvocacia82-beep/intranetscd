@@ -97,16 +97,13 @@ export const useMessaging = () => {
          .select("user_id, full_name, avatar_url, cargo")
         .in("user_id", userIds);
 
-       const lastMessages = await Promise.all(conversationIds.map(async (conversationId) => {
-         const { data } = await supabase
-           .from("messages" as any)
-           .select("*")
-           .eq("conversation_id", conversationId)
-           .order("created_at", { ascending: false })
-           .limit(1)
-           .maybeSingle();
-         return data;
-       }));
+       const [{ data: lastMessages }, { data: unreadRows }] = await Promise.all([
+         (supabase.rpc as any)("internal_latest_messages", { p_conversation_ids: conversationIds }),
+         (supabase.rpc as any)("internal_unread_counts"),
+       ]);
+       const unreadByConversation = new Map<string, number>(
+         ((unreadRows as any[]) || []).map((row) => [row.conversation_id, Number(row.unread_count || 0)]),
+       );
 
       const enriched = ((convData as any[]) || []).map((conv) => {
         const convParts = ((allParticipants as any[]) || []).filter((p) => p.conversation_id === conv.id);
@@ -120,8 +117,7 @@ export const useMessaging = () => {
           ...conv,
           participants: enrichedParts,
           last_message: lastMessage,
-          unread_count: 0,
-          _lastReadAt: myPart?.last_read_at || null,
+           unread_count: unreadByConversation.get(conv.id) || 0,
         };
       });
 
@@ -135,19 +131,6 @@ export const useMessaging = () => {
           seen.add(key);
         }
         dedup.push(conv);
-      }
-
-      // Unread counts
-      for (const conv of dedup) {
-        const lastReadAt = (conv as any)._lastReadAt || "1970-01-01";
-        const { count } = await supabase
-          .from("messages" as any)
-          .select("id", { count: "exact", head: true })
-          .eq("conversation_id", conv.id)
-          .neq("sender_id", user.id)
-          .gt("created_at", lastReadAt);
-        if (count) conv.unread_count = count;
-        delete (conv as any)._lastReadAt;
       }
 
       setConversations(dedup as Conversation[]);
