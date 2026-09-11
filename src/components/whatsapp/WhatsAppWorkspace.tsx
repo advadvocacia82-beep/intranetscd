@@ -1428,7 +1428,13 @@ function ConvRow({
 }
 
 // ─── Bubble ────────────────────────────────────────────────────────────────
-function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
+function participantColor(value: string | null | undefined) {
+  const palette = ["text-primary", "text-emerald-600", "text-amber-700", "text-sky-700", "text-rose-700"];
+  const seed = String(value || "participante").split("").reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return palette[seed % palette.length];
+}
+
+function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; isGroup: boolean }) {
   const mine = !m.is_from_contact;
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -1510,9 +1516,9 @@ function Bubble({ m, showAvatar }: { m: WMessage; showAvatar: boolean }) {
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
       >
-        {!mine && m.group_sender_name && (
-          <div className="mb-1 text-xs font-semibold text-primary">
-            {m.group_sender_name}
+        {!mine && isGroup && (
+          <div className={`mb-1 text-xs font-semibold ${participantColor(m.group_sender_phone || m.group_sender_name)}`}>
+            {m.group_sender_name || m.group_sender_phone || "Participante não identificado"}
           </div>
         )}
         {editing ? (
@@ -1790,14 +1796,26 @@ function Workspace({ extras }: { extras?: ReactNode }) {
     }
   }, [activeId, cfg.sector, cfg.syncProfileFn, markAsRead, qc]);
 
-  useEffect(() => {
-    supabase.functions.invoke("zapi-list-groups", {
-      method: "POST",
-      body: { sector: cfg.sector, repair: true },
-    }).then(() => {
-      qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
-    }).catch(() => null);
-  }, [cfg.sector, qc]);
+  const [repairingGroups, setRepairingGroups] = useState(false);
+  const repairGroups = async () => {
+    setRepairingGroups(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-list-groups", {
+        method: "POST",
+        body: { sector: cfg.sector, repair: true },
+      });
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+      toast({
+        title: "Identificação dos grupos revisada",
+        description: `${data?.repaired || 0} corrigido(s), ${data?.pending || 0} pendente(s).`,
+      });
+    } catch (error: any) {
+      toast({ title: "Não foi possível revisar os grupos", description: error?.message || String(error), variant: "destructive" });
+    } finally {
+      setRepairingGroups(false);
+    }
+  };
 
   // scroll to bottom on new messages / conv switch
   useEffect(() => {
@@ -2178,6 +2196,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                     <Bubble
                       key={m.id}
                       m={m}
+                      isGroup={Boolean(active.is_group)}
                       showAvatar={
                         i === 0 ||
                         messages[i - 1].is_from_contact !== m.is_from_contact

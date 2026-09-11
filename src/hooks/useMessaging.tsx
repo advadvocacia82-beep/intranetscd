@@ -25,6 +25,8 @@ export interface ConversationParticipant {
     user_id: string;
     full_name: string;
     avatar_url: string | null;
+    cargo?: string | null;
+    setor?: string | null;
   };
 }
 
@@ -42,6 +44,8 @@ export interface Message {
     id: string;
     full_name: string;
     avatar_url: string | null;
+    cargo?: string | null;
+    setor?: string | null;
   };
 }
 
@@ -92,14 +96,19 @@ export const useMessaging = () => {
       const userIds = [...new Set(((allParticipants as any[]) || []).map((p) => p.user_id))];
       const { data: profiles } = await supabase
         .from("profiles")
-        .select("user_id, full_name, avatar_url")
+         .select("user_id, full_name, avatar_url, cargo, setor")
         .in("user_id", userIds);
 
-      const { data: lastMessages } = await supabase
-        .from("messages" as any)
-        .select("*")
-        .in("conversation_id", conversationIds)
-        .order("created_at", { ascending: false });
+       const lastMessages = await Promise.all(conversationIds.map(async (conversationId) => {
+         const { data } = await supabase
+           .from("messages" as any)
+           .select("*")
+           .eq("conversation_id", conversationId)
+           .order("created_at", { ascending: false })
+           .limit(1)
+           .maybeSingle();
+         return data;
+       }));
 
       const enriched = ((convData as any[]) || []).map((conv) => {
         const convParts = ((allParticipants as any[]) || []).filter((p) => p.conversation_id === conv.id);
@@ -107,7 +116,7 @@ export const useMessaging = () => {
           ...p,
           profile: (profiles as any[])?.find((pr) => pr.user_id === p.user_id),
         }));
-        const lastMessage = ((lastMessages as any[]) || []).find((m) => m.conversation_id === conv.id);
+         const lastMessage = ((lastMessages as any[]) || []).find((m) => m?.conversation_id === conv.id);
         const myPart = convParts.find((p) => p.user_id === user.id);
         return {
           ...conv,
@@ -159,26 +168,31 @@ export const useMessaging = () => {
       try {
         setLoadingMessages(true);
 
-        const { data, error } = await supabase
-          .from("messages" as any)
-          .select("*")
-          .eq("conversation_id", conversationId)
-          .order("created_at", { ascending: true });
-
-        if (error) throw error;
-        const msgs = (data as any[]) || [];
+         const msgs: any[] = [];
+         for (let from = 0; ; from += 1000) {
+           const { data, error } = await supabase
+             .from("messages" as any)
+             .select("*")
+             .eq("conversation_id", conversationId)
+             .order("created_at", { ascending: true })
+             .range(from, from + 999);
+           if (error) throw error;
+           const page = (data as any[]) || [];
+           msgs.push(...page);
+           if (page.length < 1000) break;
+         }
 
         const senderIds = [...new Set(msgs.map((m) => m.sender_id))];
         const { data: profiles } = await supabase
           .from("profiles")
-          .select("user_id, full_name, avatar_url")
+           .select("user_id, full_name, avatar_url, cargo, setor")
           .in("user_id", senderIds);
 
         const enriched = msgs.map((msg) => {
           const reply = msg.reply_to_id ? msgs.find((m) => m.id === msg.reply_to_id) : null;
           const findP = (uid: string) => {
             const p = (profiles as any[])?.find((pr) => pr.user_id === uid);
-            return p ? { id: p.user_id, full_name: p.full_name, avatar_url: p.avatar_url } : undefined;
+             return p ? { id: p.user_id, full_name: p.full_name, avatar_url: p.avatar_url, cargo: p.cargo, setor: p.setor } : undefined;
           };
           return {
             ...msg,
@@ -486,15 +500,16 @@ export const useMessaging = () => {
           if (currentActive && newMsg.conversation_id === currentActive.id) {
             const { data: prof } = await supabase
               .from("profiles")
-              .select("user_id, full_name, avatar_url")
+               .select("user_id, full_name, avatar_url, cargo, setor")
               .eq("user_id", newMsg.sender_id)
               .single();
             const senderProfile = prof
-              ? { id: (prof as any).user_id, full_name: (prof as any).full_name, avatar_url: (prof as any).avatar_url }
+               ? { id: (prof as any).user_id, full_name: (prof as any).full_name, avatar_url: (prof as any).avatar_url, cargo: (prof as any).cargo, setor: (prof as any).setor }
               : undefined;
-            setMessages((prev) => {
+             setMessages((prev) => {
               if (prev.some((m) => m.id === newMsg.id)) return prev;
-              return [...prev, { ...newMsg, sender: senderProfile }];
+               const reply = newMsg.reply_to_id ? prev.find((message) => message.id === newMsg.reply_to_id) : null;
+               return [...prev, { ...newMsg, sender: senderProfile, reply_to: reply || null }];
             });
             if (newMsg.sender_id !== user.id) {
               await supabase
@@ -557,7 +572,12 @@ export const useMessaging = () => {
           }
         }
       )
-      .subscribe();
+       .subscribe((status) => {
+         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+           fetchConversations();
+           if (activeRef.current?.id) fetchMessages(activeRef.current.id);
+         }
+       });
 
     return () => {
       supabase.removeChannel(channel);

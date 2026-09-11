@@ -32,6 +32,10 @@ export interface WConversation {
   conversation_state?: Record<string, any> | null;
   is_group?: boolean;
   sector?: string | null;
+  zapi_instance_id?: string | null;
+  canonical_chat_id?: string | null;
+  merged_into_id?: string | null;
+  hidden_due_to_merge?: boolean;
 }
 
 export const LEAD_STATUS_OPTIONS = [
@@ -160,6 +164,35 @@ export interface WMessage {
   group_sender_phone?: string | null;
   webhook_received_at?: string | null;
   persisted_at?: string | null;
+  provider_timestamp?: string | null;
+  zapi_instance_id?: string | null;
+  sector?: string | null;
+}
+
+const MESSAGE_PAGE_SIZE = 1000;
+
+export async function fetchCompleteWhatsAppHistory(conversationId: string) {
+  const pages: WMessage[][] = [];
+  for (let from = 0; ; from += MESSAGE_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("whatsapp_messages")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + MESSAGE_PAGE_SIZE - 1);
+    if (error) throw error;
+    const page = (data || []) as WMessage[];
+    pages.push(page);
+    if (page.length < MESSAGE_PAGE_SIZE) break;
+  }
+  const unique = new Map<string, WMessage>();
+  pages.flat().forEach((message) => unique.set(message.id, message));
+  return [...unique.values()].sort((a, b) =>
+    a.created_at === b.created_at
+      ? a.id.localeCompare(b.id)
+      : new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+  );
 }
 
 export interface WContact {
@@ -493,6 +526,7 @@ export function useConversations(sector: "atendimento" | "comercial", channel = 
           .order("last_message_at", { ascending: false, nullsFirst: false })
           .range(from, to);
         q = q.eq("sector", sector).eq("channel", channel);
+        q = q.or("hidden_due_to_merge.is.null,hidden_due_to_merge.eq.false");
         return q as any;
       });
 
@@ -613,16 +647,7 @@ export function useMessages(conversationId: string | null) {
     queryKey: ["whatsapp_messages", conversationId],
     queryFn: async () => {
       if (!conversationId) return [];
-      // RODADA 17: PostgREST cap silencioso em 1000. Conversa pode ter 30k+ msgs.
-      // Carrega últimas 500 (DESC) e reordena ASC pra render cronológico.
-      const { data, error } = await supabase
-        .from("whatsapp_messages")
-        .select("*")
-        .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: false })
-        .limit(500);
-      if (error) throw error;
-      return ((data || []) as WMessage[]).reverse();
+      return fetchCompleteWhatsAppHistory(conversationId);
     },
     enabled: !!conversationId && !!user,
     staleTime: 0,
