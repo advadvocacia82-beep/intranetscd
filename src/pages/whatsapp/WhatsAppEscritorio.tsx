@@ -5,7 +5,6 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet";
 import { Users, Tag, ScrollText, BarChart2, Settings, Brain } from "lucide-react";
 import WhatsAppWorkspace from "@/components/whatsapp/WhatsAppWorkspace";
