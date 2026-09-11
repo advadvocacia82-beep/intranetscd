@@ -642,7 +642,11 @@ export function useMessages(conversationId: string | null) {
         (payload: any) => {
           if (payload.eventType === "INSERT" && payload.new) {
             const msg = payload.new as WMessage;
-            const shouldAutoRead = msg.is_from_contact && !msg.read_at;
+            const shouldAutoRead =
+              msg.is_from_contact &&
+              !msg.read_at &&
+              document.visibilityState === "visible" &&
+              document.hasFocus();
             if (shouldAutoRead) {
               const now = new Date().toISOString();
               supabase

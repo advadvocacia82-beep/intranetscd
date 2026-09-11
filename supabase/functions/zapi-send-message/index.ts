@@ -103,17 +103,6 @@ serve(async (req) => {
       });
     }
 
-    if (action === "list-groups") {
-      const res = await fetch(`${BASE_URL}/chats`, { headers: ZAPI_HEADERS });
-      const data = await res.json();
-      const groups = (Array.isArray(data) ? data : [])
-        .filter((c: any) => c.isGroup || c.phone?.includes("@g.us"))
-        .map((g: any) => ({ id: g.phone, name: g.name || g.phone }));
-      return new Response(JSON.stringify(groups), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     const recipient = lid || phone;
     if (!recipient) {
       return new Response(JSON.stringify({ error: "phone or lid required" }), {

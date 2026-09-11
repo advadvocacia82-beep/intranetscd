@@ -80,20 +80,33 @@ serve(async (req) => {
       if (supabaseUrl && serviceKey) {
         const supabase = createClient(supabaseUrl, serviceKey);
         for (const group of unique) {
+          if (!/^(?:\d+[-@])+(?:group|g\.us)$/.test(group.group_id)) continue;
           const digits = group.group_id.replace(/[^0-9]/g, "");
+          const patch = {
+            is_group: true,
+            group_id: group.group_id,
+            zapi_instance_id: INSTANCE_ID,
+            contact_name: group.group_name === "(sem nome)" ? "Carregando identificação do grupo…" : group.group_name,
+            profile_picture_url: group.group_photo,
+            group_participants: group.participants,
+            group_metadata_updated_at: new Date().toISOString(),
+          };
+          const { data: byGroup } = await supabase
+            .from("whatsapp_conversations")
+            .select("id")
+            .eq("sector", sector)
+            .eq("group_id", group.group_id)
+            .limit(1)
+            .maybeSingle();
+          const target = byGroup?.id
+            ? byGroup
+            : (await supabase.from("whatsapp_conversations").select("id").eq("sector", sector).eq("contact_phone", digits).limit(1).maybeSingle()).data;
+          if (!target?.id) continue;
           const { error } = await supabase
             .from("whatsapp_conversations")
-            .update({
-              is_group: true,
-              group_id: group.group_id,
-              zapi_instance_id: INSTANCE_ID,
-              contact_name: group.group_name === "(sem nome)" ? "Carregando identificação do grupo…" : group.group_name,
-              profile_picture_url: group.group_photo,
-              group_participants: group.participants,
-              group_metadata_updated_at: new Date().toISOString(),
-            })
-            .eq("sector", sector)
-            .or(`contact_phone.eq.${digits},group_id.eq.${group.group_id}`);
+            .update(patch)
+            .eq("id", target.id)
+            .eq("sector", sector);
           if (!error) repaired++;
         }
       }
