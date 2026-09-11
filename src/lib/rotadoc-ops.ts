@@ -9,6 +9,8 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   Document,
+  Footer,
+  Header,
   ImageRun,
   Packer,
   PageOrientation,
@@ -706,6 +708,14 @@ interface LinhaTexto {
   pedacos: PedacoTexto[];
 }
 
+interface PaginaTexto {
+  widthPt: number;
+  heightPt: number;
+  cabecalho: string[];
+  corpo: string[];
+  rodape: string[];
+}
+
 /**
  * CAUSA RAIZ CORRIGIDA: os pedaços de texto eram concatenados na ordem em que
  * o PDF os declara e sem espaçamento, então células de tabela e colunas
@@ -713,13 +723,14 @@ interface LinhaTexto {
  * ordenada pela posição horizontal real e as colunas ficam separadas por
  * tabulação, mantendo a leitura e o alinhamento do documento original.
  */
-async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<string[][]> {
+async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSignal): Promise<PaginaTexto[]> {
   const pdf = await abrirPdfJs(file);
   try {
-    const paginas: string[][] = [];
+    const paginas: PaginaTexto[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       checarCancelamento(signal);
       const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 1 });
       const content = await page.getTextContent();
       const linhas: LinhaTexto[] = [];
       for (const item of content.items as Array<{ str?: string; transform?: number[]; width?: number }>) {
@@ -746,9 +757,20 @@ async function extrairLinhas(file: File, onProgress?: Progress, signal?: AbortSi
           saida += p.texto;
           fimAnterior = p.fim;
         }
-        return saida.replace(/[ ]{2,}/g, " ").trim();
+        return { y: l.y, texto: saida.replace(/[ ]{2,}/g, " ").trim() };
+      }).filter((linha) => Boolean(linha.texto));
+
+      // PDF mede Y a partir da base. As faixas posicionais impedem que timbre e
+      // rodapé sejam inseridos como parágrafos comuns e desloquem todo o corpo.
+      const limiteCabecalho = viewport.height * 0.84;
+      const limiteRodape = viewport.height * 0.12;
+      paginas.push({
+        widthPt: viewport.width,
+        heightPt: viewport.height,
+        cabecalho: textoLinhas.filter((l) => l.y >= limiteCabecalho).map((l) => l.texto),
+        corpo: textoLinhas.filter((l) => l.y < limiteCabecalho && l.y > limiteRodape).map((l) => l.texto),
+        rodape: textoLinhas.filter((l) => l.y <= limiteRodape).map((l) => l.texto),
       });
-      paginas.push(textoLinhas.filter(Boolean));
       onProgress?.((i / pdf.numPages) * 70, `Lendo texto da página ${i}/${pdf.numPages}`);
       await respirar();
     }
@@ -900,41 +922,25 @@ export async function pdfToWord(
 ): Promise<ResultFile> {
   if (modo === "editavel") {
     let paginas = await extrairLinhas(file, (p, l) => onProgress?.(p * 0.7, l), signal);
-    const temTexto = paginas.some((p) => p.join("").trim().length > 20);
+    const temTexto = paginas.some((p) => [...p.cabecalho, ...p.corpo, ...p.rodape].join("").trim().length > 20);
 
     if (!temTexto) {
       // PDF escaneado → OCR em português para produzir texto editável
       onProgress?.(20, "PDF escaneado detectado — aplicando OCR");
-      paginas = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.5, l));
+      const ocr = await ocrTextoPorPagina(file, (p, l) => onProgress?.(20 + p * 0.5, l), signal);
+      paginas = ocr.map((linhas) => ({
+        widthPt: A4_PORTRAIT.width,
+        heightPt: A4_PORTRAIT.height,
+        cabecalho: [],
+        corpo: linhas,
+        rodape: [],
+      }));
     }
 
-    const conteudoTotal = paginas.flat().join("").trim();
+    const conteudoTotal = paginas.flatMap((p) => [...p.cabecalho, ...p.corpo, ...p.rodape]).join("").trim();
     if (!conteudoTotal) {
       throw new Error("Não foi possível extrair texto deste PDF. Use o modo “Cópia fiel (imagem)”.");
     }
-
-    // Imagens (timbre, logotipo, assinaturas) preservadas junto do texto
-    let imagens: ImagemPagina[][] = [];
-    try {
-      imagens = await extrairImagens(file, onProgress);
-    } catch (e) {
-      console.warn("[RotaDoc] imagens do PDF não extraídas:", e);
-    }
-
-    const dim = await dimensoesPrimeiraPagina(file);
-    // mesmo tamanho de página e margens ~2,5cm do documento original
-    const paginaProps = dim
-      ? {
-          page: {
-            size: {
-              width: Math.round(dim.widthPt * TWIPS_PER_POINT),
-              height: Math.round(dim.heightPt * TWIPS_PER_POINT),
-              orientation: dim.widthPt > dim.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
-            },
-            margin: { top: 1417, right: 1417, bottom: 1417, left: 1417 },
-          },
-        }
-      : {};
 
     // Colunas separadas por tabulação viram tabulações reais no Word,
     // mantendo tabelas e alinhamentos legíveis em vez de texto grudado.
@@ -955,32 +961,33 @@ export async function pdfToWord(
       });
     };
 
-    const sections = paginas.map((linhas, idx) => {
-      const imgs = imagens[idx] ?? [];
-      const blocosImagem = imgs.map((img, k) => {
-        const escala = Math.min(1, LARGURA_MAX_IMG_PX / img.width);
-        return new Paragraph({
-          spacing: { after: 120 },
-          children: [
-            new ImageRun({
-              type: "png",
-              data: img.bytes,
-              transformation: {
-                width: Math.max(16, Math.round(img.width * escala)),
-                height: Math.max(16, Math.round(img.height * escala)),
-              },
-              altText: {
-                title: `Imagem ${k + 1} da página ${idx + 1}`,
-                description: `Imagem original preservada da página ${idx + 1}`,
-                name: `pagina-${idx + 1}-imagem-${k + 1}.png`,
-              },
-            }),
-          ],
-        });
+    const sections = paginas.map((pagina) => {
+      const width = Math.round(pagina.widthPt * TWIPS_PER_POINT);
+      const height = Math.round(pagina.heightPt * TWIPS_PER_POINT);
+      const linhaSimples = (texto: string) => new Paragraph({
+        spacing: { before: 0, after: 40 },
+        children: [new TextRun({ text: texto, font: "Arial", size: 20 })],
       });
       return {
-        properties: paginaProps,
-        children: [...blocosImagem, ...(linhas.length ? linhas : [""]).map(paragrafoDeLinha)],
+        properties: {
+          page: {
+            size: {
+              width,
+              height,
+              orientation: pagina.widthPt > pagina.heightPt ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+            },
+            // Margens moderadas; o conteúdo do cabeçalho/rodapé vive nas áreas
+            // próprias do Word e não cria o antigo vazio gigante no corpo.
+            margin: { top: 720, right: 900, bottom: 720, left: 900, header: 180, footer: 180 },
+          },
+        },
+        headers: pagina.cabecalho.length
+          ? { default: new Header({ children: pagina.cabecalho.map(linhaSimples) }) }
+          : undefined,
+        footers: pagina.rodape.length
+          ? { default: new Footer({ children: pagina.rodape.map(linhaSimples) }) }
+          : undefined,
+        children: (pagina.corpo.length ? pagina.corpo : [""]).map(paragrafoDeLinha),
       };
     });
     const doc = new Document({
@@ -988,7 +995,11 @@ export async function pdfToWord(
       sections,
     });
     onProgress?.(100, "Word editável gerado");
-    return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
+    return {
+      name: `${baseName(file.name)}-editavel.docx`,
+      blob: await Packer.toBlob(doc),
+      nota: "Cabeçalho e rodapé foram separados pela posição. Confira imagens e tabelas antes de usar.",
+    };
   }
 
   let indice = 0;
@@ -1029,7 +1040,11 @@ export async function pdfToWord(
   }, onProgress, "Preservando página", undefined, signal);
   const doc = new Document({ sections });
   onProgress?.(100, "Word visualmente fiel gerado");
-  return { name: `${baseName(file.name)}.docx`, blob: await Packer.toBlob(doc) };
+  return {
+    name: `${baseName(file.name)}-copia-fiel.docx`,
+    blob: await Packer.toBlob(doc),
+    nota: "Cópia visual página a página; o conteúdo não fica totalmente editável.",
+  };
 }
 
 /* --------------------------- 6. Imagem → PDF ----------------------------- */

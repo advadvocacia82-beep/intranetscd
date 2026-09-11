@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { linkPublico } from "@/lib/formularios/tipos";
 import { ehDominioPreview, urlCanonicaDoLocal } from "@/config/publicAppUrl";
 
