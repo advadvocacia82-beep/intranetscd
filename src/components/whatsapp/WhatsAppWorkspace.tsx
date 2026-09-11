@@ -1696,7 +1696,7 @@ function LeadPanel({
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────────────
-function Workspace() {
+function Workspace({ extras }: { extras?: React.ReactNode }) {
   const cfg = useCfg();
   const { data: allConvs = [] } = useConversations();
   const { data: chatAgents = [] } = useWhatsAppAIPackAgents(cfg.sector);
