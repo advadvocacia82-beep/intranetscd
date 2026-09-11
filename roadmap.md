@@ -1,7 +1,8 @@
-- [ ] Corrigir todos os links públicos de Formulários para o domínio oficial
-- [ ] Garantir rota pública /f/:token e redirecionamento seguro de links Preview
-- [ ] Validar token informado sem login em desktop e celular
-- [ ] Corrigir definitivamente PDF→Word nos modos fiel e editável
-- [ ] Corrigir Word→PDF preservando layout e avisos de assinatura
-- [ ] Garantir download do último resultado concluído e isolamento de falhas
-- [ ] Criar e executar testes de regressão e comparação visual
+- [x] Corrigir todos os links públicos de Formulários para o domínio oficial
+- [x] Garantir rota pública /f/:token e redirecionamento seguro de links Preview
+- [x] Validar token informado sem login em desktop e celular
+- [x] Corrigir PDF→Word nos modos fiel e editável e validar com os arquivos disponíveis
+- [x] Corrigir Word→PDF preservando layout e avisos de assinatura
+- [x] Garantir download do último resultado concluído e isolamento de falhas
+- [x] Criar e executar testes de regressão e comparação visual
+- [ ] Validar especificamente PROCURACAO ALONSO.pdf (aguardando o arquivo original)

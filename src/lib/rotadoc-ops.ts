@@ -815,10 +815,10 @@ export async function pdfToWord(
       const children: (TextRun | Tab)[] = [];
       colunas.forEach((col, i) => {
         if (i > 0) children.push(new TextRun({ children: [new Tab()] }));
-        children.push(new TextRun({ text: col, font: "Arial", size: 24 }));
+        children.push(new TextRun({ text: col, font: "Arial", size: 20 }));
       });
       return new Paragraph({
-        spacing: { after: 120 },
+        spacing: { after: 20, line: 220 },
         tabStops:
           colunas.length > 1
             ? colunas.slice(1).map((_, i) => ({ type: TabStopType.LEFT, position: 2200 + i * 2200 }))
@@ -857,7 +857,7 @@ export async function pdfToWord(
       };
     });
     const doc = new Document({
-      styles: { default: { document: { run: { font: "Arial", size: 24 } } } },
+      styles: { default: { document: { run: { font: "Arial", size: 20 } } } },
       sections,
     });
     onProgress?.(100, "Word editável gerado");
