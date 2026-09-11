@@ -9,8 +9,8 @@
 - [ ] Validar separação Escritório/Comercial, integridade e telas desktop/celular
 - [x] Não publicar sem autorização explícita
 
-- [ ] Corrigir nomes numéricos/LID no WhatsApp sem sobrescrever nomes válidos
-- [ ] Corrigir login, cadastro e recuperação de acesso
-- [ ] Aplicar design premium minimalista na tela de acesso
-- [ ] Testar autenticação e WhatsApp, além das telas desktop/celular
+- [x] Corrigir nomes numéricos/LID no WhatsApp sem sobrescrever nomes válidos
+- [x] Corrigir login, cadastro e recuperação de acesso
+- [x] Aplicar design premium minimalista na tela de acesso
+- [x] Testar autenticação e WhatsApp, além das telas desktop/celular
 - [ ] Não publicar sem autorização explícita

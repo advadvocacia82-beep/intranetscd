@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -30,28 +30,33 @@ export function useProfile(userId?: string) {
 
   const targetUserId = userId || user?.id;
 
-  useEffect(() => {
-    if (!targetUserId) {
-      setLoading(false);
-      return;
-    }
-
-    const fetchProfile = async () => {
+  const fetchProfile = useCallback(async (retry = true) => {
+      if (!targetUserId) {
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       const { data, error } = await supabase
         .from("profiles")
         .select("*")
         .eq("user_id", targetUserId)
-        .single();
+        .maybeSingle();
 
       if (!error && data) {
         setProfile(data as unknown as ProfileData);
+      } else if (!error && !data && retry) {
+        await new Promise((resolve) => window.setTimeout(resolve, 700));
+        return fetchProfile(false);
+      } else if (error) {
+        console.error("[useProfile] Falha ao carregar perfil", error.message);
       }
       setLoading(false);
-    };
+    }, [targetUserId]);
 
+  useEffect(() => {
     fetchProfile();
-  }, [targetUserId]);
+  }, [fetchProfile]);
 
   const updateProfile = async (updates: Partial<ProfileData>) => {
     if (!targetUserId) return { error: new Error("No user") };
@@ -88,18 +93,5 @@ export function useProfile(userId?: string) {
     return { error: null, url: avatarUrl };
   };
 
-  return { profile, loading, updateProfile, uploadAvatar, refetch: () => {
-    if (targetUserId) {
-      setLoading(true);
-      supabase
-        .from("profiles")
-        .select("*")
-        .eq("user_id", targetUserId)
-        .single()
-        .then(({ data }) => {
-          if (data) setProfile(data as unknown as ProfileData);
-          setLoading(false);
-        });
-    }
-  }};
+  return { profile, loading, updateProfile, uploadAvatar, refetch: () => fetchProfile(false) };
 }

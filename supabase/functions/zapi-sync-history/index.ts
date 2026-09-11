@@ -10,6 +10,11 @@ const corsHeaders = {
 type Sector = "atendimento" | "comercial";
 
 const digits = (value: unknown) => String(value || "").replace(/[^0-9]/g, "");
+const isNumericIdentity = (value: unknown) => /^\+?[\d\s()-]{5,}$/.test(String(value || "").trim());
+const trustedName = (...values: unknown[]) => {
+  const value = values.map((item) => String(item || "").trim()).find((item) => item && !isNumericIdentity(item));
+  return value || null;
+};
 const timestamp = (value: unknown) => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric) || numeric <= 0) return new Date().toISOString();
@@ -101,7 +106,7 @@ serve(async (req) => {
       const canonicalChatId = isGroup ? `group:${rawChatId}` : isLid ? `lid:${chatDigits}` : `phone:${chatDigits}`;
 
       let { data: conversation } = await cloud.from("whatsapp_conversations")
-        .select("id")
+        .select("id, contact_name, contact_phone")
         .eq("zapi_instance_id", instanceId)
         .eq("sector", sector)
         .eq("canonical_chat_id", canonicalChatId)
@@ -109,7 +114,7 @@ serve(async (req) => {
 
       if (!conversation && !isLid) {
         const exact = await cloud.from("whatsapp_conversations")
-          .select("id")
+          .select("id, contact_name, contact_phone")
           .eq("zapi_instance_id", instanceId)
           .eq("sector", sector)
           .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawChatId : chatDigits)
@@ -118,11 +123,12 @@ serve(async (req) => {
         conversation = exact.data;
       }
 
+      const resolvedName = trustedName(chat.name, chat.title, chat.pushName);
       const patch = {
         user_id: agent.user_id,
-        contact_phone: chatDigits,
+        contact_phone: isGroup ? null : (isLid ? null : chatDigits),
         contact_lid: isLid ? chatDigits : (chat.lid ? digits(chat.lid) : null),
-        contact_name: chat.name || chat.title || chat.pushName || null,
+        contact_name: resolvedName,
         profile_picture_url: chat.photo || chat.profilePicture || chat.profilePictureUrl || null,
         channel: "whatsapp",
         sector,
@@ -134,7 +140,13 @@ serve(async (req) => {
       };
 
       if (conversation?.id) {
-        const { error } = await cloud.from("whatsapp_conversations").update(patch).eq("id", conversation.id);
+        const existingName = String(conversation.contact_name || "").trim();
+        const safePatch = {
+          ...patch,
+          contact_name: resolvedName && (!existingName || isNumericIdentity(existingName)) ? resolvedName : existingName || null,
+          contact_phone: isLid ? null : (conversation.contact_phone || patch.contact_phone),
+        };
+        const { error } = await cloud.from("whatsapp_conversations").update(safePatch).eq("id", conversation.id);
         if (error) {
           errors.push({ chat_id: rawChatId, error: error.message });
           continue;
