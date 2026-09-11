@@ -15,6 +15,7 @@ import {
   type WMessage,
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
+import { whatsappDisplayName } from "@/lib/whatsapp-identity";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1384,6 +1385,7 @@ function ConvRow({
   active: boolean;
   onClick: () => void;
 }) {
+  const displayName = whatsappDisplayName(c.contact_name, c.contact_phone, c.is_group);
   return (
     <button
       onClick={onClick}
@@ -1395,13 +1397,13 @@ function ConvRow({
       <Avatar className="h-11 w-11 shrink-0">
         {c.profile_picture_url && <AvatarImage src={c.profile_picture_url} />}
         <AvatarFallback className="text-xs">
-          {initials(c.contact_name, c.contact_phone)}
+          {initials(displayName, c.contact_phone)}
         </AvatarFallback>
       </Avatar>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-sm truncate">
-            {c.contact_name || (c.is_group ? "Carregando identificação do grupo…" : c.contact_phone)}
+            {displayName}
           </span>
           <span className="text-[10px] text-muted-foreground shrink-0">
             {fmtTime(c.last_message_at)}
@@ -1606,6 +1608,8 @@ function LeadPanel({
     );
   }
 
+  const displayName = whatsappDisplayName(conv.contact_name, conv.contact_phone, conv.is_group);
+
   return (
     <div className="h-full flex flex-col overflow-y-auto">
       <div className="p-4 border-b flex flex-col items-center text-center">
@@ -1614,10 +1618,10 @@ function LeadPanel({
             <AvatarImage src={conv.profile_picture_url} />
           )}
           <AvatarFallback>
-            {initials(conv.contact_name, conv.contact_phone)}
+            {initials(displayName, conv.contact_phone)}
           </AvatarFallback>
         </Avatar>
-        <div className="font-semibold">{conv.contact_name || "Sem nome"}</div>
+        <div className="font-semibold">{displayName}</div>
         <div className="text-xs text-muted-foreground">
           {conv.contact_phone}
         </div>
@@ -1681,7 +1685,7 @@ function LeadPanel({
         <SheetContent side="right" className="w-[420px] sm:max-w-[420px]">
           <SheetHeader>
             <SheetTitle>
-              Histórico — {conv.contact_name || conv.contact_phone}
+              Histórico — {displayName}
             </SheetTitle>
           </SheetHeader>
           <div className="mt-4 space-y-2 overflow-y-auto max-h-[calc(100vh-8rem)] pr-2">
@@ -2118,12 +2122,12 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                     <AvatarImage src={active.profile_picture_url} />
                   )}
                   <AvatarFallback>
-                    {initials(active.contact_name, active.contact_phone)}
+                    {initials(whatsappDisplayName(active.contact_name, active.contact_phone, active.is_group), active.contact_phone)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm truncate">
-                    {active.contact_name || active.contact_phone}
+                    {whatsappDisplayName(active.contact_name, active.contact_phone, active.is_group)}
                   </div>
                   <div className="text-xs text-muted-foreground truncate">
                     {active.contact_phone}
