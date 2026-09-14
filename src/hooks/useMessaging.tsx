@@ -570,6 +570,16 @@ export const useMessaging = () => {
     fetchConversations();
   }, [fetchConversations]);
 
+  // Contadores de não lidas sempre atualizados ao voltar para a aba.
+  useEffect(() => {
+    if (!user) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fetchConversations();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [user, fetchConversations]);
+
   useEffect(() => {
     if (activeConversation?.id) fetchMessages(activeConversation.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
