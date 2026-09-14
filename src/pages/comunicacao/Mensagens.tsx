@@ -185,12 +185,13 @@ export default function Mensagens() {
 
   // Load available users for new conversation / group
   const loadAvailableUsers = async (excludeIds: string[] = []) => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
-      .select("user_id, full_name, avatar_url")
+      .select("user_id, full_name, avatar_url, cargo")
       .eq("approved", true)
-      .neq("user_id", user?.id || "");
-    let list = (data as any[]) || [];
+      .order("full_name", { ascending: true });
+    if (error) console.error("[Mensagens] Falha ao carregar colaboradores", error.message);
+    let list = ((data as any[]) || []).filter((u) => u.user_id !== user?.id);
     if (excludeIds.length) list = list.filter((u) => !excludeIds.includes(u.user_id));
     return list as UserProfile[];
   };
