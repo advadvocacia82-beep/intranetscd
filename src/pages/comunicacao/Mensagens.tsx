@@ -834,6 +834,8 @@ export default function Mensagens() {
                 const name = getConvName(conv);
                 const avatar = getConvAvatar(conv);
                 const last = conv.last_message;
+                const unread = conv.unread_count || 0;
+                const hasUnread = unread > 0 && !isActive;
                 return (
                   <button
                     key={conv.id}
@@ -854,20 +856,25 @@ export default function Mensagens() {
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="font-medium text-sm truncate">{name}</p>
+                        <p className={cn("text-sm truncate", hasUnread ? "font-bold text-foreground" : "font-medium")}>
+                          {name}
+                        </p>
                         {last && (
-                          <span className="text-[10px] text-muted-foreground shrink-0">
+                          <span className={cn("text-[10px] shrink-0", hasUnread ? "text-primary font-semibold" : "text-muted-foreground")}>
                             {formatMessageTime(last.created_at)}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-xs text-muted-foreground truncate">
+                        <p className={cn("text-xs truncate", hasUnread ? "text-foreground font-semibold" : "text-muted-foreground")}>
                           {last?.content?.split("\n")[0] || "Sem mensagens"}
                         </p>
-                        {(conv.unread_count || 0) > 0 && (
-                          <Badge className="h-5 min-w-5 px-1.5 bg-primary text-primary-foreground text-[10px]">
-                            {conv.unread_count}
+                        {hasUnread && (
+                          <Badge
+                            aria-label={`${unread} mensagens não lidas`}
+                            className="h-5 min-w-5 px-1.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold justify-center"
+                          >
+                            {unread > 99 ? "99+" : unread}
                           </Badge>
                         )}
                       </div>
