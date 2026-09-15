@@ -398,6 +398,20 @@ export default function ArquivosEscritorio() {
                 <Button variant="outline" onClick={() => setOpenNewClient(true)}>
                   <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
                 </Button>
+                {ehPastaDeCliente && (
+                  <>
+                    <Button variant="outline" onClick={() => setOpenSubpasta(true)}>
+                      <FolderPlus className="mr-2 h-4 w-4" /> Criar subpasta
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="border-primary/40 text-primary hover:bg-primary/10"
+                      onClick={() => setOpenSubpastasIA(true)}
+                    >
+                      <Sparkles className="mr-2 h-4 w-4" /> Gerar subpastas com IA
+                    </Button>
+                  </>
+                )}
                 <Button
                   variant="outline"
                   className="border-primary/40 text-primary hover:bg-primary/10"
