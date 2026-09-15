@@ -7,6 +7,13 @@ import {
   loadSenderProfile,
   loadSignatureSettings,
 } from "../_shared/wa-signature.ts";
+import {
+  digits as waDigits,
+  fetchZapiChatMeta,
+  isGroupId,
+  lookupLid,
+  sendablePhone,
+} from "../_shared/wa-identity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
