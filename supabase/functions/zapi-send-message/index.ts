@@ -166,6 +166,36 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
+
+      // A Z-API aceita o envio e devolve messageId mesmo para número sem
+      // WhatsApp — daí o "enviado no sistema e não chega ao cliente".
+      // Confirmamos a existência antes de gastar o envio.
+      try {
+        const check = await fetch(`${BASE_URL}/phone-exists/${recipient}`, {
+          headers: ZAPI_HEADERS,
+        });
+        const checkData: any = await check.json().catch(() => null);
+        const existe =
+          typeof checkData?.exists === "boolean"
+            ? checkData.exists
+            : typeof checkData?.existsWhatsapp === "boolean"
+              ? checkData.existsWhatsapp
+              : null;
+        if (existe === false) {
+          console.error(`[zapi-send-message] numero sem WhatsApp recipient=${recipient}`);
+          return new Response(
+            JSON.stringify({
+              error:
+                "Este número não possui WhatsApp ativo. Confirme o telefone do contato antes de enviar.",
+              code: "phone_without_whatsapp",
+              phone: recipient,
+            }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      } catch (e) {
+        console.error("[zapi-send-message] phone-exists falhou (segue o envio)", e);
+      }
     }
 
     const type = messageType || "text";
