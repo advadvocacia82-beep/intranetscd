@@ -54,11 +54,14 @@ async function buscarPerfil(
   let picture: string | null = null;
   let phone: string | null = null;
 
+  // Números do Brasil têm 12 ou 13 dígitos com DDI 55; qualquer outro formato
+  // é identificador interno do WhatsApp e precisa ser consultado como "@lid".
+  const pareceTelefone = /^55[0-9]{10,11}$/.test(chatId);
   const rotas = isGroup
     ? [`/chats/${chatId}`, `/group-metadata/${chatId}`]
-    : looksLikeLid(chatId)
-      ? [`/chats/${chatId}@lid`, `/chats/${chatId}`]
-      : [`/chats/${chatId}`, `/phone-exists/${chatId}`];
+    : pareceTelefone
+      ? [`/chats/${chatId}`, `/phone-exists/${chatId}`]
+      : [`/chats/${chatId}@lid`, `/chats/${chatId}`];
 
   for (const rota of rotas) {
     const r = await zapiCall(creds, rota);
