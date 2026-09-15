@@ -2286,9 +2286,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
               {mySignature && (
                 <div className="border-t bg-muted/40 px-3 pt-2 text-[11px] text-muted-foreground shrink-0">
                   O cliente verá:{" "}
-                  <span className="font-semibold text-foreground">
-                    {mySignature.replace(/\*/g, "")}
-                  </span>{" "}
+                  <WhatsAppText className="text-foreground" text={mySignature} />{" "}
                   antes da sua mensagem
                 </div>
               )}
