@@ -15,6 +15,7 @@ import {
   type WMessage,
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
+import { WhatsAppText } from "@/lib/whatsapp-format";
 import { whatsappDisplayName } from "@/lib/whatsapp-identity";
 import { useMySignature } from "@/hooks/useWhatsappSignature";
 import { fortalezaTime } from "@/lib/whatsapp-signature";
@@ -1560,7 +1561,7 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
             mine={mine}
           />
         ) : (
-          <div className="whitespace-pre-wrap break-words">{m.content}</div>
+          <div className="break-words"><WhatsAppText text={m.content} /></div>
         )}
         <div
           className={`flex items-center justify-end gap-1 mt-0.5 text-[10px] ${
@@ -1711,7 +1712,7 @@ function LeadPanel({
                     <span>{m.is_from_contact ? "Lead" : "Atendente"}</span>
                     <span>{fmtTime(m.created_at)}</span>
                   </div>
-                  <div className="whitespace-pre-wrap">{m.content}</div>
+                  <div className="break-words"><WhatsAppText text={m.content} /></div>
                 </div>
               ))
             )}

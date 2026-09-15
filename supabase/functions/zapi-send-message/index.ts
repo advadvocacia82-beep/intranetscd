@@ -7,6 +7,13 @@ import {
   loadSenderProfile,
   loadSignatureSettings,
 } from "../_shared/wa-signature.ts";
+import {
+  digits as waDigits,
+  fetchZapiChatMeta,
+  isGroupId,
+  lookupLid,
+  sendablePhone,
+} from "../_shared/wa-identity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,10 +83,7 @@ serve(async (req) => {
       );
     }
 
-    const tokenPreview = `${TOKEN!.slice(0, 8)}...`;
-    console.log(
-      `[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`,
-    );
+    console.log(`[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID}`);
 
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const ZAPI_HEADERS = {
@@ -109,12 +113,59 @@ serve(async (req) => {
       });
     }
 
-    const recipient = lid || phone;
-    if (!recipient) {
-      return new Response(JSON.stringify({ error: "phone or lid required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // ── Destinatário ────────────────────────────────────────────────────
+    // A Z-API só entrega quando "phone" é o telefone real em dígitos com DDI 55.
+    // O LID é identificador interno e nunca pode ir no envio: quando só temos o
+    // LID, resolvemos pelo banco (conversa/mapa) e, por último, pela própria
+    // Z-API. Grupos continuam usando o ID do grupo.
+    const alvoBruto = String(phone || lid || "");
+    let recipient = "";
+
+    if (isGroupId(alvoBruto)) {
+      recipient = alvoBruto.replace(/@g\.us$/i, "");
+    } else {
+      recipient = sendablePhone(phone) || "";
+
+      if (!recipient && conversationId) {
+        const { data: conv } = await supabase
+          .from("whatsapp_conversations")
+          .select("contact_phone, contact_lid, is_group, group_id")
+          .eq("id", conversationId)
+          .maybeSingle();
+        if (conv?.is_group && conv.group_id) recipient = String(conv.group_id).replace(/@g\.us$/i, "");
+        else recipient = sendablePhone(conv?.contact_phone) || "";
+        if (!recipient && conv?.contact_lid) {
+          const link = await lookupLid(supabase, sector, waDigits(conv.contact_lid));
+          recipient = sendablePhone(link?.phone) || "";
+        }
+      }
+
+      const lidDigits = waDigits(lid) || waDigits(alvoBruto);
+      if (!recipient && lidDigits) {
+        const link = await lookupLid(supabase, sector, lidDigits);
+        recipient = sendablePhone(link?.phone) || "";
+        if (!recipient) {
+          const meta = await fetchZapiChatMeta(
+            { instanceId: INSTANCE_ID!, token: TOKEN!, clientToken: CLIENT_TOKEN! },
+            `${lidDigits}@lid`,
+          );
+          recipient = sendablePhone(meta.phone) || "";
+        }
+      }
+
+      if (!recipient) {
+        console.error(
+          `[zapi-send-message] telefone real nao resolvido sector=${sector} conversationId=${conversationId ?? "-"}`,
+        );
+        return new Response(
+          JSON.stringify({
+            error:
+              "Não foi possível identificar o telefone real deste contato. Abra a conversa, use o reparo de contatos e tente novamente.",
+            code: "phone_unresolved",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
     }
 
     const type = messageType || "text";
@@ -295,6 +346,18 @@ serve(async (req) => {
     }
 
     console.log("Z-API response:", zapiData);
+    // Só é envio real quando a Z-API devolve o identificador da mensagem.
+    const providerMessageId: string | null =
+      zapiData?.messageId || zapiData?.id || zapiData?.zaapId ||
+      zapiData?.text?.messageId || zapiData?.video?.messageId || null;
+    if (deliverySucceeded && !providerMessageId) {
+      deliverySucceeded = false;
+      zapiData = {
+        ...(zapiData || {}),
+        error: "A Z-API não retornou o identificador da mensagem (envio não confirmado).",
+      };
+      console.error("[zapi-send-message] sem messageId — marcando como falha");
+    }
     const zapiRes = { ok: deliverySucceeded, status: zapiHttpStatus } as any;
 
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
@@ -367,7 +430,7 @@ serve(async (req) => {
           media_mime: outboundMime,
           is_from_contact: false,
           is_ai_response: isAiResponse,
-          zapi_message_id: zapiData?.messageId || zapiData?.id || null,
+          zapi_message_id: providerMessageId,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
           sector: scopedConversation?.sector || sector,
@@ -380,13 +443,16 @@ serve(async (req) => {
         console.error("whatsapp_messages insert error:", insertMsgError);
       dbMessageId = insertedMessage?.id ?? null;
 
-      await supabase
-        .from("whatsapp_conversations")
-        .update({
-          last_message: content || fileUrl || "",
-          last_message_at: new Date().toISOString(),
-        })
-        .eq("id", conversationId);
+      // A conversa só reflete o envio quando a Z-API confirmou a entrega.
+      if (deliverySucceeded) {
+        await supabase
+          .from("whatsapp_conversations")
+          .update({
+            last_message: content || fileUrl || "",
+            last_message_at: new Date().toISOString(),
+          })
+          .eq("id", conversationId);
+      }
 
       if (sector === "comercial" && dbMessageId) {
         const syncPromise = fetch(
@@ -429,7 +495,7 @@ serve(async (req) => {
     const normalizedResponse = deliverySucceeded
       ? {
           success: true,
-          messageId: zapiData?.messageId || zapiData?.id || zapiData?.zaapId || zapiData?.text?.messageId || zapiData?.video?.messageId || null,
+          messageId: providerMessageId,
           ...zapiData,
         }
       : zapiData;

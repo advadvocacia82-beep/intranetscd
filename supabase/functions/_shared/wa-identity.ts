@@ -205,3 +205,58 @@ export async function resolveSectorOwner(
     .maybeSingle();
   return admin.data?.user_id || null;
 }
+
+/** Telefone válido para envio: só dígitos, com DDI 55, nunca LID. */
+export function sendablePhone(value: unknown): string | null {
+  const only = digits(value);
+  if (!only || looksLikeLid(only)) return null;
+  const local = only.startsWith("55") ? only.slice(2) : only;
+  if (local.length < 10 || local.length > 11) return null;
+  return `55${local}`;
+}
+
+export interface ZapiCreds {
+  instanceId: string;
+  token: string;
+  clientToken: string;
+}
+
+/**
+ * Metadados oficiais do chat/contato na Z-API — usados para descobrir
+ * telefone e nome quando o webhook trouxe apenas o LID.
+ */
+export async function fetchZapiChatMeta(
+  creds: ZapiCreds,
+  chatId: string,
+): Promise<{ phone: string | null; name: string | null }> {
+  const base = `https://api.z-api.io/instances/${creds.instanceId}/token/${creds.token}`;
+  const headers = { "Client-Token": creds.clientToken };
+  const rotas = [
+    `${base}/chats/${encodeURIComponent(chatId)}`,
+    `${base}/contacts/${encodeURIComponent(chatId)}`,
+  ];
+  for (const url of rotas) {
+    try {
+      const res = await fetch(url, { headers });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const item = Array.isArray(data) ? data[0] : data;
+      if (!item || typeof item !== "object") continue;
+      const phone = sendablePhone(
+        (item as any).phone ?? (item as any).number ?? (item as any).id ??
+          (item as any).wid,
+      );
+      const name = trustedName(
+        (item as any).name,
+        (item as any).short,
+        (item as any).notify,
+        (item as any).pushname,
+        (item as any).vname,
+      );
+      if (phone || name) return { phone, name };
+    } catch (error) {
+      console.error("[wa-identity] fetchZapiChatMeta falhou", url, String(error));
+    }
+  }
+  return { phone: null, name: null };
+}

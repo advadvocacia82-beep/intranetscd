@@ -16,10 +16,10 @@ export interface SignatureSettings {
 
 export const DEFAULT_SIGNATURE: SignatureSettings = {
   enabled: true,
-  template: "*{nome} | Equipe Dra. Sueli:*",
+  template: "*{nome} disse:*",
   use_full_name: false,
   include_cargo: false,
-  ai_template: "*Assistente Virtual | Equipe Dra. Sueli:*",
+  ai_template: "*Assistente Virtual disse:*",
 };
 
 export const FORTALEZA_TZ = "America/Fortaleza";
@@ -70,27 +70,27 @@ export async function loadSenderProfile(
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name.trim();
 
-/** Dra. Sueli assina com o nome completo profissional. */
-const isSueli = (name: string) => /sueli/i.test(name) && /dias/i.test(name);
-
+/**
+ * Padrão único, igual ao WhatsApp de empresas: "*Sueli disse:*" + linha em
+ * branco + texto. Sempre o primeiro nome de quem está logado.
+ */
 export function buildSignatureLine(
   settings: SignatureSettings,
   profile: SenderProfile,
   isAiResponse = false,
 ): string | null {
   if (!settings.enabled) return null;
-  if (isAiResponse) return settings.ai_template.trim() || null;
+  if (isAiResponse) return settings.ai_template.trim() || DEFAULT_SIGNATURE.ai_template;
 
   const full = (profile.full_name || "").trim();
   if (!full) return null;
-  if (isSueli(full)) return "*Dra. Sueli Pereira Dias:*";
 
   let nome = settings.use_full_name ? full : firstName(full);
   if (settings.include_cargo && profile.cargo) nome = `${nome} (${profile.cargo})`;
-  const line = settings.template.includes("{nome}")
-    ? settings.template.replace("{nome}", nome)
-    : `*${nome}:* ${settings.template}`.trim();
-  return line.trim() || null;
+  const template = settings.template.includes("{nome}")
+    ? settings.template
+    : DEFAULT_SIGNATURE.template;
+  return template.replace("{nome}", nome).trim() || null;
 }
 
 /** Assinatura já presente no texto? Evita duplicar em reenvio. */

@@ -254,18 +254,27 @@ export default function Mensagens() {
     });
   };
 
+  const MAX_ANEXO_BYTES = 1024 * 1024 * 1024; // 1 GB por arquivo
+
   const uploadFile = async (file: File): Promise<string | null> => {
-    if (file.size > 50 * 1024 * 1024) {
-      toast.error(`"${file.name}" excede 50MB`);
+    if (file.size > MAX_ANEXO_BYTES) {
+      toast.error(`"${file.name}" excede 1 GB`);
       return null;
     }
+    const grande = file.size > 25 * 1024 * 1024;
+    const aviso = grande
+      ? toast.loading(
+          `Enviando "${file.name}" (${(file.size / (1024 * 1024)).toFixed(0)} MB). Pode levar alguns minutos.`,
+        )
+      : null;
     const path = `${user!.id}/${Date.now()}_${sanitizeFileName(file.name)}`;
     const { error: upErr } = await supabase.storage
       .from("internal-messages")
       .upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+    if (aviso) toast.dismiss(aviso);
     if (upErr) {
       console.error(upErr);
-      toast.error(`Falha ao enviar "${file.name}"`);
+      toast.error(`Falha ao enviar "${file.name}": ${upErr.message}`);
       return null;
     }
     const { data } = await supabase.storage
