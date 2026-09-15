@@ -45,3 +45,15 @@ export function whatsappDisplayName(
 
   return isGroup ? "Grupo do WhatsApp" : "Contato do WhatsApp";
 }
+
+/**
+ * Telefone para exibir sob o nome. Nunca mostra LID nem ID de grupo:
+ * quando não há telefone real, retorna string vazia.
+ */
+export function whatsappPhoneLabel(
+  phone: string | null | undefined,
+  isGroup = false,
+): string {
+  if (isGroup) return "";
+  return formatBrPhone(phone) || "";
+}
