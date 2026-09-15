@@ -340,7 +340,7 @@ function WebhookTab() {
             </Button>
             <Button size="sm" variant="outline" onClick={testWebhookNow} disabled={loading || testingWebhook}>
               <Activity size={13} className={testingWebhook ? "animate-pulse mr-1.5" : "mr-1.5"} />
-              {testingWebhook ? "Testando..." : "Testar Webhook Agora"}
+              {testingWebhook ? "Verificando..." : "Verificar recebimento"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => { checkStatus(); fetchLogs(); }} disabled={loading}>
               <RefreshCw size={13} className={loading ? "animate-spin mr-1.5" : "mr-1.5"} />Atualizar
