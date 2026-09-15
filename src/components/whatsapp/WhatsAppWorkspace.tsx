@@ -1394,7 +1394,11 @@ function ConvRow({
   active: boolean;
   onClick: () => void;
 }) {
-  const displayName = whatsappDisplayName(c.contact_name, c.contact_phone, c.is_group);
+  // Sem nome salvo no WhatsApp: mostra o telefone real (inclusive o que foi
+  // descoberto para conversas gravadas apenas com código interno).
+  const displayName =
+    whatsappDisplayName(c.contact_name, c.contact_phone, c.is_group) ||
+    whatsappDisplayName(null, (c as any).canonical_chat_id, c.is_group);
   return (
     <button
       onClick={onClick}
