@@ -212,81 +212,132 @@ export interface ClienteEncontrado {
   homonimos: number | null;
 }
 
-function normalizarNome(v: string) {
-  return v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+export const SUBPASTAS_PADRAO = [
+  "Contratos", "Documentos", "Financeiro", "Petições",
+  "Processo", "Procuração", "Recursos", "Sentenças",
+];
+
+export interface ResultadoSubpastas {
+  criadas: string[];
+  existentes: string[];
+  erros: Array<{ nome: string; erro: string }>;
+  subpastas: Array<{ id: string; name: string }>;
+}
+
+export interface PastaClienteResultado {
+  clientId: number;
+  folderId: string;
+  folderName: string;
+  criada: boolean;
+  vinculoCriado: boolean;
+  subpastas: ResultadoSubpastas;
+  duplicadaInterna: Array<{ id: string; name: string }>;
+  renomeada?: boolean;
+}
+
+export interface EstruturaPasta {
+  folderId: string;
+  folderName: string;
+  parentId: string | null;
+  subpastas: Array<{ id: string; name: string }>;
+  faltantes: string[];
+  duplicadaInterna: Array<{ id: string; name: string }>;
+  vinculo: { client_id: number; client_name: string | null; client_cpf: string | null } | null;
+  ehPastaCliente: boolean;
+  precisaReparo: boolean;
 }
 
 /**
- * Abre a pasta já vinculada ao cliente ou cria uma única pasta e grava o vínculo.
- * Nunca cria subpastas e nunca move documentos existentes.
+ * Abre ou cria a pasta do cliente (nome + CPF) já com as 8 subpastas padrão.
+ * Tudo é resolvido no servidor pelo identificador do cliente, então cliques
+ * repetidos nunca geram pastas duplicadas e nada existente é apagado.
  */
 export function useResolverPastaCliente() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ cliente, parentId }: { cliente: ClienteEncontrado; parentId?: string }) => {
-      // 1) Vínculo já existente pelo ID do cliente
-      const { data: existente } = await supabase
-        .from("docai_client_folders")
-        .select("folder_id, folder_name")
-        .eq("client_id", cliente.client_id)
-        .maybeSingle();
-      if (existente?.folder_id) {
-        return { folderId: existente.folder_id, folderName: existente.folder_name || cliente.nome, criado: false };
-      }
-
-      // 2) Pasta já existente no Drive com o nome do cliente (evita duplicar)
-      let folderId: string | null = null;
-      let folderName = cliente.nome;
-      try {
-        const achado = (await callProxy("search", {
-          query: cliente.nome,
-          mimeType: FOLDER_MIME,
-          inParent: parentId || undefined,
-        })) as { files?: DriveFile[] };
-        const alvo = normalizarNome(cliente.nome);
-        const digitos = String(cliente.cpf || "").replace(/\D/g, "");
-        const match = (achado.files ?? []).find((f) => {
-          const n = normalizarNome(f.name || "");
-          return n === alvo || n.startsWith(alvo) || (digitos.length >= 11 && (f.name || "").replace(/\D/g, "").includes(digitos));
-        });
-        if (match) {
-          folderId = match.id;
-          folderName = match.name;
-        }
-      } catch {
-        // busca indisponível: segue para criação
-      }
-
-      // 3) Cria uma única pasta, sem subpastas
-      if (!folderId) {
-        const criada = (await callProxy("createFolder", {
-          name: cliente.nome,
-          parentId: parentId || undefined,
-        })) as { file?: DriveFile; id?: string; name?: string };
-        folderId = criada.file?.id || criada.id || null;
-        folderName = criada.file?.name || criada.name || cliente.nome;
-        if (!folderId) throw new Error("O Google Drive não retornou a pasta criada. Tente novamente.");
-      }
-
-      // 4) Grava o vínculo de forma idempotente (se outro clique já gravou, devolve o dele)
-      const { data: vinculo, error } = await supabase.rpc("docai_definir_pasta_cliente", {
-        p_client_id: cliente.client_id,
-        p_folder_id: folderId,
-        p_folder_name: folderName,
-        p_matched_by: "manual",
-      });
-      if (error) throw new Error(error.message);
-      const linha = Array.isArray(vinculo) ? vinculo[0] : vinculo;
-      return {
-        folderId: (linha?.folder_id as string) || folderId,
-        folderName: (linha?.folder_name as string) || folderName,
-        criado: !!linha?.criado,
-      };
-    },
+    mutationFn: async ({ cliente, parentId }: { cliente: ClienteEncontrado; parentId?: string }) =>
+      (await callProxy("ensureClientFolder", {
+        clientId: cliente.client_id,
+        parentId: parentId || undefined,
+      })) as PastaClienteResultado,
     onSuccess: (r) => {
-      toast.success(r.criado ? "Pasta do cliente criada" : "Pasta do cliente aberta");
+      const novas = r.subpastas?.criadas?.length ?? 0;
+      toast.success(
+        r.criada
+          ? `Pasta criada com ${novas} subpasta${novas === 1 ? "" : "s"}`
+          : novas > 0
+            ? `Pasta aberta — ${novas} subpasta${novas === 1 ? "" : "s"} que faltava${novas === 1 ? "" : "m"} foi criada`
+            : "Pasta do cliente aberta",
+      );
+      if (r.subpastas?.erros?.length) {
+        toast.warning(`Não foi possível criar: ${r.subpastas.erros.map((e) => e.nome).join(", ")}`);
+      }
+      if (r.duplicadaInterna?.length) {
+        toast.warning("Existe uma pasta repetida dentro da pasta deste cliente. Use “Corrigir estrutura” para revisar.");
+      }
       invalidateAll(qc);
     },
+  });
+}
+
+/** Diagnóstico da pasta aberta: subpastas presentes, faltantes e vínculo. */
+export function useEstruturaPasta(folderId?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["drive-estrutura", folderId],
+    queryFn: () => callProxy("folderStructure", { folderId }) as Promise<EstruturaPasta>,
+    enabled: !!folderId && enabled,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Cria só as subpastas ausentes (padrão, sugeridas pela IA ou uma única). */
+export function useGarantirSubpastas() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { folderId: string; nomes?: string[]; clientId?: number; source?: "manual" | "ia" }) =>
+      callProxy("ensureSubfolders", params) as Promise<ResultadoSubpastas>,
+    onSuccess: (r) => {
+      if (r.criadas.length) toast.success(`Criada${r.criadas.length === 1 ? "" : "s"}: ${r.criadas.join(", ")}`);
+      else toast.info("Todas as subpastas já existiam");
+      if (r.erros.length) toast.warning(`Não foi possível criar: ${r.erros.map((e) => e.nome).join(", ")}`);
+      invalidateAll(qc);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+/** Sugestões de subpastas com IA, a partir dos processos do cliente. */
+export function useSugerirSubpastas() {
+  return useMutation({
+    mutationFn: (params: { folderId: string; clientId?: number }) =>
+      callProxy("suggestSubfolders", params) as Promise<{
+        faltantesPadrao: string[];
+        sugestoes: string[];
+        existentes: string[];
+      }>,
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+/** Reparo individual de pasta antiga: padroniza o nome, vincula e completa subpastas. */
+export function useRepararPastaCliente() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { folderId: string; folderName?: string; clientId: number; parentId?: string }) =>
+      callProxy("repairClientFolder", params) as Promise<PastaClienteResultado>,
+    onSuccess: (r) => {
+      toast.success(
+        r.renomeada
+          ? `Pasta corrigida para “${r.folderName}”`
+          : "Pasta vinculada ao cliente e estrutura conferida",
+      );
+      if (r.duplicadaInterna?.length) {
+        toast.warning(`Pasta repetida encontrada dentro: ${r.duplicadaInterna.map((d) => d.name).join(", ")}. Nada foi apagado.`);
+      }
+      invalidateAll(qc);
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 }
 
