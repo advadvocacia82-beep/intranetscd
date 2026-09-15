@@ -430,7 +430,7 @@ serve(async (req) => {
           media_mime: outboundMime,
           is_from_contact: false,
           is_ai_response: isAiResponse,
-          zapi_message_id: zapiData?.messageId || zapiData?.id || null,
+          zapi_message_id: providerMessageId,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
           sector: scopedConversation?.sector || sector,
@@ -443,13 +443,16 @@ serve(async (req) => {
         console.error("whatsapp_messages insert error:", insertMsgError);
       dbMessageId = insertedMessage?.id ?? null;
 
-      await supabase
-        .from("whatsapp_conversations")
-        .update({
-          last_message: content || fileUrl || "",
-          last_message_at: new Date().toISOString(),
-        })
-        .eq("id", conversationId);
+      // A conversa só reflete o envio quando a Z-API confirmou a entrega.
+      if (deliverySucceeded) {
+        await supabase
+          .from("whatsapp_conversations")
+          .update({
+            last_message: content || fileUrl || "",
+            last_message_at: new Date().toISOString(),
+          })
+          .eq("id", conversationId);
+      }
 
       if (sector === "comercial" && dbMessageId) {
         const syncPromise = fetch(
@@ -492,7 +495,7 @@ serve(async (req) => {
     const normalizedResponse = deliverySucceeded
       ? {
           success: true,
-          messageId: zapiData?.messageId || zapiData?.id || zapiData?.zaapId || zapiData?.text?.messageId || zapiData?.video?.messageId || null,
+          messageId: providerMessageId,
           ...zapiData,
         }
       : zapiData;
