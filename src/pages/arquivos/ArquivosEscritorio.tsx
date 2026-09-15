@@ -488,6 +488,14 @@ export default function ArquivosEscritorio() {
               ))}
             </div>
           )}
+          {view === "files" && !searchActive && ehPastaDeCliente && (
+            <AvisoEstruturaPasta
+              folderId={currentFolder.id}
+              folderName={currentFolder.name}
+              parentId={official.data?.folderId || stack[0]?.id}
+              onGerarIA={() => setOpenSubpastasIA(true)}
+            />
+          )}
           {searchActive && (
             <div className="text-sm text-muted-foreground">
               Resultados para <span className="font-medium text-foreground">"{searchActive}"</span>
