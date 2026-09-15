@@ -80,7 +80,6 @@ serve(async (req) => {
     const report = {
       sector,
       ranAt: new Date().toISOString(),
-      contatosZapi: 0,
       lidsMapeados: 0,
       conversasLidResolvidas: 0,
       conversasLidPendentes: 0,
@@ -89,67 +88,6 @@ serve(async (req) => {
       erros: [] as Array<{ etapa: string; erro: string }>,
     };
 
-    // ─── 1. Agenda da Z-API (5 páginas por chamada, para não estourar o tempo) ─
-    const contatos: any[] = [];
-    const paginaInicial = Math.floor(desde / 50) + 1;
-    let agendaCompleta = true;
-    for (let page = paginaInicial; fazAgenda && page < paginaInicial + 5; page++) {
-      let response = await fetch(`${baseUrl}/contacts?page=${page}&pageSize=50`, { headers });
-      if (response.status === 400 && page === paginaInicial) {
-        response = await fetch(`${baseUrl}/contacts`, { headers });
-      }
-      if (!response.ok) {
-        const detalhe = (await response.text().catch(() => "")).slice(0, 200);
-        report.erros.push({ etapa: "contatos", erro: `HTTP ${response.status} ${detalhe}` });
-        break;
-      }
-      const payload = await response.json().catch(() => []);
-      const chunk = Array.isArray(payload) ? payload : payload?.contacts || [];
-      contatos.push(...chunk);
-      if (chunk.length < 50) break;
-      if (page === paginaInicial + 4) agendaCompleta = false;
-
-    }
-    report.contatosZapi = contatos.length;
-
-
-    for (const contato of contatos) {
-      const phone = digits(contato.phone || contato.id);
-      if (!phone || isGroupId(phone)) continue;
-      const nome = trustedName(contato.name, contato.vname, contato.short, contato.notify);
-      const foto = contato.photo || contato.imgUrl || contato.profilePicture || null;
-      const lid = digits(contato.lid || contato.lidPhone);
-
-      const { data: existente } = await cloud
-        .from("whatsapp_contacts")
-        .select("id, name, profile_picture_url, lid")
-        .eq("phone", phone)
-        .limit(1)
-        .maybeSingle();
-
-      if (!existente) {
-        await cloud.from("whatsapp_contacts").insert({
-          user_id: agent.user_id,
-          phone,
-          name: nome,
-          lid: lid || null,
-          profile_picture_url: foto,
-        });
-      } else {
-        const patch: Record<string, unknown> = {};
-        if (nome && !trustedName(existente.name)) patch.name = nome;
-        if (foto && !existente.profile_picture_url) patch.profile_picture_url = foto;
-        if (lid && !existente.lid) patch.lid = lid;
-        if (Object.keys(patch).length) {
-          await cloud.from("whatsapp_contacts").update(patch).eq("id", existente.id);
-        }
-      }
-
-      if (lid) {
-        await rememberLid(cloud, sector, { lid, phone, name: nome, source: "agenda_zapi" });
-        report.lidsMapeados++;
-      }
-    }
 
     // ─── Conversas visíveis do setor ──────────────────────────────────────────
     const conversas: any[] = [];
