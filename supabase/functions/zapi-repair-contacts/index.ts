@@ -72,11 +72,9 @@ serve(async (req) => {
     );
     const ownerId = await resolveSectorOwner(cloud, sector, instanceId);
     if (!ownerId) return json({ error: "Setor sem responsável ativo" }, 409);
-    const agent = { user_id: ownerId };
+    void ownerId;
 
 
-    const baseUrl = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
-    const headers = { "Client-Token": clientToken, "Content-Type": "application/json" };
     const report = {
       sector,
       ranAt: new Date().toISOString(),
@@ -289,9 +287,7 @@ serve(async (req) => {
       lote,
       desde,
       proximoDesde:
-        etapa === "agenda"
-          ? (agendaCompleta ? null : desde + 250)
-          : etapa === "lids"
+        etapa === "lids"
           ? (conversas.length === lote ? desde + lote : null)
           : fazNomes && analisadas === lote
             ? desde + lote
