@@ -10,14 +10,13 @@ export interface SignatureSettings {
 
 export const DEFAULT_SIGNATURE: SignatureSettings = {
   enabled: true,
-  template: "*{nome} | Equipe Dra. Sueli:*",
+  template: "*{nome} disse:*",
   use_full_name: false,
   include_cargo: false,
-  ai_template: "*Assistente Virtual | Equipe Dra. Sueli:*",
+  ai_template: "*Assistente Virtual disse:*",
 };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name.trim();
-const isSueli = (name: string) => /sueli/i.test(name) && /dias/i.test(name);
 
 export function buildSignatureLine(
   settings: SignatureSettings,
@@ -25,16 +24,15 @@ export function buildSignatureLine(
   isAiResponse = false,
 ): string | null {
   if (!settings.enabled) return null;
-  if (isAiResponse) return settings.ai_template.trim() || null;
+  if (isAiResponse) return settings.ai_template.trim() || DEFAULT_SIGNATURE.ai_template;
   const full = String(profile.full_name || "").trim();
   if (!full) return null;
-  if (isSueli(full)) return "*Dra. Sueli Pereira Dias:*";
   let nome = settings.use_full_name ? full : firstName(full);
   if (settings.include_cargo && profile.cargo) nome = `${nome} (${profile.cargo})`;
-  const line = settings.template.includes("{nome}")
-    ? settings.template.replace("{nome}", nome)
-    : `*${nome}:* ${settings.template}`;
-  return line.trim() || null;
+  const template = settings.template.includes("{nome}")
+    ? settings.template
+    : DEFAULT_SIGNATURE.template;
+  return template.replace("{nome}", nome).trim() || null;
 }
 
 export function hasSignature(text: string, signature: string): boolean {
