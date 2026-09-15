@@ -173,15 +173,12 @@ serve(async (req) => {
       const sector = normalizeSector(body?.sector);
       const creds = getZapiCredentials(sector);
       const chatId = digits(String(body?.phone || ""));
-      const rotas = [
-        `/phone-exists/${chatId}`,
-        `/contacts/${chatId}`,
-        `/chats/${chatId}`,
-        `/profile/${chatId}`,
-        `/profile-picture/${chatId}`,
-        `/profile-picture?phone=${chatId}`,
-        `/contacts/${chatId}/profile-picture`,
-      ];
+      const rotas = String(body?.rotas || "")
+        ? String(body.rotas).split("|")
+        : [
+          `/chats/${chatId}@lid`,
+          `/chats?page=1&pageSize=3`,
+        ];
       const resultado = [];
       for (const rota of rotas) {
         const r = await zapiCall(creds, rota);
