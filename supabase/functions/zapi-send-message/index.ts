@@ -120,6 +120,23 @@ serve(async (req) => {
     const type = messageType || "text";
     const todayIso = new Date().toISOString().split("T")[0];
 
+    // ── Identificação do colaborador ────────────────────────────────────
+    // Assinatura aplicada no backend, antes da Z-API, para que o cliente saiba
+    // quem está atendendo. Não assina mensagens de aniversário (modelo próprio).
+    const isAiResponse = body?.isAiResponse === true;
+    const signatureSettings = await loadSignatureSettings(supabase, sector);
+    const senderProfile = await loadSenderProfile(supabase, userId);
+    const signatureLine = birthdayLog?.clientName
+      ? null
+      : buildSignatureLine(signatureSettings, senderProfile, isAiResponse);
+    const originalContent = String(content ?? "");
+    // Áudio não carrega legenda na Z-API; a assinatura vai no texto/legenda.
+    const sentContent =
+      type === "audio" || type === "ptt"
+        ? originalContent
+        : applySignature(originalContent, signatureLine);
+    const sentAt = new Date().toISOString();
+
     // ── Birthday: server-side dedup + instance status check ─────────────
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
       if (birthdayLog.clientId) {
