@@ -6,7 +6,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Users, Tag, ScrollText, BarChart2, Settings, Brain } from "lucide-react";
+import { Users, Tag, ScrollText, BarChart2, Settings, Brain, Stethoscope } from "lucide-react";
+import DiagnosticoTab from "./DiagnosticoTab";
 import WhatsAppWorkspace from "@/components/whatsapp/WhatsAppWorkspace";
 import { WA_ESCRITORIO } from "@/config/whatsappSetores";
 import ContatosTab from "./ContatosTab";
@@ -27,6 +28,12 @@ const PAINEIS = [
     label: "Configurações",
     icon: Settings,
     render: () => <ConfiguracoesTab />,
+  },
+  {
+    key: "diagnostico",
+    label: "Diagnóstico Z-API",
+    icon: Stethoscope,
+    render: () => <DiagnosticoTab sector="atendimento" />,
   },
 ] as const;
 

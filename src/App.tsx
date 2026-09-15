@@ -220,6 +220,7 @@ import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 import WhatsAppEscritorio from "@/pages/whatsapp/WhatsAppEscritorio";
+import DiagnosticoZapi from "@/pages/whatsapp/Diagnostico";
 import GoogleCallback from "@/pages/auth/GoogleCallback";
 import GoogleDriveCallback from "@/pages/auth/GoogleDriveCallback";
 import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
@@ -546,6 +547,7 @@ const App = () => (
                 {/* Others */}
                 <Route path="/autenticador" element={<Autenticador />} />
                 <Route path="/whatsapp" element={<WhatsAppEscritorio />} />
+                <Route path="/whatsapp/diagnostico" element={<DiagnosticoZapi />} />
                 <Route path="/utilidades/qrcode" element={<QRCodeGenerator />} />
                 <Route path="/gerador-qrcode" element={<QRCodeGenerator />} />
                 <Route path="/corretor-portugues" element={<CorretorPortugues />} />

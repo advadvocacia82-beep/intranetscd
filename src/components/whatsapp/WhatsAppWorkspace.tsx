@@ -1352,14 +1352,18 @@ function SetupWebhookButton() {
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 function initials(name: string | null | undefined, phone: string) {
-  const s = (name || phone || "?").trim();
-  return s
-    .split(" ")
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  // Nunca usa LID/ID de grupo como iniciais: sem nome real, mostra só um traço.
+  const base = String(name || "").trim() || whatsappPhoneLabel(phone);
+  if (!base) return "—";
+  return (
+    base
+      .split(" ")
+      .map((p) => p[0])
+      .filter((c) => /[A-Za-zÀ-ÿ0-9]/.test(c || ""))
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "—"
+  );
 }
 function fmtTime(iso: string | null) {
   if (!iso) return "";
