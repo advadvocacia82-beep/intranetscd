@@ -200,3 +200,9 @@ verify_jwt = false
 
 [functions.zapi-diagnostico]
 verify_jwt = true
+
+[functions.zapi-sync-profile]
+verify_jwt = true
+
+[functions.zapi-instance-qr]
+verify_jwt = true
