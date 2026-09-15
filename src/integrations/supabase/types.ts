@@ -6126,6 +6126,42 @@ export type Database = {
         }
         Relationships: []
       }
+      drive_folder_audit: {
+        Row: {
+          client_id: number | null
+          created_at: string
+          created_by: string | null
+          folder_id: string
+          folder_name: string
+          id: string
+          kind: string
+          parent_folder_id: string | null
+          source: string
+        }
+        Insert: {
+          client_id?: number | null
+          created_at?: string
+          created_by?: string | null
+          folder_id: string
+          folder_name: string
+          id?: string
+          kind: string
+          parent_folder_id?: string | null
+          source: string
+        }
+        Update: {
+          client_id?: number | null
+          created_at?: string
+          created_by?: string | null
+          folder_id?: string
+          folder_name?: string
+          id?: string
+          kind?: string
+          parent_folder_id?: string | null
+          source?: string
+        }
+        Relationships: []
+      }
       drive_office_settings: {
         Row: {
           created_at: string
