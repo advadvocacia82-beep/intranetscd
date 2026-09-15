@@ -183,7 +183,9 @@ function WebhookTab() {
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
-  const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-webhook`;
+  // Webhook único das duas contas: a conta é identificada pelo instanceId
+  // acrescentado no registro feito pelo servidor (o ID nunca aparece na tela).
+  const webhookUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/zapi-multi-webhook`;
 
   const fetchLogs = async () => {
     if (!user) return;
