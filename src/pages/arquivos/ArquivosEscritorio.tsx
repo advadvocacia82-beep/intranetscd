@@ -541,6 +541,18 @@ export default function ArquivosEscritorio() {
           });
         }}
       />
+      <CriarSubpastaDialog
+        open={openSubpasta}
+        onOpenChange={setOpenSubpasta}
+        folderId={currentFolder.id}
+        folderName={currentFolder.name}
+      />
+      <SubpastasIADialog
+        open={openSubpastasIA}
+        onOpenChange={setOpenSubpastasIA}
+        folderId={currentFolder.id}
+        folderName={currentFolder.name}
+      />
       <UploadDialog
         open={openUpload}
         onOpenChange={setOpenUpload}
