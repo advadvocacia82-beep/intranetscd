@@ -28,6 +28,12 @@ const PAINEIS = [
     icon: Settings,
     render: () => <ConfiguracoesTab />,
   },
+  {
+    key: "diagnostico",
+    label: "Diagnóstico Z-API",
+    icon: Stethoscope,
+    render: () => <DiagnosticoTab sector="atendimento" />,
+  },
 ] as const;
 
 /** WhatsApp do escritório — mesmo visual do Comercial, com conta separada. */
