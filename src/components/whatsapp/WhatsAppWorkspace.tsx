@@ -2269,8 +2269,20 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 )}
               </div>
 
+              {/* Prévia da identificação — exatamente como o cliente receberá */}
+              {mySignature && (
+                <div className="border-t bg-muted/40 px-3 pt-2 text-[11px] text-muted-foreground shrink-0">
+                  O cliente verá:{" "}
+                  <span className="font-semibold text-foreground">
+                    {mySignature.replace(/\*/g, "")}
+                  </span>{" "}
+                  antes da sua mensagem
+                </div>
+              )}
+
               {/* Composer — fixed bottom */}
               <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+
                 <input
                   ref={fileInputRef}
                   type="file"
