@@ -113,12 +113,59 @@ serve(async (req) => {
       });
     }
 
-    const recipient = lid || phone;
-    if (!recipient) {
-      return new Response(JSON.stringify({ error: "phone or lid required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    // ── Destinatário ────────────────────────────────────────────────────
+    // A Z-API só entrega quando "phone" é o telefone real em dígitos com DDI 55.
+    // O LID é identificador interno e nunca pode ir no envio: quando só temos o
+    // LID, resolvemos pelo banco (conversa/mapa) e, por último, pela própria
+    // Z-API. Grupos continuam usando o ID do grupo.
+    const alvoBruto = String(phone || lid || "");
+    let recipient = "";
+
+    if (isGroupId(alvoBruto)) {
+      recipient = alvoBruto.replace(/@g\.us$/i, "");
+    } else {
+      recipient = sendablePhone(phone) || "";
+
+      if (!recipient && conversationId) {
+        const { data: conv } = await supabase
+          .from("whatsapp_conversations")
+          .select("contact_phone, contact_lid, is_group, group_id")
+          .eq("id", conversationId)
+          .maybeSingle();
+        if (conv?.is_group && conv.group_id) recipient = String(conv.group_id).replace(/@g\.us$/i, "");
+        else recipient = sendablePhone(conv?.contact_phone) || "";
+        if (!recipient && conv?.contact_lid) {
+          const link = await lookupLid(supabase, sector, waDigits(conv.contact_lid));
+          recipient = sendablePhone(link?.phone) || "";
+        }
+      }
+
+      const lidDigits = waDigits(lid) || waDigits(alvoBruto);
+      if (!recipient && lidDigits) {
+        const link = await lookupLid(supabase, sector, lidDigits);
+        recipient = sendablePhone(link?.phone) || "";
+        if (!recipient) {
+          const meta = await fetchZapiChatMeta(
+            { instanceId: INSTANCE_ID!, token: TOKEN!, clientToken: CLIENT_TOKEN! },
+            `${lidDigits}@lid`,
+          );
+          recipient = sendablePhone(meta.phone) || "";
+        }
+      }
+
+      if (!recipient) {
+        console.error(
+          `[zapi-send-message] telefone real nao resolvido sector=${sector} conversationId=${conversationId ?? "-"}`,
+        );
+        return new Response(
+          JSON.stringify({
+            error:
+              "Não foi possível identificar o telefone real deste contato. Abra a conversa, use o reparo de contatos e tente novamente.",
+            code: "phone_unresolved",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
     }
 
     const type = messageType || "text";
