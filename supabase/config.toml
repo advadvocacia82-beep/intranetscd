@@ -78,9 +78,6 @@ verify_jwt = true
 [functions.check-deadlines]
 verify_jwt = false
 
-[functions.zapi-webhook]
-verify_jwt = false
-
 [functions.zapi-multi-webhook]
 verify_jwt = false
 
@@ -116,12 +113,6 @@ verify_jwt = false
 
 [functions.portal-client-ai-reply]
 verify_jwt = false
-
-[functions.comercial-sync-messages]
-verify_jwt = true
-
-[functions.comercial-sync-profile]
-verify_jwt = true
 
 [functions.zapi-test-connection]
 verify_jwt = true
@@ -208,4 +199,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.zapi-diagnostico]
+verify_jwt = true
+
+[functions.zapi-sync-profile]
+verify_jwt = true
+
+[functions.zapi-instance-qr]
 verify_jwt = true

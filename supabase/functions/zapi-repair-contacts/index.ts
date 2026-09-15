@@ -2,21 +2,21 @@
  * Reparo de identidade dos contatos do WhatsApp (Z-API), por setor.
  *
  * O que faz (sempre aditivo — nunca apaga mensagens ou conversas):
- * 1. Importa a agenda da Z-API (nome, foto e LID de cada contato).
- * 2. Memoriza cada LID em `whatsapp_lid_map` (LID -> telefone -> nome).
- * 3. Converte conversas criadas a partir de LID na conversa real do telefone,
+ * 1. Memoriza cada LID em `whatsapp_lid_map` (LID -> telefone -> nome).
+ * 2. Converte conversas criadas a partir de LID na conversa real do telefone,
  *    movendo as mensagens e escondendo a duplicada.
- * 4. Une conversas duplicadas do mesmo telefone.
- * 5. Preenche nomes/fotos ausentes com as bases já cadastradas.
- * Executa em etapas ("agenda", "lids", "nomes") e lotes para respeitar limites.
-
+ * 3. Une conversas duplicadas do mesmo telefone.
+ * 4. Preenche nomes/fotos ausentes com as bases já cadastradas.
+ *
+ * Nome e foto vindos do próprio WhatsApp são responsabilidade da função
+ * `zapi-sync-profile` (mesma regra nas duas contas). Aqui não se lê agenda.
+ * Executa em etapas ("lids", "nomes") e lotes para respeitar limites.
  */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import {
   digits,
-  isGroupId,
   isNumericIdentity,
   looksLikeLid,
   phoneKey,
@@ -53,9 +53,8 @@ serve(async (req) => {
     const lote = Math.min(Math.max(Number(body?.lote) || 150, 20), 300);
     const desde = Math.max(Number(body?.desde) || 0, 0);
     const primeiroLote = desde === 0;
-    const etapa: "tudo" | "agenda" | "lids" | "nomes" =
-      ["agenda", "lids", "nomes"].includes(body?.etapa) ? body.etapa : "tudo";
-    const fazAgenda = etapa === "tudo" || etapa === "agenda";
+    const etapa: "tudo" | "lids" | "nomes" =
+      ["lids", "nomes"].includes(body?.etapa) ? body.etapa : "tudo";
     const fazLids = etapa === "tudo" || etapa === "lids";
     const fazNomes = etapa === "tudo" || etapa === "nomes";
     const suffix = sector === "comercial" ? "_COMERCIAL" : "";
@@ -72,15 +71,12 @@ serve(async (req) => {
     );
     const ownerId = await resolveSectorOwner(cloud, sector, instanceId);
     if (!ownerId) return json({ error: "Setor sem responsável ativo" }, 409);
-    const agent = { user_id: ownerId };
+    void ownerId;
 
 
-    const baseUrl = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
-    const headers = { "Client-Token": clientToken, "Content-Type": "application/json" };
     const report = {
       sector,
       ranAt: new Date().toISOString(),
-      contatosZapi: 0,
       lidsMapeados: 0,
       conversasLidResolvidas: 0,
       conversasLidPendentes: 0,
@@ -89,67 +85,6 @@ serve(async (req) => {
       erros: [] as Array<{ etapa: string; erro: string }>,
     };
 
-    // ─── 1. Agenda da Z-API (5 páginas por chamada, para não estourar o tempo) ─
-    const contatos: any[] = [];
-    const paginaInicial = Math.floor(desde / 50) + 1;
-    let agendaCompleta = true;
-    for (let page = paginaInicial; fazAgenda && page < paginaInicial + 5; page++) {
-      let response = await fetch(`${baseUrl}/contacts?page=${page}&pageSize=50`, { headers });
-      if (response.status === 400 && page === paginaInicial) {
-        response = await fetch(`${baseUrl}/contacts`, { headers });
-      }
-      if (!response.ok) {
-        const detalhe = (await response.text().catch(() => "")).slice(0, 200);
-        report.erros.push({ etapa: "contatos", erro: `HTTP ${response.status} ${detalhe}` });
-        break;
-      }
-      const payload = await response.json().catch(() => []);
-      const chunk = Array.isArray(payload) ? payload : payload?.contacts || [];
-      contatos.push(...chunk);
-      if (chunk.length < 50) break;
-      if (page === paginaInicial + 4) agendaCompleta = false;
-
-    }
-    report.contatosZapi = contatos.length;
-
-
-    for (const contato of contatos) {
-      const phone = digits(contato.phone || contato.id);
-      if (!phone || isGroupId(phone)) continue;
-      const nome = trustedName(contato.name, contato.vname, contato.short, contato.notify);
-      const foto = contato.photo || contato.imgUrl || contato.profilePicture || null;
-      const lid = digits(contato.lid || contato.lidPhone);
-
-      const { data: existente } = await cloud
-        .from("whatsapp_contacts")
-        .select("id, name, profile_picture_url, lid")
-        .eq("phone", phone)
-        .limit(1)
-        .maybeSingle();
-
-      if (!existente) {
-        await cloud.from("whatsapp_contacts").insert({
-          user_id: agent.user_id,
-          phone,
-          name: nome,
-          lid: lid || null,
-          profile_picture_url: foto,
-        });
-      } else {
-        const patch: Record<string, unknown> = {};
-        if (nome && !trustedName(existente.name)) patch.name = nome;
-        if (foto && !existente.profile_picture_url) patch.profile_picture_url = foto;
-        if (lid && !existente.lid) patch.lid = lid;
-        if (Object.keys(patch).length) {
-          await cloud.from("whatsapp_contacts").update(patch).eq("id", existente.id);
-        }
-      }
-
-      if (lid) {
-        await rememberLid(cloud, sector, { lid, phone, name: nome, source: "agenda_zapi" });
-        report.lidsMapeados++;
-      }
-    }
 
     // ─── Conversas visíveis do setor ──────────────────────────────────────────
     const conversas: any[] = [];
@@ -351,9 +286,7 @@ serve(async (req) => {
       lote,
       desde,
       proximoDesde:
-        etapa === "agenda"
-          ? (agendaCompleta ? null : desde + 250)
-          : etapa === "lids"
+        etapa === "lids"
           ? (conversas.length === lote ? desde + lote : null)
           : fazNomes && analisadas === lote
             ? desde + lote

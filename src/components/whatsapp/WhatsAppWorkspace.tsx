@@ -1090,7 +1090,7 @@ function ConectarWhatsAppButton() {
 
   const fetchStatus = async () => {
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
-      body: { action: "status" },
+      body: { action: "status", sector: cfg.sector },
     });
     if (error) { setError(error.message); return null; }
     setStatus(data?.status || "disconnected");
@@ -1101,7 +1101,7 @@ function ConectarWhatsAppButton() {
   const fetchQr = async () => {
     setLoading(true); setError(null);
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
-      body: { action: "qr" },
+      body: { action: "qr", sector: cfg.sector },
     });
     setLoading(false);
     if (error) { setError(error.message); return; }
@@ -1120,7 +1120,9 @@ function ConectarWhatsAppButton() {
   const disconnect = async () => {
     if (!confirm(`Desconectar o ${cfg.titulo}?`)) return;
     setLoading(true);
-    await supabase.functions.invoke(cfg.qrFn!, { body: { action: "disconnect" } });
+    await supabase.functions.invoke(cfg.qrFn!, {
+      body: { action: "disconnect", sector: cfg.sector },
+    });
     setLoading(false);
     setStatus("disconnected"); setPhone(null); setQr(null);
     toast({ title: `${cfg.titulo} desconectado` });
@@ -1841,9 +1843,10 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const [repairingContacts, setRepairingContacts] = useState(false);
   const repairContacts = async () => {
     setRepairingContacts(true);
-    const total = { nomes: 0, unidas: 0, lids: 0, pendentes: 0 };
+    const total = { nomes: 0, unidas: 0, lids: 0, pendentes: 0, fotos: 0 };
     try {
-      for (const etapa of ["agenda", "lids", "nomes"] as const) {
+      // 1) Identificação interna do WhatsApp e conversas duplicadas.
+      for (const etapa of ["lids", "nomes"] as const) {
         let desde: number | null = 0;
         for (let volta = 0; volta < 30 && desde !== null; volta++) {
           const { data, error } = await supabase.functions.invoke("zapi-repair-contacts", {
@@ -1858,10 +1861,23 @@ function Workspace({ extras }: { extras?: ReactNode }) {
           desde = data?.proximoDesde ?? null;
         }
       }
+
+      // 2) Nome e foto direto do WhatsApp, em lote (mesma regra do Comercial).
+      for (let volta = 0; volta < 40; volta++) {
+        const { data, error } = await supabase.functions.invoke("zapi-sync-profile", {
+          method: "POST",
+          body: { action: "backfill", sector: cfg.sector, limite: 40 },
+        });
+        if (error) throw error;
+        total.nomes += data?.comNome || 0;
+        total.fotos += data?.comFoto || 0;
+        if (!data?.temMais) break;
+      }
+
       await qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
       toast({
         title: "Contatos revisados",
-        description: `${total.nomes} nome(s) corrigido(s), ${total.lids} identificado(s), ${total.unidas} conversa(s) unida(s), ${total.pendentes} sem identificação ainda.`,
+        description: `${total.nomes} nome(s), ${total.fotos} foto(s), ${total.lids} identificado(s), ${total.unidas} conversa(s) unida(s), ${total.pendentes} sem identificação ainda.`,
       });
     } catch (error: any) {
       toast({
@@ -1987,7 +2003,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
     queryFn: async () => {
       if (cfg.qrFn) {
         const { data } = await supabase.functions.invoke(cfg.qrFn, {
-          body: { action: "status" },
+          body: { action: "status", sector: cfg.sector },
         });
         return (data?.status as "connected" | "waiting_scan" | "disconnected") ?? "disconnected";
       }
