@@ -83,10 +83,7 @@ serve(async (req) => {
       );
     }
 
-    const tokenPreview = `${TOKEN!.slice(0, 8)}...`;
-    console.log(
-      `[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID} token=${tokenPreview}`,
-    );
+    console.log(`[zapi-send-message] sector=${sector} instanceId=${INSTANCE_ID}`);
 
     const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
     const ZAPI_HEADERS = {
