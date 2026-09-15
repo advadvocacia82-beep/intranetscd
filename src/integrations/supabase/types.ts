@@ -16008,11 +16008,17 @@ export type Database = {
           media_processed_at: string | null
           media_url: string | null
           message_type: string
+          original_content: string | null
           persisted_at: string
           provider_timestamp: string | null
           read_at: string | null
           replied_to_id: string | null
           sector: string | null
+          sender_cargo: string | null
+          sender_name: string | null
+          sender_user_id: string | null
+          sent_at: string | null
+          sent_content: string | null
           status: string
           transcription: string | null
           user_id: string
@@ -16038,11 +16044,17 @@ export type Database = {
           media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
+          original_content?: string | null
           persisted_at?: string
           provider_timestamp?: string | null
           read_at?: string | null
           replied_to_id?: string | null
           sector?: string | null
+          sender_cargo?: string | null
+          sender_name?: string | null
+          sender_user_id?: string | null
+          sent_at?: string | null
+          sent_content?: string | null
           status?: string
           transcription?: string | null
           user_id: string
@@ -16068,11 +16080,17 @@ export type Database = {
           media_processed_at?: string | null
           media_url?: string | null
           message_type?: string
+          original_content?: string | null
           persisted_at?: string
           provider_timestamp?: string | null
           read_at?: string | null
           replied_to_id?: string | null
           sector?: string | null
+          sender_cargo?: string | null
+          sender_name?: string | null
+          sender_user_id?: string | null
+          sent_at?: string | null
+          sent_content?: string | null
           status?: string
           transcription?: string | null
           user_id?: string
@@ -16229,6 +16247,42 @@ export type Database = {
           quiet_hours_end?: string
           quiet_hours_start?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      whatsapp_signature_settings: {
+        Row: {
+          ai_template: string
+          created_at: string
+          enabled: boolean
+          id: string
+          include_cargo: boolean
+          sector: string
+          template: string
+          updated_at: string
+          use_full_name: boolean
+        }
+        Insert: {
+          ai_template?: string
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          include_cargo?: boolean
+          sector: string
+          template?: string
+          updated_at?: string
+          use_full_name?: boolean
+        }
+        Update: {
+          ai_template?: string
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          include_cargo?: boolean
+          sector?: string
+          template?: string
+          updated_at?: string
+          use_full_name?: boolean
         }
         Relationships: []
       }
