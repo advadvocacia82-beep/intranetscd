@@ -54,9 +54,8 @@ serve(async (req) => {
     const lote = Math.min(Math.max(Number(body?.lote) || 150, 20), 300);
     const desde = Math.max(Number(body?.desde) || 0, 0);
     const primeiroLote = desde === 0;
-    const etapa: "tudo" | "agenda" | "lids" | "nomes" =
-      ["agenda", "lids", "nomes"].includes(body?.etapa) ? body.etapa : "tudo";
-    const fazAgenda = etapa === "tudo" || etapa === "agenda";
+    const etapa: "tudo" | "lids" | "nomes" =
+      ["lids", "nomes"].includes(body?.etapa) ? body.etapa : "tudo";
     const fazLids = etapa === "tudo" || etapa === "lids";
     const fazNomes = etapa === "tudo" || etapa === "nomes";
     const suffix = sector === "comercial" ? "_COMERCIAL" : "";
