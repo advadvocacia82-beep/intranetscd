@@ -220,6 +220,7 @@ import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
 import WhatsAppEscritorio from "@/pages/whatsapp/WhatsAppEscritorio";
+import DiagnosticoZapi from "@/pages/whatsapp/Diagnostico";
 import GoogleCallback from "@/pages/auth/GoogleCallback";
 import GoogleDriveCallback from "@/pages/auth/GoogleDriveCallback";
 import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
