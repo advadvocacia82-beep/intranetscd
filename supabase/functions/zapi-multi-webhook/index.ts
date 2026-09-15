@@ -546,6 +546,38 @@ serve(async (req) => {
         }
       }
 
+      // Último recurso: metadados oficiais do chat/contato na própria Z-API.
+      if (isLid && lidDigits && !phone && !lidResolvedConv) {
+        const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
+        const creds = {
+          instanceId: Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`) || "",
+          token: Deno.env.get(`ZAPI_TOKEN${SUFFIX}`) || "",
+          clientToken: Deno.env.get(`ZAPI_CLIENT_TOKEN${SUFFIX}`) || "",
+        };
+        if (creds.instanceId && creds.token && creds.clientToken) {
+          const meta = await fetchZapiChatMeta(creds, `${lidDigits}@lid`);
+          const metaPhone = sendablePhone(meta.phone);
+          if (metaPhone) {
+            phone = metaPhone;
+            const { data: byMetaPhone } = await supabase
+              .from("whatsapp_conversations")
+              .select("id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, contact_phone")
+              .eq("sector", sector)
+              .eq("contact_phone", metaPhone)
+              .is("merged_into_id", null)
+              .maybeSingle();
+            if (byMetaPhone) {
+              lidResolvedConv = byMetaPhone;
+              await supabase
+                .from("whatsapp_conversations")
+                .update({ contact_lid: lidDigits })
+                .eq("id", byMetaPhone.id);
+            }
+          }
+          if (meta.name && !senderName) senderName = meta.name;
+        }
+      }
+
       if (isLid && lidDigits) {
         await rememberLid(supabase, sector as "atendimento" | "comercial", {
           lid: lidDigits,
