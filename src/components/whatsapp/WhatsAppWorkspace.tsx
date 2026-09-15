@@ -16,7 +16,7 @@ import {
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { WhatsAppText } from "@/lib/whatsapp-format";
-import { whatsappDisplayName } from "@/lib/whatsapp-identity";
+import { whatsappDisplayName, whatsappPhoneLabel } from "@/lib/whatsapp-identity";
 import { useMySignature } from "@/hooks/useWhatsappSignature";
 import { fortalezaTime } from "@/lib/whatsapp-signature";
 import { Input } from "@/components/ui/input";
@@ -755,7 +755,7 @@ function DiagnosticsButton() {
                           <span>{fmtTime(m.created_at)}</span>
                         </div>
                         <div className="text-muted-foreground">
-                          {m.contact_name || m.contact_phone} · {m.status}
+                          {whatsappDisplayName(m.contact_name, m.contact_phone)} · {m.status}
                         </div>
                         <div className="mt-1 whitespace-pre-wrap break-words">
                           {m.content}
@@ -821,7 +821,7 @@ function DiagnosticsButton() {
                           </Badge>
                         </div>
                         <div className="text-muted-foreground">
-                          {m.contact_name || m.contact_phone} ·{" "}
+                          {whatsappDisplayName(m.contact_name, m.contact_phone)} ·{" "}
                           {fmtTime(m.created_at)}
                         </div>
                         <div className="mt-1 whitespace-pre-wrap break-words">
@@ -1414,7 +1414,7 @@ function ConvRow({
         </div>
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <span className="text-xs text-muted-foreground truncate">
-            {c.last_message || c.contact_phone}
+            {c.last_message || whatsappPhoneLabel(c.contact_phone, c.is_group)}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             <span
@@ -1635,7 +1635,7 @@ function LeadPanel({
         </Avatar>
         <div className="font-semibold">{displayName}</div>
         <div className="text-xs text-muted-foreground">
-          {conv.contact_phone}
+          {whatsappPhoneLabel(conv.contact_phone, conv.is_group)}
         </div>
         <Badge className={`mt-2 ${leadColor(conv.lead_status)} text-white`}>
           {leadLabel(conv.lead_status)}
@@ -2192,7 +2192,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                     {whatsappDisplayName(active.contact_name, active.contact_phone, active.is_group)}
                   </div>
                   <div className="text-xs text-muted-foreground truncate">
-                    {active.contact_phone}
+                    {whatsappPhoneLabel(active.contact_phone, active.is_group)}
                   </div>
                 </div>
                 <Badge
