@@ -7,9 +7,9 @@ import {
 } from "@/lib/whatsapp-signature";
 
 describe("identificação do colaborador", () => {
-  it("usa o primeiro nome por padrão", () => {
+  it("usa o primeiro nome no padrão *Nome disse:*", () => {
     expect(buildSignatureLine(DEFAULT_SIGNATURE, { full_name: "Sabrina Souza Lima" })).toBe(
-      "*Sabrina | Equipe Dra. Sueli:*",
+      "*Sabrina disse:*",
     );
   });
 
@@ -18,7 +18,7 @@ describe("identificação do colaborador", () => {
       { ...DEFAULT_SIGNATURE, use_full_name: true },
       { full_name: "Sabrina Souza" },
     );
-    expect(line).toBe("*Sabrina Souza | Equipe Dra. Sueli:*");
+    expect(line).toBe("*Sabrina Souza disse:*");
   });
 
   it("inclui o setor quando pedido", () => {
@@ -26,18 +26,18 @@ describe("identificação do colaborador", () => {
       { ...DEFAULT_SIGNATURE, include_cargo: true },
       { full_name: "Sabrina Souza", cargo: "Atendimento" },
     );
-    expect(line).toBe("*Sabrina (Atendimento) | Equipe Dra. Sueli:*");
+    expect(line).toBe("*Sabrina (Atendimento) disse:*");
   });
 
-  it("assina a Dra. Sueli com o nome profissional", () => {
+  it("usa o mesmo padrão para a Dra. Sueli", () => {
     expect(buildSignatureLine(DEFAULT_SIGNATURE, { full_name: "Sueli Pereira Dias" })).toBe(
-      "*Dra. Sueli Pereira Dias:*",
+      "*Sueli disse:*",
     );
   });
 
   it("usa a identificação própria das mensagens automáticas", () => {
     expect(buildSignatureLine(DEFAULT_SIGNATURE, { full_name: "Sabrina" }, true)).toBe(
-      "*Assistente Virtual | Equipe Dra. Sueli:*",
+      "*Assistente Virtual disse:*",
     );
   });
 
@@ -47,15 +47,13 @@ describe("identificação do colaborador", () => {
   });
 
   it("monta o texto final com linha em branco", () => {
-    expect(applySignature("Olá!", "*Sabrina | Equipe Dra. Sueli:*")).toBe(
-      "*Sabrina | Equipe Dra. Sueli:*\n\nOlá!",
-    );
+    expect(applySignature("Olá!", "*Sabrina disse:*")).toBe("*Sabrina disse:*\n\nOlá!");
   });
 
   it("não duplica a identificação em reenvio", () => {
-    const assinado = applySignature("Olá!", "*Sabrina | Equipe Dra. Sueli:*");
-    expect(applySignature(assinado, "*Sabrina | Equipe Dra. Sueli:*")).toBe(assinado);
-    expect(hasSignature(assinado, "*Sabrina | Equipe Dra. Sueli:*")).toBe(true);
+    const assinado = applySignature("Olá!", "*Sabrina disse:*");
+    expect(applySignature(assinado, "*Sabrina disse:*")).toBe(assinado);
+    expect(hasSignature(assinado, "*Sabrina disse:*")).toBe(true);
   });
 
   it("mantém o texto quando não há identificação", () => {

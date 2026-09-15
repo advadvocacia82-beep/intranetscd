@@ -85,7 +85,7 @@ export function IdentificacaoColaboradorCard({
             value={form.template}
             disabled={!isAdmin}
             onChange={(e) => setForm({ ...form, template: e.target.value })}
-            placeholder="*{nome} | Equipe Dra. Sueli:*"
+            placeholder="*{nome} disse:*"
           />
           <p className="text-[11px] text-muted-foreground">
             Use <code>{"{nome}"}</code> onde o nome do colaborador deve aparecer.
