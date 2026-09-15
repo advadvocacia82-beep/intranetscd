@@ -1525,6 +1525,15 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
             {m.group_sender_name || m.group_sender_phone || "Participante não identificado"}
           </div>
         )}
+        {/* Quem do escritório enviou — nome, setor e horário de Fortaleza. */}
+        {mine && (m as any).sender_name && (
+          <div className="mb-1 text-[11px] font-semibold text-white/90">
+            {(m as any).sender_name}
+            {(m as any).sender_cargo ? ` · ${(m as any).sender_cargo}` : ""}
+            {" · "}
+            {fortalezaTime((m as any).sent_at || m.created_at)}
+          </div>
+        )}
         {editing ? (
           <div className="space-y-2 min-w-[240px]">
             <textarea
