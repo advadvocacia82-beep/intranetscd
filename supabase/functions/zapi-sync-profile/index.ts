@@ -117,7 +117,7 @@ async function aplicar(
     patch.profile_picture_url = perfil.picture;
   }
   // Conversa gravada só com o ID interno: guarda o telefone real encontrado.
-  if (!isGroup && perfil.phone && looksLikeLid(chatId) && !conv.canonical_chat_id) {
+  if (!isGroup && perfil.phone && perfil.phone !== chatId && !conv.canonical_chat_id) {
     patch.canonical_chat_id = perfil.phone;
   }
 
