@@ -318,21 +318,30 @@ serve(async (req) => {
     };
 
     if (eventType === "message_status" || eventType === "delivery") {
-      const messageId = payload.messageId || payload.id;
+      // A Z-API envia o identificador em "ids" (array) no MessageStatusCallback e
+      // em "messageId"/"id" nos demais. Ignorar o array deixava a mensagem presa
+      // em "enviado" mesmo depois de entregue/lida.
+      const idsBrutos: unknown[] = Array.isArray(payload.ids)
+        ? payload.ids
+        : [payload.messageId, payload.id, payload.zaapId];
+      const messageIds = idsBrutos
+        .map((v) => String(v || "").trim())
+        .filter((v) => v.length > 0);
       const nextStatus = mapDeliveryStatus(payload);
       const isBroadcast = String(payload.phone || "").includes("status@broadcast");
-      if (messageId && nextStatus && !isBroadcast) {
+      if (messageIds.length && nextStatus && !isBroadcast) {
         // Só avança o status (nunca volta de "read" para "sent").
-        const { data: current } = await supabase
+        const { data: atuais } = await supabase
           .from("whatsapp_messages")
           .select("id, status")
-          .eq("zapi_message_id", messageId)
-          .eq("zapi_instance_id", instanceId)
-          .maybeSingle();
-        if (current?.id && statusRank(nextStatus) > statusRank(current.status)) {
-          const patch: Record<string, unknown> = { status: nextStatus };
-          if (nextStatus === "read") patch.read_at = webhookReceivedAt;
-          await supabase.from("whatsapp_messages").update(patch).eq("id", current.id);
+          .in("zapi_message_id", messageIds)
+          .eq("zapi_instance_id", instanceId);
+        for (const current of atuais || []) {
+          if (statusRank(nextStatus) > statusRank(current.status)) {
+            const patch: Record<string, unknown> = { status: nextStatus };
+            if (nextStatus === "read") patch.read_at = webhookReceivedAt;
+            await supabase.from("whatsapp_messages").update(patch).eq("id", current.id);
+          }
         }
       }
       await finishLog();
