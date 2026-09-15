@@ -267,22 +267,22 @@ serve(async (req) => {
     } else {
       if (type === "text") {
         zapiEndpoint = "/send-text";
-        zapiBody = { phone: recipient, message: content };
+        zapiBody = { phone: recipient, message: sentContent };
       } else if (type === "image") {
         zapiEndpoint = "/send-image";
         zapiBody = fileBase64
-          ? { phone: recipient, image: fileBase64, caption: content || "" }
-          : { phone: recipient, image: fileUrl, caption: content || "" };
+          ? { phone: recipient, image: fileBase64, caption: sentContent || "" }
+          : { phone: recipient, image: fileUrl, caption: sentContent || "" };
       } else if (type === "document") {
         zapiEndpoint = "/send-document/pdf";
         zapiBody = fileBase64
-          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: content || "" }
-          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
+          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: sentContent || "" }
+          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: sentContent || "" };
       } else if (type === "video") {
         zapiEndpoint = "/send-video";
         zapiBody = fileBase64
-          ? { phone: recipient, video: fileBase64, caption: content || "" }
-          : { phone: recipient, video: fileUrl, caption: content || "" };
+          ? { phone: recipient, video: fileBase64, caption: sentContent || "" }
+          : { phone: recipient, video: fileUrl, caption: sentContent || "" };
       } else if (type === "audio" || type === "ptt") {
         zapiEndpoint = "/send-audio";
         zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
