@@ -1,5 +1,13 @@
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { getGlobalDriveAccessToken, adminClient } from "../_shared/drive-global.ts";
+import {
+  SUBPASTAS_PADRAO,
+  garantirPastaCliente,
+  garantirSubpastas,
+  estruturaPasta,
+  nomePastaCliente,
+} from "../_shared/drive-client-folders.ts";
+import { callAI } from "../_shared/ai-client.ts";
 
 
 const corsHeaders = {
@@ -237,6 +245,130 @@ Deno.serve(async (req) => {
           subfolders.push(created);
         }
         result = { folder: parent, subfolders };
+        break;
+      }
+      // ─── Pastas de clientes (idempotente, com vínculo pelo cadastro) ───
+      case "ensureClientFolder": {
+        const clientId = Number(params.clientId);
+        if (!Number.isFinite(clientId)) throw new Error("Selecione um cliente do cadastro para criar a pasta");
+        let parentId = params.parentId as string | undefined;
+        if (!parentId) {
+          const oficial = await resolveOfficialFolder(token, ctx.userId, false);
+          if (!oficial.folderId) throw new Error("A Pasta Oficial do Escritório ainda não foi configurada");
+          parentId = oficial.folderId;
+        }
+        result = await garantirPastaCliente(token, {
+          clientId,
+          parentId,
+          userId: ctx.userId,
+          criarSubpastas: params.criarSubpastas !== false,
+          source: "manual",
+        });
+        break;
+      }
+      case "folderStructure": {
+        if (!params.folderId) throw new Error("Pasta não informada");
+        result = await estruturaPasta(token, String(params.folderId));
+        break;
+      }
+      case "ensureSubfolders": {
+        if (!params.folderId) throw new Error("Pasta não informada");
+        const nomes: string[] = Array.isArray(params.nomes) && params.nomes.length
+          ? params.nomes.map((n: unknown) => String(n))
+          : SUBPASTAS_PADRAO;
+        result = await garantirSubpastas(token, {
+          folderId: String(params.folderId),
+          nomes,
+          clientId: params.clientId ? Number(params.clientId) : null,
+          userId: ctx.userId,
+          source: params.source === "ia" ? "ia" : "manual",
+        });
+        break;
+      }
+      case "repairClientFolder": {
+        const clientId = Number(params.clientId);
+        const folderId = String(params.folderId || "");
+        if (!Number.isFinite(clientId) || !folderId) throw new Error("Informe a pasta e o cliente correspondente");
+        const sb = adminClient();
+        const { data: cli } = await sb
+          .from("advbox_clients")
+          .select("advbox_id, name, document, cpf_digits")
+          .eq("advbox_id", clientId)
+          .maybeSingle();
+        if (!cli) throw new Error("Cliente não encontrado no cadastro");
+        const docCli = String((cli as any).cpf_digits || (cli as any).document || "").replace(/\D/g, "");
+        // vincula esta pasta ao cliente antes de completar a estrutura
+        await sb.from("docai_client_folders").upsert({
+          client_id: clientId,
+          client_name: cli.name,
+          client_cpf: docCli || null,
+          folder_id: folderId,
+          folder_name: String(params.folderName || ""),
+          matched_by: "reparo",
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "client_id" });
+        // padroniza o nome (NOME - CPF) sem mexer no conteúdo
+        const nomeOficial = nomePastaCliente(String(cli.name), docCli);
+        const meta = await gfetch(token, `/files/${folderId}?fields=${encodeURIComponent("id,name")}`);
+        if (String(meta.name).trim() !== nomeOficial) {
+          await gfetch(token, `/files/${folderId}?fields=${encodeURIComponent("id,name")}`, {
+            method: "PATCH",
+            body: JSON.stringify({ name: nomeOficial }),
+          });
+          await sb.from("docai_client_folders").update({ folder_name: nomeOficial }).eq("client_id", clientId);
+        }
+        const oficial = await resolveOfficialFolder(token, ctx.userId, false);
+        result = await garantirPastaCliente(token, {
+          clientId,
+          parentId: params.parentId || oficial.folderId || folderId,
+          userId: ctx.userId,
+          source: "reparo",
+        });
+        result = { ...result, renomeada: String(meta.name).trim() !== nomeOficial };
+        break;
+      }
+      case "suggestSubfolders": {
+        if (!params.folderId) throw new Error("Pasta não informada");
+        const estrutura = await estruturaPasta(token, String(params.folderId));
+        const clientId = Number(params.clientId ?? estrutura.vinculo?.client_id);
+        let contexto = "";
+        if (Number.isFinite(clientId)) {
+          const { data: acoes } = await adminClient()
+            .from("advbox_lawsuits")
+            .select("type_process, folder, protocol_number")
+            .eq("customer_id", clientId)
+            .limit(20);
+          contexto = (acoes ?? [])
+            .map((a: any) => [a.type_process, a.folder, a.protocol_number].filter(Boolean).join(" | "))
+            .join("\n");
+        }
+        const existentes = estrutura.subpastas.map((s) => s.name);
+        const ai = await callAI({
+          system:
+            "Você organiza pastas de clientes de um escritório de advocacia brasileiro (direitos do autismo, previdenciário, trabalhista e bancário). " +
+            "Responda APENAS com um JSON no formato {\"subpastas\":[\"...\"]}, no máximo 8 nomes curtos em português, sem numeração e sem repetir pastas existentes.",
+          prompt:
+            `Pastas que já existem: ${existentes.join(", ") || "nenhuma"}\n` +
+            `Estrutura padrão do escritório: ${SUBPASTAS_PADRAO.join(", ")}\n` +
+            `Processos deste cliente:\n${contexto || "sem processos cadastrados"}`,
+          maxTokens: 500,
+          temperature: 0.2,
+        });
+        let sugestoes: string[] = [];
+        try {
+          const bruto = ai.text.match(/\{[\s\S]*\}/)?.[0] ?? "{}";
+          sugestoes = (JSON.parse(bruto).subpastas ?? [])
+            .map((s: unknown) => String(s).replace(/\s+/g, " ").trim())
+            .filter(Boolean);
+        } catch {
+          sugestoes = [];
+        }
+        const jaExiste = new Set(existentes.map((n) => n.toLowerCase()));
+        result = {
+          faltantesPadrao: estrutura.faltantes,
+          sugestoes: [...new Set(sugestoes)].filter((s) => !jaExiste.has(s.toLowerCase())).slice(0, 8),
+          existentes,
+        };
         break;
       }
       // ─── Gravações do Google Meet ───
