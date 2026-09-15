@@ -236,37 +236,37 @@ function WebhookTab() {
     }
   };
 
-  // Envia payload de teste direto ao zapi-webhook e verifica se salvou
+  // Confere se o WhatsApp está realmente enviando eventos para o sistema.
+  // Não injeta evento falso: lê o último evento recebido de verdade.
   const testWebhookNow = async () => {
     if (!user) return;
     setTestingWebhook(true);
     setTestResult(null);
     try {
-      const testPayload = {
-        type: "ReceivedCallback",
-        phone: "5500000000000",
-        fromMe: false,
-        text: { message: `[TESTE] ${new Date().toISOString()}` },
-        momment: Math.floor(Date.now() / 1000),
-        instanceId: "TEST",
-        messageId: `test_${Date.now()}`,
-      };
-
-      const res = await fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(testPayload),
-      });
-
-      if (res.ok) {
-        setTestResult({ ok: true, message: "✅ Webhook respondeu com sucesso! Verifique os logs abaixo." });
-        setTimeout(fetchLogs, 1500);
+      const { data, error } = await supabase
+        .from("whatsapp_webhook_logs" as any)
+        .select("received_at, event_type")
+        .order("received_at", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      const ultimo = (data as any[])?.[0];
+      if (!ultimo) {
+        setTestResult({
+          ok: false,
+          message: "Nenhum evento recebido ainda. Registre os webhooks e envie uma mensagem para o número.",
+        });
       } else {
-        const txt = await res.text().catch(() => "");
-        setTestResult({ ok: false, message: `❌ Webhook retornou erro ${res.status}: ${txt.slice(0, 120)}` });
+        const quando = new Date(ultimo.received_at).toLocaleString("pt-BR", {
+          timeZone: "America/Fortaleza",
+        });
+        setTestResult({
+          ok: true,
+          message: `Último evento recebido em ${quando} (${ultimo.event_type || "evento"}).`,
+        });
       }
+      await fetchLogs();
     } catch (e: any) {
-      setTestResult({ ok: false, message: `❌ Falha na conexão: ${e.message}` });
+      setTestResult({ ok: false, message: `Não foi possível consultar os eventos: ${e.message}` });
     } finally {
       setTestingWebhook(false);
     }
