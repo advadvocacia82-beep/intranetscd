@@ -16,6 +16,8 @@ import {
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { whatsappDisplayName } from "@/lib/whatsapp-identity";
+import { useMySignature } from "@/hooks/useWhatsappSignature";
+import { fortalezaTime } from "@/lib/whatsapp-signature";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
