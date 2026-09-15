@@ -535,10 +535,10 @@ export default function ArquivosEscritorio() {
         parentId={official.data?.folderId || currentFolder.id}
         onAbrirPasta={(pasta) => {
           setView("files");
-          setStack((s) => {
-            const base = s.filter((f) => f.id !== pasta.id);
-            return [...base, pasta];
-          });
+          setSearch("");
+          setSearchActive("");
+          // Caminho sempre igual: pasta oficial › pasta do cliente (sem repetições)
+          setStack((s) => [s[0], pasta].filter(Boolean) as { id: string; name: string }[]);
         }}
       />
       <CriarSubpastaDialog
