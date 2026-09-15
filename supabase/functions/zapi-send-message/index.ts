@@ -1,6 +1,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import {
+  applySignature,
+  buildSignatureLine,
+  loadSenderProfile,
+  loadSignatureSettings,
+} from "../_shared/wa-signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
