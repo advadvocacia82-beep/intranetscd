@@ -30,20 +30,19 @@ export function formatBrPhone(value: string | null | undefined): string | null {
 
 /**
  * Nome exibido na lista e no cabeçalho.
- * Ordem: nome real → telefone formatado. Nunca exibe LID nem texto de espera.
+ * Ordem: nome real → telefone formatado (+55 DD XXXXX-XXXX).
+ * Nunca exibe LID, ID de grupo nem texto genérico de espera: quando não há
+ * nome nem telefone real, devolve string vazia e a tela mostra só o avatar.
  */
 export function whatsappDisplayName(
   name: string | null | undefined,
   phone: string | null | undefined,
-  isGroup = false,
+  _isGroup = false,
 ): string {
   const cleanName = String(name || "").trim();
   if (cleanName && !isWhatsAppNumericIdentity(cleanName)) return cleanName;
 
-  const formatted = formatBrPhone(phone) || formatBrPhone(cleanName);
-  if (formatted) return formatted;
-
-  return isGroup ? "Grupo do WhatsApp" : "Contato do WhatsApp";
+  return formatBrPhone(phone) || formatBrPhone(cleanName) || "";
 }
 
 /**
