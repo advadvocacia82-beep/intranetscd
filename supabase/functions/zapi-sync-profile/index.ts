@@ -88,7 +88,8 @@ async function aplicar(
 ): Promise<{ atualizou: boolean; nome: string | null; foto: string | null }> {
   const isGroup = Boolean(conv.is_group) || isGroupId(conv.contact_phone);
   const chatId = isGroup
-    ? String(conv.canonical_chat_id || conv.contact_phone || "")
+    // Grupos gravados como "group:<id>" precisam voltar ao id puro do WhatsApp.
+    ? String(conv.canonical_chat_id || conv.contact_phone || "").replace(/^group:/, "")
     : digits(conv.contact_phone);
   if (!chatId || (!isGroup && looksLikeLid(chatId))) {
     return { atualizou: false, nome: null, foto: null };
