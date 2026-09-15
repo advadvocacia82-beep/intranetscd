@@ -2,14 +2,15 @@
  * Reparo de identidade dos contatos do WhatsApp (Z-API), por setor.
  *
  * O que faz (sempre aditivo — nunca apaga mensagens ou conversas):
- * 1. Importa a agenda da Z-API (nome, foto e LID de cada contato).
- * 2. Memoriza cada LID em `whatsapp_lid_map` (LID -> telefone -> nome).
- * 3. Converte conversas criadas a partir de LID na conversa real do telefone,
+ * 1. Memoriza cada LID em `whatsapp_lid_map` (LID -> telefone -> nome).
+ * 2. Converte conversas criadas a partir de LID na conversa real do telefone,
  *    movendo as mensagens e escondendo a duplicada.
- * 4. Une conversas duplicadas do mesmo telefone.
- * 5. Preenche nomes/fotos ausentes com as bases já cadastradas.
- * Executa em etapas ("agenda", "lids", "nomes") e lotes para respeitar limites.
-
+ * 3. Une conversas duplicadas do mesmo telefone.
+ * 4. Preenche nomes/fotos ausentes com as bases já cadastradas.
+ *
+ * Nome e foto vindos do próprio WhatsApp são responsabilidade da função
+ * `zapi-sync-profile` (mesma regra nas duas contas). Aqui não se lê agenda.
+ * Executa em etapas ("lids", "nomes") e lotes para respeitar limites.
  */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
