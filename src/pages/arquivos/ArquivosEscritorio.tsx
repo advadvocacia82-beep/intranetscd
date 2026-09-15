@@ -503,8 +503,52 @@ export default function ArquivosEscritorio() {
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
             ) : files.length === 0 ? (
-              <div className="text-center text-muted-foreground py-20 text-sm">
-                {view === "trash" ? "Lixeira vazia." : "Nenhum arquivo encontrado nesta pasta."}
+              <div className="mx-auto max-w-md py-16 text-center">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+                  <FolderOpen className="h-7 w-7 text-muted-foreground" />
+                </div>
+                {view === "trash" ? (
+                  <p className="text-sm text-muted-foreground">A lixeira está vazia.</p>
+                ) : searchActive ? (
+                  <>
+                    <p className="text-sm font-medium">Nada encontrado para “{searchActive}”</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Tente o nome do cliente, o CPF ou parte do nome do arquivo.
+                    </p>
+                    <Button variant="outline" size="sm" className="mt-4"
+                      onClick={() => { setSearch(""); setSearchActive(""); }}>
+                      Limpar busca
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium">Esta pasta está vazia</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {ehPastaDeCliente
+                        ? "Crie as subpastas do cliente ou envie os primeiros documentos."
+                        : "Abra a pasta de um cliente ou envie documentos para começar."}
+                    </p>
+                    <div className="mt-4 flex flex-wrap justify-center gap-2">
+                      <Button size="sm" onClick={() => setOpenUpload(true)}>
+                        <Upload className="mr-2 h-4 w-4" /> Enviar documentos
+                      </Button>
+                      {ehPastaDeCliente ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => setOpenSubpasta(true)}>
+                            <FolderPlus className="mr-2 h-4 w-4" /> Criar subpasta
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setOpenSubpastasIA(true)}>
+                            <Sparkles className="mr-2 h-4 w-4" /> Gerar subpastas com IA
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => setOpenNewClient(true)}>
+                          <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <FilesArea
