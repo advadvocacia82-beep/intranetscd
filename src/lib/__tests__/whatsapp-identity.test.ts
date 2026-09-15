@@ -9,9 +9,10 @@ describe("identidade do WhatsApp", () => {
   it("nunca exibe LID numérico nem texto de espera", () => {
     expect(isWhatsAppNumericIdentity("192148431474868")).toBe(true);
     const exibido = whatsappDisplayName("192148431474868", "192148431474868");
-    expect(exibido).toBe("Contato do WhatsApp");
+    // Sem nome e sem telefone real: nada é exibido (nem LID, nem texto genérico).
+    expect(exibido).toBe("");
     expect(exibido).not.toContain("192148431474868");
-    expect(exibido).not.toMatch(/aguardando/i);
+    expect(exibido).not.toMatch(/aguardando|Contato do WhatsApp|Grupo do WhatsApp/i);
   });
 
   it("mostra o telefone formatado quando não há nome", () => {
