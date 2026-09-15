@@ -246,7 +246,11 @@ export default function ArquivosEscritorio() {
 
   function openFile(f: DriveFile) {
     if (f.mimeType === FOLDER_MIME) {
-      setStack((s) => [...s, { id: f.id, name: f.name }]);
+      // Se a pasta já está no caminho, volta até ela — nunca repete no breadcrumb.
+      setStack((s) => {
+        const idx = s.findIndex((p) => p.id === f.id);
+        return idx >= 0 ? s.slice(0, idx + 1) : [...s, { id: f.id, name: f.name }];
+      });
       setSearchActive("");
       setSearch("");
       setView("files");
