@@ -112,10 +112,11 @@ export default function LocalizarClienteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Localizar cliente</DialogTitle>
+          <DialogTitle>Pasta do cliente</DialogTitle>
           <DialogDescription>
-            Busque um cliente já cadastrado para abrir a pasta dele. Se ainda não existir, a pasta é
-            criada vinculada ao cliente — sem subpastas e sem mover documentos.
+            Busque pelo nome, CPF ou número do processo. Ao escolher o cliente, a pasta é aberta ou
+            criada como <strong>Nome do cliente - CPF</strong>, já com as 8 subpastas padrão. Nenhum
+            documento é movido e nenhuma pasta existente é apagada.
           </DialogDescription>
         </DialogHeader>
 
@@ -147,9 +148,13 @@ export default function LocalizarClienteDialog({
           ) : erro ? (
             <p className="py-6 text-center text-sm text-destructive">{erro}</p>
           ) : busca.length >= 2 && resultados.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Nenhum cliente encontrado para “{busca}”.
-            </p>
+            <div className="py-8 text-center">
+              <p className="text-sm font-medium">Nenhum cliente encontrado para “{busca}”</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Confira a escrita do nome ou tente pelo CPF (só os números) ou pelo número do processo.
+                A pasta só pode ser criada para clientes já cadastrados.
+              </p>
+            </div>
           ) : (
             <div className="space-y-2">
               {resultados.map((c) => {

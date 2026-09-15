@@ -41,6 +41,9 @@ import {
 } from "@/components/arquivos/DriveAiDialogs";
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
 import LocalizarClienteDialog from "@/components/arquivos/LocalizarClienteDialog";
+import {
+  CriarSubpastaDialog, SubpastasIADialog, AvisoEstruturaPasta,
+} from "@/components/arquivos/SubpastasDialogs";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
@@ -136,6 +139,10 @@ export default function ArquivosEscritorio() {
   // Diálogos
   const [openNewFolder, setOpenNewFolder] = useState(false);
   const [openNewClient, setOpenNewClient] = useState(false);
+  const [openSubpasta, setOpenSubpasta] = useState(false);
+  const [openSubpastasIA, setOpenSubpastasIA] = useState(false);
+  // Pasta de cliente = qualquer pasta aberta dentro da pasta oficial do escritório.
+  const ehPastaDeCliente = stack.length >= 2 && currentFolder.id !== "root" && currentFolder.id !== "__oficial__";
   const [openUpload, setOpenUpload] = useState(false);
   const [renameTarget, setRenameTarget] = useState<DriveFile | null>(null);
   const [moveTarget, setMoveTarget] = useState<DriveFile | null>(null);
@@ -246,7 +253,11 @@ export default function ArquivosEscritorio() {
 
   function openFile(f: DriveFile) {
     if (f.mimeType === FOLDER_MIME) {
-      setStack((s) => [...s, { id: f.id, name: f.name }]);
+      // Se a pasta já está no caminho, volta até ela — nunca repete no breadcrumb.
+      setStack((s) => {
+        const idx = s.findIndex((p) => p.id === f.id);
+        return idx >= 0 ? s.slice(0, idx + 1) : [...s, { id: f.id, name: f.name }];
+      });
       setSearchActive("");
       setSearch("");
       setView("files");
@@ -394,6 +405,20 @@ export default function ArquivosEscritorio() {
                 <Button variant="outline" onClick={() => setOpenNewClient(true)}>
                   <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
                 </Button>
+                {ehPastaDeCliente && (
+                  <>
+                    <Button variant="outline" onClick={() => setOpenSubpasta(true)}>
+                      <FolderPlus className="mr-2 h-4 w-4" /> Criar subpasta
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="border-primary/40 text-primary hover:bg-primary/10"
+                      onClick={() => setOpenSubpastasIA(true)}
+                    >
+                      <Sparkles className="mr-2 h-4 w-4" /> Gerar subpastas com IA
+                    </Button>
+                  </>
+                )}
                 <Button
                   variant="outline"
                   className="border-primary/40 text-primary hover:bg-primary/10"
@@ -484,6 +509,14 @@ export default function ArquivosEscritorio() {
               ))}
             </div>
           )}
+          {view === "files" && !searchActive && ehPastaDeCliente && (
+            <AvisoEstruturaPasta
+              folderId={currentFolder.id}
+              folderName={currentFolder.name}
+              parentId={official.data?.folderId || stack[0]?.id}
+              onGerarIA={() => setOpenSubpastasIA(true)}
+            />
+          )}
           {searchActive && (
             <div className="text-sm text-muted-foreground">
               Resultados para <span className="font-medium text-foreground">"{searchActive}"</span>
@@ -499,8 +532,52 @@ export default function ArquivosEscritorio() {
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
             ) : files.length === 0 ? (
-              <div className="text-center text-muted-foreground py-20 text-sm">
-                {view === "trash" ? "Lixeira vazia." : "Nenhum arquivo encontrado nesta pasta."}
+              <div className="mx-auto max-w-md py-16 text-center">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted">
+                  <FolderOpen className="h-7 w-7 text-muted-foreground" />
+                </div>
+                {view === "trash" ? (
+                  <p className="text-sm text-muted-foreground">A lixeira está vazia.</p>
+                ) : searchActive ? (
+                  <>
+                    <p className="text-sm font-medium">Nada encontrado para “{searchActive}”</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Tente o nome do cliente, o CPF ou parte do nome do arquivo.
+                    </p>
+                    <Button variant="outline" size="sm" className="mt-4"
+                      onClick={() => { setSearch(""); setSearchActive(""); }}>
+                      Limpar busca
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium">Esta pasta está vazia</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {ehPastaDeCliente
+                        ? "Crie as subpastas do cliente ou envie os primeiros documentos."
+                        : "Abra a pasta de um cliente ou envie documentos para começar."}
+                    </p>
+                    <div className="mt-4 flex flex-wrap justify-center gap-2">
+                      <Button size="sm" onClick={() => setOpenUpload(true)}>
+                        <Upload className="mr-2 h-4 w-4" /> Enviar documentos
+                      </Button>
+                      {ehPastaDeCliente ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => setOpenSubpasta(true)}>
+                            <FolderPlus className="mr-2 h-4 w-4" /> Criar subpasta
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setOpenSubpastasIA(true)}>
+                            <Sparkles className="mr-2 h-4 w-4" /> Gerar subpastas com IA
+                          </Button>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => setOpenNewClient(true)}>
+                          <UserPlus className="mr-2 h-4 w-4" /> Pasta de cliente
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <FilesArea
@@ -531,11 +608,23 @@ export default function ArquivosEscritorio() {
         parentId={official.data?.folderId || currentFolder.id}
         onAbrirPasta={(pasta) => {
           setView("files");
-          setStack((s) => {
-            const base = s.filter((f) => f.id !== pasta.id);
-            return [...base, pasta];
-          });
+          setSearch("");
+          setSearchActive("");
+          // Caminho sempre igual: pasta oficial › pasta do cliente (sem repetições)
+          setStack((s) => [s[0], pasta].filter(Boolean) as { id: string; name: string }[]);
         }}
+      />
+      <CriarSubpastaDialog
+        open={openSubpasta}
+        onOpenChange={setOpenSubpasta}
+        folderId={currentFolder.id}
+        folderName={currentFolder.name}
+      />
+      <SubpastasIADialog
+        open={openSubpastasIA}
+        onOpenChange={setOpenSubpastasIA}
+        folderId={currentFolder.id}
+        folderName={currentFolder.name}
       />
       <UploadDialog
         open={openUpload}
