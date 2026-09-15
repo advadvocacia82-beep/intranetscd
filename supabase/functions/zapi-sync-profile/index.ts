@@ -36,9 +36,15 @@ const json = (body: unknown, status = 200) =>
 interface Perfil {
   name: string | null;
   picture: string | null;
+  /** Telefone real quando a conversa está gravada só com o ID interno. */
+  phone?: string | null;
 }
 
-/** Consulta os metadados oficiais do contato/grupo na Z-API. */
+/**
+ * Consulta os metadados oficiais do contato/grupo na Z-API.
+ * A rota que devolve nome + foto + telefone real é GET /chats/{id}
+ * (para identificadores internos do WhatsApp, GET /chats/{id}@lid).
+ */
 async function buscarPerfil(
   creds: ZapiCredentials,
   chatId: string,
@@ -46,45 +52,45 @@ async function buscarPerfil(
 ): Promise<Perfil> {
   let name: string | null = null;
   let picture: string | null = null;
+  let phone: string | null = null;
 
-  // Mesmas rotas que o Comercial já usa hoje (é de /phone-exists que costuma
-  // vir o nome e a foto do perfil do cliente).
   const rotas = isGroup
-    ? [`/group-metadata/${chatId}`, `/chats/${chatId}`]
-    : [
-      `/phone-exists/${chatId}`,
-      `/contacts/${chatId}`,
-      `/chats/${chatId}`,
-      `/profile/${chatId}`,
-    ];
+    ? [`/chats/${chatId}`, `/group-metadata/${chatId}`]
+    : looksLikeLid(chatId)
+      ? [`/chats/${chatId}@lid`, `/chats/${chatId}`]
+      : [`/chats/${chatId}`, `/phone-exists/${chatId}`];
 
   for (const rota of rotas) {
     const r = await zapiCall(creds, rota);
     if (!r.data) continue;
     const d: any = Array.isArray(r.data) ? r.data[0] : r.data;
-    if (!d || typeof d !== "object") continue;
+    if (!d || typeof d !== "object" || d.error) continue;
     name =
       name ||
       trustedName(d.name, d.subject, d.pushname, d.notify, d.short, d.vname, d.displayName,
         d.contact?.name, d.contact?.pushname);
     picture =
       picture ||
-      d.imgUrl || d.photo || d.profilePicture || d.profilePictureUrl || d.profilePicUrl ||
-      d.picture || d.image || d.contact?.photo || null;
+      d.profileThumbnail || d.imgUrl || d.photo || d.profilePicture || d.profilePictureUrl ||
+      d.profilePicUrl || d.picture || d.image || d.contact?.photo || null;
+    if (!phone && !isGroup && d.phone && !looksLikeLid(digits(d.phone))) {
+      phone = digits(d.phone);
+    }
     if (name && picture) break;
   }
 
-  if (!picture) {
-    for (const rota of [`/profile-picture/${chatId}`, `/profile-picture?phone=${chatId}`]) {
-      const r = await zapiCall(creds, rota);
-      const d: any = r.data || {};
-      picture = d.photo || d.profilePicture || d.profilePictureUrl || d.link || d.url ||
-        d.image || null;
-      if (picture) break;
-    }
+  if (!picture && !isGroup) {
+    const r = await zapiCall(creds, `/profile-picture?phone=${phone || chatId}`);
+    const d: any = r.data || {};
+    const link = d.link || d.photo || d.profilePicture || null;
+    if (typeof link === "string" && link.startsWith("http")) picture = link;
   }
 
-  return { name, picture: typeof picture === "string" && picture.startsWith("http") ? picture : null };
+  return {
+    name,
+    picture: typeof picture === "string" && picture.startsWith("http") ? picture : null,
+    phone,
+  };
 }
 
 /** Aplica o perfil na conversa e no contato, sem sobrescrever dado bom. */
@@ -98,9 +104,7 @@ async function aplicar(
     // Grupos gravados como "group:<id>" precisam voltar ao id puro do WhatsApp.
     ? String(conv.canonical_chat_id || conv.contact_phone || "").replace(/^group:/, "")
     : digits(conv.contact_phone);
-  if (!chatId || (!isGroup && looksLikeLid(chatId))) {
-    return { atualizou: false, nome: null, foto: null };
-  }
+  if (!chatId) return { atualizou: false, nome: null, foto: null };
 
   const perfil = await buscarPerfil(creds, chatId, isGroup);
   const nomeAtual = trustedName(conv.contact_name);
@@ -108,6 +112,10 @@ async function aplicar(
   if (perfil.name && perfil.name !== nomeAtual) patch.contact_name = perfil.name;
   if (perfil.picture && perfil.picture !== conv.profile_picture_url) {
     patch.profile_picture_url = perfil.picture;
+  }
+  // Conversa gravada só com o ID interno: guarda o telefone real encontrado.
+  if (!isGroup && perfil.phone && looksLikeLid(chatId) && !conv.canonical_chat_id) {
+    patch.canonical_chat_id = perfil.phone;
   }
 
   if (Object.keys(patch).length) {
@@ -168,24 +176,6 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({} as any));
     const action = String(body?.action || "").toLowerCase();
 
-    // ─── Conferência técnica: o que o WhatsApp devolve para um número ────────
-    if (action === "debug") {
-      const sector = normalizeSector(body?.sector);
-      const creds = getZapiCredentials(sector);
-      const chatId = digits(String(body?.phone || ""));
-      const rotas = String(body?.rotas || "")
-        ? String(body.rotas).split("|")
-        : [
-          `/chats/${chatId}@lid`,
-          `/chats?page=1&pageSize=3`,
-        ];
-      const resultado = [];
-      for (const rota of rotas) {
-        const r = await zapiCall(creds, rota);
-        resultado.push({ rota, http: r.http, ok: r.ok, data: r.data });
-      }
-      return json({ ok: true, sector, chatId, resultado });
-    }
 
     // ─── Lote: preenche nome/foto das conversas que estão sem ────────────────
     if (action === "backfill") {
@@ -201,13 +191,16 @@ serve(async (req) => {
       }
 
       const limite = Math.min(Number(body?.limite) || 40, 60);
+      // "desde" avança na lista: contatos sem foto no WhatsApp continuariam
+      // aparecendo no mesmo lote e travariam o preenchimento.
+      const desde = Math.max(Number(body?.desde) || 0, 0);
       const { data: pendentes, error } = await cloud
         .from("whatsapp_conversations")
         .select(CAMPOS)
         .eq("sector", sector)
         .or("contact_name.is.null,profile_picture_url.is.null")
         .order("last_message_at", { ascending: false, nullsFirst: false })
-        .limit(limite);
+        .range(desde, desde + limite - 1);
       if (error) throw error;
 
       let atualizadas = 0;
@@ -229,6 +222,7 @@ serve(async (req) => {
         comNome,
         comFoto,
         temMais: (pendentes?.length || 0) === limite,
+        proximoDesde: desde + (pendentes?.length || 0),
       });
     }
 

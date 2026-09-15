@@ -1863,14 +1863,17 @@ function Workspace({ extras }: { extras?: ReactNode }) {
       }
 
       // 2) Nome e foto direto do WhatsApp, em lote (mesma regra do Comercial).
-      for (let volta = 0; volta < 40; volta++) {
+      // Avança pela lista: quem não tem foto no WhatsApp não trava o restante.
+      let desdePerfil = 0;
+      for (let volta = 0; volta < 60; volta++) {
         const { data, error } = await supabase.functions.invoke("zapi-sync-profile", {
           method: "POST",
-          body: { action: "backfill", sector: cfg.sector, limite: 40 },
+          body: { action: "backfill", sector: cfg.sector, limite: 20, desde: desdePerfil },
         });
         if (error) throw error;
         total.nomes += data?.comNome || 0;
         total.fotos += data?.comFoto || 0;
+        desdePerfil = data?.proximoDesde ?? desdePerfil + 20;
         if (!data?.temMais) break;
       }
 
