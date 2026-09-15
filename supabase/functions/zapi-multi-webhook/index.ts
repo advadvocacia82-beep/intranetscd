@@ -4,7 +4,32 @@ import {
   digits as waDigits,
   rememberLid,
   resolveKnownContactName,
+  resolveSectorOwner,
 } from "../_shared/wa-identity.ts";
+
+/** Ordem de progressão do status — nunca retrocede. */
+export function statusRank(status: unknown): number {
+  const value = String(status || "").toLowerCase();
+  if (value === "read") return 5;
+  if (value === "delivered" || value === "received") return 4;
+  if (value === "sent") return 3;
+  if (value === "processing") return 2;
+  if (value === "queued" || value === "pending" || value === "sending") return 1;
+  if (value === "failed") return 0;
+  return 0;
+}
+
+/** Traduz os callbacks da Z-API para os status internos. */
+export function mapDeliveryStatus(payload: any): string | null {
+  const raw = String(payload?.status || "").toUpperCase();
+  if (raw.startsWith("READ")) return "read";
+  if (raw === "RECEIVED" || raw === "DELIVERED" || raw === "PLAYED") return "delivered";
+  if (raw === "SENT") return "sent";
+  if (raw === "ERROR" || raw === "FAILED") return "failed";
+  // DeliveryCallback sem campo status = a Z-API entregou ao WhatsApp.
+  if (payload?.type === "DeliveryCallback") return "sent";
+  return null;
+}
 
 
 const corsHeaders = {
@@ -214,6 +239,9 @@ serve(async (req) => {
     );
 
     // ─── Resolver user_id pelo agente da instância ────────────────────────────
+    // Se nenhum atendente tiver o instance_id vinculado (cadastro antigo), usamos
+    // a cadeia de fallback do setor e AUTOCORRIGIMOS o vínculo. Sem isso o
+    // webhook recusava todos os eventos com 409 e nada chegava na intranet.
     let userId: string | null = null;
 
     if (instanceId) {
@@ -226,31 +254,56 @@ serve(async (req) => {
 
       if (agent?.user_id) {
         userId = agent.user_id;
+      }
+    }
+
+    if (!userId) {
+      userId = await resolveSectorOwner(supabase, sector, instanceId);
+      if (userId) {
+        // Autocorreção do vínculo instância ↔ atendente do setor.
+        await supabase
+          .from("whatsapp_agents")
+          .update({ zapi_instance_id: instanceId })
+          .eq("sector", sector)
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .is("zapi_instance_id", null);
         console.log(
-          `Resolved user_id from agent (instanceId=${instanceId}):`,
-          userId,
+          `[zapi-multi-webhook] owner resolvido por fallback sector=${sector} vinculo_corrigido=true`,
         );
       }
     }
 
     if (!userId) {
-      return new Response(JSON.stringify({ error: "Instance without active owner" }), {
-        status: 409,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      // Responde 200 para a Z-API não entrar em retentativa infinita, mas
+      // registra o motivo real nos logs para o Diagnóstico.
+      console.error(
+        `[zapi-multi-webhook] sem responsável ativo para sector=${sector} — evento ${eventType} descartado`,
+      );
+      return new Response(
+        JSON.stringify({ ok: false, reason: "sector_without_owner", sector }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // ─── Log do webhook ───────────────────────────────────────────────────────
-    const { data: webhookLog } = await supabase.from("whatsapp_webhook_logs" as any).insert({
-      user_id: userId,
-      event_type: eventType,
-      payload,
-      received_at: webhookReceivedAt,
-      zapi_instance_id: instanceId,
-      sector,
-      zapi_message_id: payload.messageId || payload.id || null,
-      processing_status: "received",
-    }).select("id").maybeSingle();
+    const { data: webhookLog, error: webhookLogError } = await supabase
+      .from("whatsapp_webhook_logs" as any)
+      .insert({
+        user_id: userId,
+        event_type: eventType,
+        payload,
+        received_at: webhookReceivedAt,
+        zapi_instance_id: instanceId,
+        sector,
+        zapi_message_id: payload.messageId || payload.id || null,
+        processing_status: "received",
+      })
+      .select("id")
+      .maybeSingle();
+    if (webhookLogError) {
+      console.error("[zapi-multi-webhook] falha ao registrar log:", webhookLogError.message);
+    }
 
     const finishLog = async (status = "processed") => {
       if (!webhookLog?.id) return;
@@ -264,8 +317,22 @@ serve(async (req) => {
 
     if (eventType === "message_status" || eventType === "delivery") {
       const messageId = payload.messageId || payload.id;
-      const status = String(payload.status || payload.type || "sent").toLowerCase();
-      if (messageId) await supabase.from("whatsapp_messages").update({ status }).eq("zapi_message_id", messageId).eq("zapi_instance_id", instanceId);
+      const nextStatus = mapDeliveryStatus(payload);
+      const isBroadcast = String(payload.phone || "").includes("status@broadcast");
+      if (messageId && nextStatus && !isBroadcast) {
+        // Só avança o status (nunca volta de "read" para "sent").
+        const { data: current } = await supabase
+          .from("whatsapp_messages")
+          .select("id, status")
+          .eq("zapi_message_id", messageId)
+          .eq("zapi_instance_id", instanceId)
+          .maybeSingle();
+        if (current?.id && statusRank(nextStatus) > statusRank(current.status)) {
+          const patch: Record<string, unknown> = { status: nextStatus };
+          if (nextStatus === "read") patch.read_at = webhookReceivedAt;
+          await supabase.from("whatsapp_messages").update(patch).eq("id", current.id);
+        }
+      }
       await finishLog();
       return new Response(JSON.stringify({ ok: true, sector }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
@@ -502,16 +569,20 @@ serve(async (req) => {
       // Find or create conversation
       let conv: any = lidResolvedConv;
       if (!conv) {
-        const { data: existingConv } = await supabase
+        // Busca por setor + chave do chat (sem filtrar por dono): se o dono
+        // resolvido mudar, a mensagem continua na MESMA conversa.
+        const { data: existingConvs } = await supabase
           .from("whatsapp_conversations")
           .select(
-            "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, canonical_chat_id",
+            "id, user_id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, canonical_chat_id",
           )
-          .eq("user_id", userId)
           .eq("sector", sector)
           .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawPhone : phone)
-          .maybeSingle();
-        conv = existingConv;
+          .is("merged_into_id", null)
+          .order("created_at", { ascending: true })
+          .limit(1);
+        conv = existingConvs?.[0] || null;
+        if (conv?.user_id) userId = conv.user_id;
       }
 
 
@@ -844,7 +915,7 @@ serve(async (req) => {
       }
     }
 
-    await finishLog("ignored");
+    if (eventType !== "message") await finishLog("ignored");
     return new Response(JSON.stringify({ ok: true, sector }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

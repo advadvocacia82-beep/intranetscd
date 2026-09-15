@@ -164,15 +164,18 @@ export async function resolveSectorOwner(
     .maybeSingle();
   if (byInstance.data?.user_id) return byInstance.data.user_id;
 
+  // Determinístico: sempre o atendente mais ANTIGO do setor, para que o dono
+  // das conversas não mude a cada evento (isso duplicava conversas).
   const bySector = await cloud
     .from("whatsapp_agents")
     .select("user_id")
     .eq("sector", sector)
     .eq("is_active", true)
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
   if (bySector.data?.user_id) return bySector.data.user_id;
+
 
   const byConversation = await cloud
     .from("whatsapp_conversations")
