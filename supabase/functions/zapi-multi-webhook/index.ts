@@ -3,8 +3,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   digits as waDigits,
   rememberLid,
+  fetchZapiChatMeta,
   resolveKnownContactName,
   resolveSectorOwner,
+  sendablePhone,
 } from "../_shared/wa-identity.ts";
 
 /** Ordem de progressão do status — nunca retrocede. */
