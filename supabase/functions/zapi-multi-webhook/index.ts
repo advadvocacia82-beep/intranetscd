@@ -470,7 +470,7 @@ serve(async (req) => {
             "",
           ).replace(/@(?:s\.whatsapp\.net|c\.us|lid)$/i, "").replace(/[^0-9]/g, "") || null
         : null;
-      const senderName = isGroup
+      let senderName = isGroup
         ? trustedDisplayName(groupName)
         : !fromMe
           ? trustedDisplayName(payload.senderName, payload.pushName, payload.chatName)
