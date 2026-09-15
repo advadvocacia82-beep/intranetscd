@@ -346,6 +346,18 @@ serve(async (req) => {
     }
 
     console.log("Z-API response:", zapiData);
+    // Só é envio real quando a Z-API devolve o identificador da mensagem.
+    const providerMessageId: string | null =
+      zapiData?.messageId || zapiData?.id || zapiData?.zaapId ||
+      zapiData?.text?.messageId || zapiData?.video?.messageId || null;
+    if (deliverySucceeded && !providerMessageId) {
+      deliverySucceeded = false;
+      zapiData = {
+        ...(zapiData || {}),
+        error: "A Z-API não retornou o identificador da mensagem (envio não confirmado).",
+      };
+      console.error("[zapi-send-message] sem messageId — marcando como falha");
+    }
     const zapiRes = { ok: deliverySucceeded, status: zapiHttpStatus } as any;
 
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
