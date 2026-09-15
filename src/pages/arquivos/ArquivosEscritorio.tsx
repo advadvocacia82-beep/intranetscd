@@ -41,6 +41,9 @@ import {
 } from "@/components/arquivos/DriveAiDialogs";
 import { DOCUMENT_CATEGORIES, categoryLabel } from "@/lib/drive-categories";
 import LocalizarClienteDialog from "@/components/arquivos/LocalizarClienteDialog";
+import {
+  CriarSubpastaDialog, SubpastasIADialog, AvisoEstruturaPasta,
+} from "@/components/arquivos/SubpastasDialogs";
 
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
@@ -136,6 +139,10 @@ export default function ArquivosEscritorio() {
   // Diálogos
   const [openNewFolder, setOpenNewFolder] = useState(false);
   const [openNewClient, setOpenNewClient] = useState(false);
+  const [openSubpasta, setOpenSubpasta] = useState(false);
+  const [openSubpastasIA, setOpenSubpastasIA] = useState(false);
+  // Pasta de cliente = qualquer pasta aberta dentro da pasta oficial do escritório.
+  const ehPastaDeCliente = stack.length >= 2 && currentFolder.id !== "root" && currentFolder.id !== "__oficial__";
   const [openUpload, setOpenUpload] = useState(false);
   const [renameTarget, setRenameTarget] = useState<DriveFile | null>(null);
   const [moveTarget, setMoveTarget] = useState<DriveFile | null>(null);
