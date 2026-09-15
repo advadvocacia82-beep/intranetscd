@@ -1090,7 +1090,7 @@ function ConectarWhatsAppButton() {
 
   const fetchStatus = async () => {
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
-      body: { action: "status" },
+      body: { action: "status", sector: cfg.sector },
     });
     if (error) { setError(error.message); return null; }
     setStatus(data?.status || "disconnected");
@@ -1101,7 +1101,7 @@ function ConectarWhatsAppButton() {
   const fetchQr = async () => {
     setLoading(true); setError(null);
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
-      body: { action: "qr" },
+      body: { action: "qr", sector: cfg.sector },
     });
     setLoading(false);
     if (error) { setError(error.message); return; }
@@ -1120,7 +1120,9 @@ function ConectarWhatsAppButton() {
   const disconnect = async () => {
     if (!confirm(`Desconectar o ${cfg.titulo}?`)) return;
     setLoading(true);
-    await supabase.functions.invoke(cfg.qrFn!, { body: { action: "disconnect" } });
+    await supabase.functions.invoke(cfg.qrFn!, {
+      body: { action: "disconnect", sector: cfg.sector },
+    });
     setLoading(false);
     setStatus("disconnected"); setPhone(null); setQr(null);
     toast({ title: `${cfg.titulo} desconectado` });
@@ -1987,7 +1989,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
     queryFn: async () => {
       if (cfg.qrFn) {
         const { data } = await supabase.functions.invoke(cfg.qrFn, {
-          body: { action: "status" },
+          body: { action: "status", sector: cfg.sector },
         });
         return (data?.status as "connected" | "waiting_scan" | "disconnected") ?? "disconnected";
       }
