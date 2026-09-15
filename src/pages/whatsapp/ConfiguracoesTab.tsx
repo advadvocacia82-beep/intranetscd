@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuickResponses, useTemplates, useScheduledMessages, useConversations, useAgents, WhatsappAgent } from "@/hooks/useWhatsapp";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { IdentificacaoColaboradorCard } from "@/components/whatsapp/IdentificacaoColaboradorCard";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -956,6 +957,7 @@ export default function ConfiguracoesTab() {
           <TabsTrigger value="status"><Activity size={13} className="mr-1" />Status</TabsTrigger>
           <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
           <TabsTrigger value="geral">Geral</TabsTrigger>
+          <TabsTrigger value="identificacao">Identificação</TabsTrigger>
           <TabsTrigger value="avancado">Avançado</TabsTrigger>
           <TabsTrigger value="respostas">Respostas Rápidas</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
@@ -964,6 +966,7 @@ export default function ConfiguracoesTab() {
         <TabsContent value="instancias"><InstanciasTab /></TabsContent>
         <TabsContent value="status"><StatusPanel /></TabsContent>
         <TabsContent value="geral"><GeralTab /></TabsContent>
+        <TabsContent value="identificacao"><IdentificacaoColaboradorCard sector="atendimento" /></TabsContent>
         <TabsContent value="avancado"><AvancadoTab /></TabsContent>
         <TabsContent value="webhook"><WebhookTab /></TabsContent>
         <TabsContent value="respostas"><RespostasRapidasTab /></TabsContent>

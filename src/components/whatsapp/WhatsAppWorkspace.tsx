@@ -16,6 +16,8 @@ import {
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { whatsappDisplayName } from "@/lib/whatsapp-identity";
+import { useMySignature } from "@/hooks/useWhatsappSignature";
+import { fortalezaTime } from "@/lib/whatsapp-signature";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1523,6 +1525,15 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
             {m.group_sender_name || m.group_sender_phone || "Participante não identificado"}
           </div>
         )}
+        {/* Quem do escritório enviou — nome, setor e horário de Fortaleza. */}
+        {mine && (m as any).sender_name && (
+          <div className="mb-1 text-[11px] font-semibold text-white/90">
+            {(m as any).sender_name}
+            {(m as any).sender_cargo ? ` · ${(m as any).sender_cargo}` : ""}
+            {" · "}
+            {fortalezaTime((m as any).sent_at || m.created_at)}
+          </div>
+        )}
         {editing ? (
           <div className="space-y-2 min-w-[240px]">
             <textarea
@@ -1720,6 +1731,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
+  const { signature: mySignature } = useMySignature(cfg.sector);
   const markAsRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -2269,8 +2281,20 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 )}
               </div>
 
+              {/* Prévia da identificação — exatamente como o cliente receberá */}
+              {mySignature && (
+                <div className="border-t bg-muted/40 px-3 pt-2 text-[11px] text-muted-foreground shrink-0">
+                  O cliente verá:{" "}
+                  <span className="font-semibold text-foreground">
+                    {mySignature.replace(/\*/g, "")}
+                  </span>{" "}
+                  antes da sua mensagem
+                </div>
+              )}
+
               {/* Composer — fixed bottom */}
               <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+
                 <input
                   ref={fileInputRef}
                   type="file"

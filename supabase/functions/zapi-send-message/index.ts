@@ -1,6 +1,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import {
+  applySignature,
+  buildSignatureLine,
+  loadSenderProfile,
+  loadSignatureSettings,
+} from "../_shared/wa-signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -113,6 +119,23 @@ serve(async (req) => {
 
     const type = messageType || "text";
     const todayIso = new Date().toISOString().split("T")[0];
+
+    // ── Identificação do colaborador ────────────────────────────────────
+    // Assinatura aplicada no backend, antes da Z-API, para que o cliente saiba
+    // quem está atendendo. Não assina mensagens de aniversário (modelo próprio).
+    const isAiResponse = body?.isAiResponse === true;
+    const signatureSettings = await loadSignatureSettings(supabase, sector);
+    const senderProfile = await loadSenderProfile(supabase, userId);
+    const signatureLine = birthdayLog?.clientName
+      ? null
+      : buildSignatureLine(signatureSettings, senderProfile, isAiResponse);
+    const originalContent = String(content ?? "");
+    // Áudio não carrega legenda na Z-API; a assinatura vai no texto/legenda.
+    const sentContent =
+      type === "audio" || type === "ptt"
+        ? originalContent
+        : applySignature(originalContent, signatureLine);
+    const sentAt = new Date().toISOString();
 
     // ── Birthday: server-side dedup + instance status check ─────────────
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
@@ -244,22 +267,22 @@ serve(async (req) => {
     } else {
       if (type === "text") {
         zapiEndpoint = "/send-text";
-        zapiBody = { phone: recipient, message: content };
+        zapiBody = { phone: recipient, message: sentContent };
       } else if (type === "image") {
         zapiEndpoint = "/send-image";
         zapiBody = fileBase64
-          ? { phone: recipient, image: fileBase64, caption: content || "" }
-          : { phone: recipient, image: fileUrl, caption: content || "" };
+          ? { phone: recipient, image: fileBase64, caption: sentContent || "" }
+          : { phone: recipient, image: fileUrl, caption: sentContent || "" };
       } else if (type === "document") {
         zapiEndpoint = "/send-document/pdf";
         zapiBody = fileBase64
-          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: content || "" }
-          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: content || "" };
+          ? { phone: recipient, document: fileBase64, fileName: fileName || "document.pdf", caption: sentContent || "" }
+          : { phone: recipient, document: fileUrl, fileName: fileName || "document.pdf", caption: sentContent || "" };
       } else if (type === "video") {
         zapiEndpoint = "/send-video";
         zapiBody = fileBase64
-          ? { phone: recipient, video: fileBase64, caption: content || "" }
-          : { phone: recipient, video: fileUrl, caption: content || "" };
+          ? { phone: recipient, video: fileBase64, caption: sentContent || "" }
+          : { phone: recipient, video: fileUrl, caption: sentContent || "" };
       } else if (type === "audio" || type === "ptt") {
         zapiEndpoint = "/send-audio";
         zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
@@ -333,11 +356,17 @@ serve(async (req) => {
           conversation_id: conversationId,
           user_id: userId,
           message_type: type,
-          content: content || fileName || "",
+          content: sentContent || fileName || "",
+          original_content: originalContent || fileName || "",
+          sent_content: sentContent || null,
+          sender_user_id: userId || null,
+          sender_name: senderProfile.full_name,
+          sender_cargo: senderProfile.cargo,
+          sent_at: sentAt,
           media_url: outboundMediaUrl,
           media_mime: outboundMime,
           is_from_contact: false,
-          is_ai_response: false,
+          is_ai_response: isAiResponse,
           zapi_message_id: zapiData?.messageId || zapiData?.id || null,
           status: deliverySucceeded ? "sent" : "failed",
           channel: "whatsapp",
