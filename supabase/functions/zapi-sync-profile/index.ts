@@ -168,6 +168,28 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({} as any));
     const action = String(body?.action || "").toLowerCase();
 
+    // ─── Conferência técnica: o que o WhatsApp devolve para um número ────────
+    if (action === "debug") {
+      const sector = normalizeSector(body?.sector);
+      const creds = getZapiCredentials(sector);
+      const chatId = digits(String(body?.phone || ""));
+      const rotas = [
+        `/phone-exists/${chatId}`,
+        `/contacts/${chatId}`,
+        `/chats/${chatId}`,
+        `/profile/${chatId}`,
+        `/profile-picture/${chatId}`,
+        `/profile-picture?phone=${chatId}`,
+        `/contacts/${chatId}/profile-picture`,
+      ];
+      const resultado = [];
+      for (const rota of rotas) {
+        const r = await zapiCall(creds, rota);
+        resultado.push({ rota, http: r.http, ok: r.ok, data: r.data });
+      }
+      return json({ ok: true, sector, chatId, resultado });
+    }
+
     // ─── Lote: preenche nome/foto das conversas que estão sem ────────────────
     if (action === "backfill") {
       const sector = normalizeSector(body?.sector);
