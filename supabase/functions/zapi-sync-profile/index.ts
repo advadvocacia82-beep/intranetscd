@@ -47,9 +47,16 @@ async function buscarPerfil(
   let name: string | null = null;
   let picture: string | null = null;
 
+  // Mesmas rotas que o Comercial já usa hoje (é de /phone-exists que costuma
+  // vir o nome e a foto do perfil do cliente).
   const rotas = isGroup
     ? [`/group-metadata/${chatId}`, `/chats/${chatId}`]
-    : [`/contacts/${chatId}`, `/chats/${chatId}`, `/profile/${chatId}`];
+    : [
+      `/phone-exists/${chatId}`,
+      `/contacts/${chatId}`,
+      `/chats/${chatId}`,
+      `/profile/${chatId}`,
+    ];
 
   for (const rota of rotas) {
     const r = await zapiCall(creds, rota);
