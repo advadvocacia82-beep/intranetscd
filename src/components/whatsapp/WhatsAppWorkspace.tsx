@@ -1720,6 +1720,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
+  const { signature: mySignature } = useMySignature(cfg.sector);
   const markAsRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
   const scrollRef = useRef<HTMLDivElement>(null);
