@@ -569,16 +569,20 @@ serve(async (req) => {
       // Find or create conversation
       let conv: any = lidResolvedConv;
       if (!conv) {
-        const { data: existingConv } = await supabase
+        // Busca por setor + chave do chat (sem filtrar por dono): se o dono
+        // resolvido mudar, a mensagem continua na MESMA conversa.
+        const { data: existingConvs } = await supabase
           .from("whatsapp_conversations")
           .select(
-            "id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, canonical_chat_id",
+            "id, user_id, ai_disabled, sector, unread_count, contact_name, profile_picture_url, canonical_chat_id",
           )
-          .eq("user_id", userId)
           .eq("sector", sector)
           .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawPhone : phone)
-          .maybeSingle();
-        conv = existingConv;
+          .is("merged_into_id", null)
+          .order("created_at", { ascending: true })
+          .limit(1);
+        conv = existingConvs?.[0] || null;
+        if (conv?.user_id) userId = conv.user_id;
       }
 
 
@@ -911,7 +915,7 @@ serve(async (req) => {
       }
     }
 
-    await finishLog("ignored");
+    if (eventType !== "message") await finishLog("ignored");
     return new Response(JSON.stringify({ ok: true, sector }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
