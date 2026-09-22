@@ -351,6 +351,14 @@ export default function RotaDocFerramentas() {
     if (!tool || !files.length || busy || trava.current.ocupado) return;
     const lote = validarLote(files);
     if (!lote.ok) { toast.error(lote.erro!); return; }
+    if (infoBase?.erro && tool.id !== "senha") {
+      toast.error(
+        infoBase.protegido
+          ? "Este PDF está protegido por senha. Use “Proteger / remover senha” antes de continuar."
+          : `Não foi possível ler este arquivo: ${infoBase.erro}`,
+      );
+      return;
+    }
     if (tool.id === "remover" || (tool.id === "dividir" && dividirModo === "excluir")) {
       const alvo = ops.parsePageRanges(rangesEfetivo, totalPaginas || 9999);
       if (!alvo.length) { toast.error("Selecione as páginas que devem ser removidas."); return; }
@@ -529,17 +537,35 @@ export default function RotaDocFerramentas() {
             )}
           </div>
         );
-      case "comprimir":
+      case "comprimir": {
+        const niveis = [
+          { id: "baixa", valor: 0.85, titulo: "Baixa", ajuda: "Mantém a qualidade máxima e reduz pouco o tamanho." },
+          { id: "media", valor: 0.6, titulo: "Média", ajuda: "Equilíbrio recomendado entre leveza e legibilidade." },
+          { id: "alta", valor: 0.4, titulo: "Alta", ajuda: "Arquivo mais leve possível, ainda legível." },
+        ];
+        const atual = niveis.reduce((a, b) => (Math.abs(b.valor - quality) < Math.abs(a.valor - quality) ? b : a));
         return (
-          <div className="space-y-2">
-            <Label>Qualidade: {Math.round(quality * 100)}% (menor = arquivo mais leve)</Label>
-            <Slider value={[quality * 100]} min={30} max={95} step={5} onValueChange={(v) => setQuality(v[0] / 100)} />
+          <div className="space-y-3">
+            <Label>Nível de compressão</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {niveis.map((n) => (
+                <Button
+                  key={n.id}
+                  type="button"
+                  variant={atual.id === n.id ? "default" : "outline"}
+                  onClick={() => setQuality(n.valor)}
+                >
+                  {n.titulo}
+                </Button>
+              ))}
+            </div>
             <p className="text-xs text-muted-foreground">
-              Acima de 90% aplicamos só otimização sem perdas. Abaixo disso as páginas são reamostradas — sempre
-              devolvemos o menor arquivo válido e mostramos os tamanhos.
+              {atual.ajuda} Em PDFs com texto pesquisável aplicamos apenas otimização sem perdas, para não apagar o
+              texto — sempre devolvemos o menor arquivo válido e mostramos os tamanhos.
             </p>
           </div>
         );
+      }
       case "pdf-word":
         return (
           <div className="space-y-2">
@@ -1211,11 +1237,13 @@ export default function RotaDocFerramentas() {
                     {duracaoMs > 0 && <span className="text-xs text-muted-foreground">{textoConcluidoEm(duracaoMs)}</span>}
                   </div>
 
-                  <ComparativoResultado
-                    original={files.length === 1 ? files[0] : null}
-                    resultadoNome={primeiro.name}
-                    resultadoBlob={primeiro.blob}
-                  />
+                  <ErrorBoundary>
+                    <ComparativoResultado
+                      original={files.length === 1 ? files[0] : null}
+                      resultadoNome={primeiro.name}
+                      resultadoBlob={primeiro.blob}
+                    />
+                  </ErrorBoundary>
 
                   <Separator />
 
