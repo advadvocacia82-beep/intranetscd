@@ -108,9 +108,17 @@ export function mensagemErro(e: unknown): string {
   const t = bruta.toLowerCase();
   if (!bruta) return "Não foi possível concluir a operação.";
   if (t.includes("password")) return "Este PDF está protegido por senha. Remova a senha primeiro.";
-  if (t.includes("invalid pdf") || t.includes("failed to parse") || t.includes("corrupt")) {
-    return "O arquivo parece corrompido ou não é um PDF válido.";
+  if (
+    t.includes("invalid pdf") ||
+    t.includes("failed to parse") ||
+    t.includes("corrupt") ||
+    t.includes("reading 'pages'") ||
+    t.includes("no pdf header") ||
+    t.includes("cannot read properties of undefined")
+  ) {
+    return "O arquivo parece corrompido ou não é um PDF válido. Tente abrir e salvar o PDF novamente antes de enviar.";
   }
+  if (t.includes("vazio") || t.includes("empty")) return "O arquivo está vazio. Selecione outro PDF.";
   if (t.includes("worker") || t.includes("dynamically imported module")) {
     return "O leitor de PDF não carregou. Recarregue a página e tente de novo.";
   }
