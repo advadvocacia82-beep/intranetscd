@@ -444,6 +444,12 @@ Deno.serve(async (req) => {
     const comErro = partes.filter((p) => p.status === "erro");
     const concluidas = partes.filter((p) => p.status === "concluida");
 
+    // Outra execução ainda está transcrevendo alguma parte: não finaliza aqui.
+    if (partes.some((p) => p.status !== "concluida" && p.status !== "erro")) {
+      console.log(`[transcricao-worker] job=${jobId} partes em andamento em outra execução — aguardando`);
+      return json({ ok: true, status: "em_andamento" });
+    }
+
     // Ainda estão chegando partes do navegador: aguarda a próxima chamada.
     if (st.fase !== "pronto") {
       await db
