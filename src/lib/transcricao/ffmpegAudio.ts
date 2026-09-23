@@ -127,7 +127,7 @@ export async function extrairSegmentos(
       if (!dados?.length) throw new Error(`A parte ${p.indice + 1} do áudio saiu vazia`);
       await onSegmento({
         indice: p.indice,
-        blob: new Blob([dados], { type: "audio/mpeg" }),
+        blob: new Blob([dados.slice().buffer as ArrayBuffer], { type: "audio/mpeg" }),
         inicioSegundos: p.inicio,
         fimSegundos: p.inicio + p.duracao,
         overlapSegundos: p.overlap,
