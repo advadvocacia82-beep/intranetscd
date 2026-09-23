@@ -220,10 +220,13 @@ export async function iniciarTranscricao(
   const arquivos = Array.isArray(entrada) ? entrada.filter(Boolean) : [entrada];
   if (!arquivos.length) throw new Error("Selecione um vídeo ou áudio.");
 
-  // Servidor de mídia ligado: todo o trabalho pesado sai do navegador.
-  if (arquivos.length === 1 && (await servidorMidiaOnline().catch(() => false))) {
-    return iniciarNoServidor(arquivos[0], opts);
+  // Versão oficial: somente pelo servidor de mídia.
+  if (!(await servidorMidiaOnline().catch(() => false))) {
+    throw new Error("Servidor de mídia indisponível. Tente novamente em alguns minutos.");
   }
+  if (arquivos.length === 1) return iniciarNoServidor(arquivos[0], opts);
+  throw new Error("Envie um único arquivo por vez.");
+  // eslint-disable-next-line no-unreachable
 
   const etapa = opts.onEtapa ?? (() => {});
   const { data: userData } = await supabase.auth.getUser();
