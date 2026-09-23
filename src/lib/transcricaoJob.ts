@@ -14,6 +14,7 @@ import {
 } from "@/lib/transcricao/ffmpegAudio";
 import {
   enviarRetomavel,
+  confirmarNoStorage,
   BUCKET_TRANSCRICAO,
   formatarVelocidade,
   type ProgressoEnvio,
@@ -42,6 +43,8 @@ export type PartePersistida = {
   inicio_segundos: number;
   fim_segundos: number | null;
   overlap_segundos: number;
+  segmentos?: { inicio: number; fim: number; texto: string }[] | null;
+  tamanho_bytes?: number | null;
 };
 
 export type JobRow = {
@@ -59,6 +62,11 @@ export type JobRow = {
   pausado?: boolean | null;
   fase?: string | null;
   arquivo_nome?: string;
+  arquivo_path?: string | null;
+  processador?: string | null;
+  transcricao_literal?: string | null;
+  transcricao_revisada?: string | null;
+  created_at?: string;
 };
 
 export interface IniciarOpts {
@@ -115,6 +123,91 @@ async function registrarParte(
   );
 }
 
+/** O servidor de mídia (FFmpeg) está ligado? Sinal nos últimos 2 minutos. */
+export async function servidorMidiaOnline(): Promise<boolean> {
+  const limite = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data } = await supabase
+    .from("transcricao_media_workers")
+    .select("worker_id")
+    .gt("ultimo_sinal", limite)
+    .limit(1);
+  return Boolean(data?.length);
+}
+
+/**
+ * Caminho principal: envia o arquivo original inteiro (retomável) e o servidor
+ * de mídia corta, extrai o áudio e alimenta a fila. O navegador pode ser fechado
+ * assim que o envio termina.
+ */
+async function iniciarNoServidor(file: File, opts: IniciarOpts): Promise<string> {
+  const etapa = opts.onEtapa ?? (() => {});
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData?.user?.id;
+  if (!userId) throw new Error("Sessão expirada. Entre novamente para transcrever.");
+  if (!file.size) throw new Error("O arquivo selecionado está vazio.");
+
+  const duracao = opts.duracao || (await getMediaDuration(file)) || 0;
+  const instrucoes = [opts.instrucoes?.trim(), NOTA_CONTINUIDADE].filter(Boolean).join("\n\n");
+  const { data: job, error } = await supabase
+    .from("transcricao_jobs")
+    .insert({
+      user_id: userId,
+      arquivo_nome: file.name,
+      arquivo_tamanho: file.size,
+      duracao_segundos: duracao || null,
+      mime: file.type || null,
+      instrucoes: instrucoes || null,
+      timestamps_modo: opts.timestamps || "nenhum",
+      status: "enviando",
+      progresso: 1,
+      fase: "enviando",
+      processador: "servidor",
+      overlap_segundos: 3,
+      etapa_msg: "Enviando arquivo",
+    } as never)
+    .select("id")
+    .single();
+  if (error || !job) throw new Error(error?.message ?? "Não foi possível iniciar a transcrição.");
+  const jobId = (job as { id: string }).id;
+  opts.onJobCriado?.(jobId);
+
+  // Caminho com UUID; o nome original fica só no banco.
+  const ext = ((file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin").slice(0, 8);
+  const path = `${userId}/${jobId}/original/${crypto.randomUUID()}.${ext}`;
+  try {
+    let ultimo = 0;
+    await enviarRetomavel(file, path, {
+      contentType: file.type || "application/octet-stream",
+      onProgresso: (p) => {
+        opts.onEnvio?.({ ...p, parte: 1, total: 1 });
+        etapa(`Enviando arquivo (${p.pct}%)`, Math.round(p.pct * 0.05));
+        if (Date.now() - ultimo > 5000) {
+          ultimo = Date.now();
+          void atualizarJob(jobId, { upload_bytes: p.enviados, progresso: Math.round(p.pct * 0.05) });
+        }
+      },
+    });
+    const salvo = await confirmarNoStorage(path);
+    if (salvo !== file.size) {
+      throw new Error(`Arquivo salvo incompleto (${salvo} de ${file.size} bytes). Envie novamente.`);
+    }
+    await atualizarJob(jobId, {
+      arquivo_path: path,
+      upload_bytes: salvo,
+      fase: "aguardando_corte",
+      status: "extraindo_audio",
+      progresso: 5,
+      etapa_msg: "Arquivo recebido — aguardando a preparação do vídeo",
+    });
+    etapa("Arquivo recebido — preparando o vídeo no servidor", 5);
+    return jobId;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await atualizarJob(jobId, { status: "erro", erro: `Envio do arquivo falhou: ${msg}`, fase: "pronto" });
+    throw e;
+  }
+}
+
 /**
  * Cria o trabalho, prepara/envia o áudio em partes e dispara o processamento no
  * servidor. Aceita um arquivo único (recomendado) ou vários arquivos do mesmo
@@ -126,6 +219,11 @@ export async function iniciarTranscricao(
 ): Promise<string> {
   const arquivos = Array.isArray(entrada) ? entrada.filter(Boolean) : [entrada];
   if (!arquivos.length) throw new Error("Selecione um vídeo ou áudio.");
+
+  // Servidor de mídia ligado: todo o trabalho pesado sai do navegador.
+  if (arquivos.length === 1 && (await servidorMidiaOnline().catch(() => false))) {
+    return iniciarNoServidor(arquivos[0], opts);
+  }
 
   const etapa = opts.onEtapa ?? (() => {});
   const { data: userData } = await supabase.auth.getUser();
@@ -332,6 +430,31 @@ export async function dispararProcessamento(jobId: string) {
 
 /** Tenta novamente sem reenviar o arquivo: as partes já transcritas são mantidas. */
 export async function tentarNovamente(jobId: string) {
+  const { data: j } = await supabase
+    .from("transcricao_jobs")
+    .select("processador, arquivo_path, fase, total_partes")
+    .eq("id", jobId)
+    .maybeSingle();
+  const job = j as { processador?: string; arquivo_path?: string | null; fase?: string; total_partes?: number } | null;
+  if (job?.processador === "servidor" && job.arquivo_path) {
+    const { count } = await supabase
+      .from("transcricao_partes")
+      .select("id", { count: "exact", head: true })
+      .eq("job_id", jobId);
+    // Corte não terminou (ou faltam partes): o servidor refaz só o que falta.
+    if (job.fase !== "pronto" || (count ?? 0) < (job.total_partes ?? 0) || !count) {
+      await atualizarJob(jobId, {
+        fase: "aguardando_corte",
+        corte_lease_ate: null,
+        corte_tentativas: 0,
+        status: "extraindo_audio",
+        erro: null,
+        cancelado: false,
+        pausado: false,
+        etapa_msg: "Retomando a preparação do vídeo",
+      });
+    }
+  }
   await supabase
     .from("transcricao_partes")
     .update({ status: "aguardando", erro: null, tentativas: 0 } as never)
@@ -375,7 +498,7 @@ export async function cancelarTranscricao(jobId: string) {
 export async function carregarPartes(jobId: string): Promise<PartePersistida[]> {
   const { data } = await supabase
     .from("transcricao_partes")
-    .select("id, indice, status, tentativas, erro, texto, inicio_segundos, fim_segundos, overlap_segundos")
+    .select("id, indice, status, tentativas, erro, texto, inicio_segundos, fim_segundos, overlap_segundos, segmentos, tamanho_bytes")
     .eq("job_id", jobId)
     .order("indice", { ascending: true });
   return (data ?? []) as unknown as PartePersistida[];

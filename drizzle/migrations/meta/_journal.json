@@ -15,6 +15,13 @@
       "when": 1790164950434,
       "tag": "0001_transcricao_partes_realtime",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790189309170,
+      "tag": "0002_transcricao_servidor_midia",
+      "breakpoints": true
     }
   ]
 }
