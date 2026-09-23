@@ -208,7 +208,7 @@ export default function TranscreverVideos() {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(50);
-    if (data) setHistorico(data as HistItem[]);
+    if (data) setHistorico(data as unknown as HistItem[]);
   };
   useEffect(() => {
     carregarHistorico();
