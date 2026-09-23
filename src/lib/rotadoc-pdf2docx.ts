@@ -1067,7 +1067,7 @@ export async function pdfParaWordEstruturado(
 
   const repetidos = separarRepetidos(paginas);
   const textoEsperado = [
-    ...[repetidos.cabecalho, repetidos.rodape].flatMap((b) => (b ? b.linhas.map((l) => l.texto.replace(/\d+/g, " ")) : [])),
+    ...[repetidos.cabecalho, repetidos.rodape].flatMap((b) => (b ? b.linhas.map((l) => l.texto.replace(/\d+/g, " ").trim()) : [])),
     ...paginas.flatMap((p) => p.linhas.map((l) => l.texto)),
   ];
 
@@ -1225,7 +1225,6 @@ export async function pdfParaWordEstruturado(
     // campos automáticos (número de página) não aparecem como texto no XML
     const alvo = soLetras(l).split(/\s/)[0];
     if (!alvo) continue;
-    if (/\s/.test(l) && l !== l.trim()) continue;
     const achou = docTexto.indexOf(alvo, Math.max(0, pos - 400));
     if (achou < 0 && !docTexto.includes(alvo)) faltando.push(l.slice(0, 60));
     else if (achou >= 0) pos = achou + alvo.length;
