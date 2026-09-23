@@ -1,23 +1,34 @@
 // Motor de transcrição em segundo plano.
-// Recebe { job_id } e processa as partes de áudio guardadas no bucket privado
-// `transcricoes-temp`, transcrevendo cada uma na OpenAI (chave só no servidor).
-// Encadeia a si mesmo quando ainda restam partes, para nunca estourar o tempo
-// de execução de uma única invocação.
+// Recebe { job_id } e processa as partes registradas em `transcricao_partes`
+// (áudio guardado no bucket privado `transcricoes-temp`), transcrevendo várias
+// partes em paralelo com limite de concorrência. Cada parte tem status e
+// tentativas próprios: uma falha isolada é refeita sem reiniciar o trabalho.
+// Encadeia a si mesmo antes de estourar o tempo de execução da invocação.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireUser, corsHeaders } from "../_shared/auth.ts";
 
 const BUCKET = "transcricoes-temp";
 const MODELO_PRIMARIO = "gpt-4o-transcribe";
 const MODELO_SECUNDARIO = "whisper-1";
-const LIMITE_INVOCACAO_MS = 110_000; // tempo máximo por invocação antes de encadear
+const LIMITE_INVOCACAO_MS = 110_000;
 const MAX_TENTATIVAS_PARTE = 3;
+const CONCORRENCIA_PADRAO = 3;
 
-type Parte = {
-  index: number;
+const PROMPT_PT =
+  "Transcrição em português do Brasil de gravação jurídica (audiência, reunião ou depoimento). " +
+  "Preserve exatamente nomes próprios, números, valores, datas, números de processo e termos " +
+  "jurídicos. Não invente palavras: marque trechos incompreensíveis como [inaudível]. " +
+  "Quando houver troca clara de voz, inicie nova linha identificando o interlocutor.";
+
+type PartePersistida = {
+  id: string;
+  indice: number;
   path: string;
-  startSeconds: number;
-  texto?: string | null;
-  segundos?: number;
+  status: string;
+  tentativas: number;
+  texto: string | null;
+  inicio_segundos: number;
+  overlap_segundos: number;
 };
 
 function json(body: unknown, status = 200) {
@@ -43,7 +54,7 @@ function hhmmss(total: number) {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-/** Junta transcrições removendo repetições nas emendas. */
+/** Junta transcrições removendo a repetição criada pela sobreposição. */
 function juntar(partes: string[]) {
   const limpo = partes.map((p) => (p || "").trim()).filter(Boolean);
   if (!limpo.length) return "";
@@ -51,8 +62,8 @@ function juntar(partes: string[]) {
   for (let i = 1; i < limpo.length; i++) {
     const next = limpo[i];
     let overlap = 0;
-    const max = Math.min(300, out.length, next.length);
-    for (let len = max; len >= 25; len--) {
+    const max = Math.min(600, out.length, next.length);
+    for (let len = max; len >= 20; len--) {
       if (out.slice(-len).toLowerCase() === next.slice(0, len).toLowerCase()) {
         overlap = len;
         break;
@@ -63,17 +74,18 @@ function juntar(partes: string[]) {
   return out.trim();
 }
 
-async function transcreverParte(bytes: Uint8Array, nome: string, mime: string) {
+async function transcreverAudio(bytes: Uint8Array, nome: string, mime: string) {
   const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
   if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY não configurada no servidor.");
 
   let ultimoErro = "";
   for (const modelo of [MODELO_PRIMARIO, MODELO_SECUNDARIO]) {
-    for (let tentativa = 0; tentativa < MAX_TENTATIVAS_PARTE; tentativa++) {
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
       const fd = new FormData();
       fd.append("file", new File([bytes], nome, { type: mime }), nome);
       fd.append("model", modelo);
       fd.append("language", "pt");
+      fd.append("prompt", PROMPT_PT);
       fd.append("response_format", "json");
       const resp = await fetch("https://api.openai.com/v1/audio/transcriptions", {
         method: "POST",
@@ -92,7 +104,7 @@ async function transcreverParte(bytes: Uint8Array, nome: string, mime: string) {
         await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 20_000) : 2000 * (tentativa + 1));
         continue;
       }
-      break; // erro definitivo neste modelo: tenta o próximo
+      break;
     }
   }
   throw new Error(`Falha na transcrição do áudio (${ultimoErro || "erro desconhecido"}).`);
@@ -107,7 +119,7 @@ function mimeDoPath(path: string) {
   return "video/mp4";
 }
 
-async function encadear(jobId: string) {
+function encadear(jobId: string) {
   const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/transcricao-worker`;
   const p = fetch(url, {
     method: "POST",
@@ -138,6 +150,15 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   let jobId = "";
 
+  const lerPartes = async () =>
+    ((
+      await db
+        .from("transcricao_partes")
+        .select("id, indice, path, status, tentativas, texto, inicio_segundos, overlap_segundos")
+        .eq("job_id", jobId)
+        .order("indice", { ascending: true })
+    ).data ?? []) as PartePersistida[];
+
   try {
     const body = await req.json();
     jobId = String(body?.job_id ?? "");
@@ -150,146 +171,294 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (jobErr || !job) return json({ error: "Trabalho não encontrado" }, 404);
     if (!ctx.isServiceRole && job.user_id !== ctx.userId) return json({ error: "Sem acesso" }, 403);
+    if (job.status === "concluido") return json({ ok: true, status: "concluido" });
 
-    const partes: Parte[] = Array.isArray(job.partes) ? (job.partes as Parte[]) : [];
-    if (!partes.length) {
-      await db.from("transcricao_jobs").update({
-        status: "erro",
-        erro: "Nenhuma parte de áudio foi enviada.",
-      }).eq("id", jobId);
-      return json({ error: "Nenhuma parte de áudio" }, 400);
-    }
+    const tempos: Record<string, number> = { ...((job.tempos as Record<string, number>) ?? {}) };
+    const concorrencia = Math.max(1, Math.min(5, Number(job.concorrencia) || CONCORRENCIA_PADRAO));
 
-    const tempos: Record<string, number> = { ...(job.tempos as Record<string, number> ?? {}) };
-
-    // Cancelamento
-    const cancelado = async () => {
-      const { data } = await db.from("transcricao_jobs").select("cancelado").eq("id", jobId).maybeSingle();
-      return Boolean(data?.cancelado);
+    const estado = async () => {
+      const { data } = await db
+        .from("transcricao_jobs")
+        .select("cancelado, pausado, fase")
+        .eq("id", jobId)
+        .maybeSingle();
+      return {
+        cancelado: Boolean(data?.cancelado),
+        pausado: Boolean(data?.pausado),
+        fase: String(data?.fase ?? "pronto"),
+      };
     };
 
-    const limparArquivos = async () => {
+    const limparArquivos = async (partes: PartePersistida[]) => {
       const paths = partes.map((p) => p.path).filter(Boolean);
       if (paths.length) await db.storage.from(BUCKET).remove(paths);
     };
 
-    if (await cancelado()) {
-      await limparArquivos();
-      await db.from("transcricao_jobs").update({ status: "cancelado", etapa_msg: "Cancelado" }).eq("id", jobId);
-      return json({ ok: true, status: "cancelado" });
+    let partes = await lerPartes();
+    if (!partes.length) {
+      // Trabalho antigo (partes apenas no campo jsonb) — migra para a nova tabela.
+      const antigas = Array.isArray(job.partes)
+        ? (job.partes as { index: number; path: string; startSeconds?: number; texto?: string | null }[])
+        : [];
+      if (!antigas.length) {
+        await db
+          .from("transcricao_jobs")
+          .update({ status: "erro", erro: "Nenhuma parte de áudio foi enviada." })
+          .eq("id", jobId);
+        return json({ error: "Nenhuma parte de áudio" }, 400);
+      }
+      await db.from("transcricao_partes").upsert(
+        antigas.map((p) => ({
+          job_id: jobId,
+          user_id: job.user_id,
+          indice: p.index,
+          path: p.path,
+          inicio_segundos: p.startSeconds ?? 0,
+          overlap_segundos: 0,
+          status: typeof p.texto === "string" ? "concluida" : "aguardando",
+          texto: p.texto ?? null,
+        })),
+        { onConflict: "job_id,indice" }
+      );
+      partes = await lerPartes();
     }
 
-    if (job.status === "concluido") return json({ ok: true, status: "concluido" });
-
-    await db.from("transcricao_jobs").update({
-      status: "transcrevendo",
-      erro: null,
-      etapa_msg: `Transcrevendo parte ${(partes.filter((p) => p.texto).length) + 1} de ${partes.length}`,
-    }).eq("id", jobId);
+    let st = await estado();
+    if (st.cancelado) {
+      await limparArquivos(partes);
+      await db
+        .from("transcricao_jobs")
+        .update({ status: "cancelado", etapa_msg: "Cancelado" })
+        .eq("id", jobId);
+      return json({ ok: true, status: "cancelado" });
+    }
+    if (st.pausado) {
+      await db
+        .from("transcricao_jobs")
+        .update({ status: "pausado", etapa_msg: "Pausado" })
+        .eq("id", jobId);
+      return json({ ok: true, status: "pausado" });
+    }
 
     let modeloUsado: string | null = job.modelo ?? null;
 
-    for (let i = 0; i < partes.length; i++) {
-      const parte = partes[i];
-      if (typeof parte.texto === "string") continue;
+    const publicarParcial = async () => {
+      const atuais = await lerPartes();
+      const feitas = atuais.filter((p) => p.status === "concluida");
+      const parcial = juntar(
+        atuais
+          .filter((p) => p.status === "concluida" && p.texto)
+          .map((p) =>
+            job.timestamps_modo !== "nenhum" && atuais.length > 1
+              ? `[${hhmmss(p.inicio_segundos || 0)}] ${p.texto}`
+              : (p.texto ?? "")
+          )
+      );
+      const total = atuais.length;
+      await db
+        .from("transcricao_jobs")
+        .update({
+          parte_atual: feitas.length,
+          total_partes: total,
+          modelo: modeloUsado,
+          transcricao: parcial || null,
+          progresso: Math.min(85, 15 + Math.round((feitas.length / Math.max(1, total)) * 70)),
+          etapa_msg:
+            feitas.length < total
+              ? `Transcrevendo parte ${Math.min(total, feitas.length + 1)} de ${total}`
+              : "Transcrição parcial disponível",
+          tempos,
+        })
+        .eq("id", jobId);
+      return atuais;
+    };
 
-      if (await cancelado()) {
-        await limparArquivos();
-        await db.from("transcricao_jobs").update({ status: "cancelado", etapa_msg: "Cancelado" }).eq("id", jobId);
+    // ---- Processa as partes pendentes com concorrência limitada ----
+    const processarUma = async (parte: PartePersistida) => {
+      const inicio = Date.now();
+      // Reserva a parte (evita duas invocações pegarem a mesma).
+      const { data: reservada } = await db
+        .from("transcricao_partes")
+        .update({
+          status: "transcrevendo",
+          tentativas: parte.tentativas + 1,
+          iniciado_at: new Date().toISOString(),
+          erro: null,
+        })
+        .eq("id", parte.id)
+        .in("status", ["aguardando", "erro"])
+        .select("id")
+        .maybeSingle();
+      if (!reservada) return;
+
+      try {
+        const { data: arquivo, error: dlErr } = await db.storage.from(BUCKET).download(parte.path);
+        if (dlErr || !arquivo) throw new Error("Não foi possível ler o áudio desta parte.");
+        const bytes = new Uint8Array(await arquivo.arrayBuffer());
+        const { texto, modelo } = await transcreverAudio(
+          bytes,
+          parte.path.split("/").pop() || `parte-${parte.indice}`,
+          mimeDoPath(parte.path)
+        );
+        modeloUsado = modelo;
+        const segundos = Math.round((Date.now() - inicio) / 1000);
+        tempos[`parte_${parte.indice + 1}_s`] = segundos;
+        await db
+          .from("transcricao_partes")
+          .update({
+            status: "concluida",
+            texto,
+            modelo,
+            segundos,
+            erro: null,
+            concluido_at: new Date().toISOString(),
+          })
+          .eq("id", parte.id);
+        console.log(
+          `[transcricao-worker] job=${jobId} parte=${parte.indice + 1} ${segundos}s modelo=${modelo} chars=${texto.length}`
+        );
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const esgotou = parte.tentativas + 1 >= MAX_TENTATIVAS_PARTE;
+        await db
+          .from("transcricao_partes")
+          .update({ status: esgotou ? "erro" : "aguardando", erro: msg })
+          .eq("id", parte.id);
+        console.error(`[transcricao-worker] job=${jobId} parte=${parte.indice + 1} falhou: ${msg}`);
+      }
+    };
+
+    while (true) {
+      st = await estado();
+      if (st.cancelado) {
+        await limparArquivos(partes);
+        await db
+          .from("transcricao_jobs")
+          .update({ status: "cancelado", etapa_msg: "Cancelado" })
+          .eq("id", jobId);
         return json({ ok: true, status: "cancelado" });
       }
+      if (st.pausado) {
+        await db
+          .from("transcricao_jobs")
+          .update({ status: "pausado", etapa_msg: "Pausado" })
+          .eq("id", jobId);
+        return json({ ok: true, status: "pausado" });
+      }
 
-      const inicioParte = Date.now();
-      const { data: arquivo, error: dlErr } = await db.storage.from(BUCKET).download(parte.path);
-      if (dlErr || !arquivo) throw new Error(`Não foi possível ler o áudio enviado (parte ${i + 1}).`);
-      const bytes = new Uint8Array(await arquivo.arrayBuffer());
-
-      const { texto, modelo } = await transcreverParte(
-        bytes,
-        parte.path.split("/").pop() || `parte-${i}`,
-        mimeDoPath(parte.path)
+      partes = await lerPartes();
+      const pendentes = partes.filter(
+        (p) => p.status === "aguardando" || (p.status === "erro" && p.tentativas < MAX_TENTATIVAS_PARTE)
       );
-      modeloUsado = modelo;
-      parte.texto = texto;
-      parte.segundos = Math.round((Date.now() - inicioParte) / 1000);
-      tempos[`parte_${i + 1}_s`] = parte.segundos;
-      console.log(`[transcricao-worker] job=${jobId} parte=${i + 1}/${partes.length} ${parte.segundos}s modelo=${modelo} chars=${texto.length}`);
+      if (!pendentes.length) break;
 
-      const feitas = partes.filter((p) => typeof p.texto === "string").length;
-      await db.from("transcricao_jobs").update({
-        partes,
-        parte_atual: feitas,
-        total_partes: partes.length,
-        modelo: modeloUsado,
-        progresso: Math.min(85, 15 + Math.round((feitas / partes.length) * 70)),
-        etapa_msg:
-          feitas < partes.length
-            ? `Transcrevendo parte ${feitas + 1} de ${partes.length}`
-            : "Áudio transcrito",
-        tempos,
-      }).eq("id", jobId);
+      await Promise.all(pendentes.slice(0, concorrencia).map((p) => processarUma(p)));
+      partes = await publicarParcial();
 
-      // Encadeia nova invocação se o tempo desta estiver acabando
-      if (Date.now() - t0 > LIMITE_INVOCACAO_MS && partes.some((p) => typeof p.texto !== "string")) {
-        await encadear(jobId);
+      if (Date.now() - t0 > LIMITE_INVOCACAO_MS) {
+        encadear(jobId);
         return json({ ok: true, status: "transcrevendo", encadeado: true });
       }
     }
 
-    // ---- Organização do texto (IA já existente) ----
+    partes = await publicarParcial();
+    const comErro = partes.filter((p) => p.status === "erro");
+    const concluidas = partes.filter((p) => p.status === "concluida");
+
+    // Ainda estão chegando partes do navegador: aguarda a próxima chamada.
+    if (st.fase !== "pronto") {
+      await db
+        .from("transcricao_jobs")
+        .update({
+          status: "transcrevendo",
+          etapa_msg: concluidas.length
+            ? "Transcrição parcial disponível — preparando as próximas partes"
+            : "Dividindo o áudio em partes",
+        })
+        .eq("id", jobId);
+      return json({ ok: true, status: "aguardando_partes" });
+    }
+
+    if (comErro.length) {
+      await db
+        .from("transcricao_jobs")
+        .update({
+          status: "erro",
+          erro: `${comErro.length} parte(s) não foram transcritas: ${comErro
+            .map((p) => `parte ${p.indice + 1}`)
+            .join(", ")}. Use "Tentar novamente" para refazer somente elas.`,
+          etapa_msg: null,
+        })
+        .eq("id", jobId);
+      return json({ ok: false, status: "erro_parcial", partes_com_erro: comErro.length });
+    }
+
+    // ---- Unificação e organização ----
     let final = juntar(
       partes.map((p) =>
         p.texto && job.timestamps_modo !== "nenhum" && partes.length > 1
-          ? `[${hhmmss(p.startSeconds || 0)}] ${p.texto}`
+          ? `[${hhmmss(p.inicio_segundos || 0)}] ${p.texto}`
           : (p.texto ?? "")
       )
     );
 
     if (!final.trim()) {
-      await limparArquivos();
-      await db.from("transcricao_jobs").update({
-        status: "erro",
-        erro: "Não foi possível reconhecer fala neste arquivo.",
-        etapa_msg: null,
-      }).eq("id", jobId);
+      await limparArquivos(partes);
+      await db
+        .from("transcricao_jobs")
+        .update({
+          status: "erro",
+          erro: "Não foi possível reconhecer fala neste arquivo.",
+          etapa_msg: null,
+        })
+        .eq("id", jobId);
       return json({ error: "Áudio sem fala reconhecível" }, 422);
     }
 
-    await db.from("transcricao_jobs").update({
-      status: "organizando",
-      progresso: 88,
-      etapa_msg: "Organizando o texto",
-      transcricao: final,
-    }).eq("id", jobId);
+    await db
+      .from("transcricao_jobs")
+      .update({
+        status: "organizando",
+        progresso: 88,
+        etapa_msg: "Unificando a transcrição",
+        transcricao: final,
+      })
+      .eq("id", jobId);
 
     const inicioOrg = Date.now();
     try {
-      const resp = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/transcricao-pos-processar`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        },
-        body: JSON.stringify({
-          texto: final,
-          acao: "limpar",
-          instrucoes: job.instrucoes ?? "",
-          timestamps: job.timestamps_modo ?? "nenhum",
-        }),
-      });
+      const resp = await fetch(
+        `${Deno.env.get("SUPABASE_URL")}/functions/v1/transcricao-pos-processar`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+            Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          },
+          body: JSON.stringify({
+            texto: final,
+            acao: "limpar",
+            instrucoes: job.instrucoes ?? "",
+            timestamps: job.timestamps_modo ?? "nenhum",
+          }),
+        }
+      );
       if (resp.ok) {
         const data = await resp.json();
         if (data?.resultado) final = data.resultado;
       } else {
-        console.error("[transcricao-worker] pos-processar", resp.status, (await resp.text()).slice(0, 300));
+        console.error(
+          "[transcricao-worker] pos-processar",
+          resp.status,
+          (await resp.text()).slice(0, 300)
+        );
       }
     } catch (e) {
       console.error("[transcricao-worker] pos-processar falhou", e);
     }
     tempos.organizacao_s = Math.round((Date.now() - inicioOrg) / 1000);
 
-    // ---- Histórico + limpeza ----
     const palavras = final.trim() ? final.trim().split(/\s+/).length : 0;
     const totalSegundos = Math.round(
       (Date.now() - new Date(job.created_at as string).getTime()) / 1000
@@ -298,6 +467,7 @@ Deno.serve(async (req) => {
       .from("transcricoes_historico")
       .insert({
         user_id: job.user_id,
+        job_id: jobId,
         arquivo_nome: job.arquivo_nome,
         arquivo_tamanho: job.arquivo_tamanho,
         duracao_segundos: job.duracao_segundos,
@@ -312,21 +482,23 @@ Deno.serve(async (req) => {
       .select("id")
       .maybeSingle();
 
-    await limparArquivos();
+    await limparArquivos(partes);
 
     tempos.total_s = totalSegundos;
-    await db.from("transcricao_jobs").update({
-      status: "concluido",
-      progresso: 100,
-      etapa_msg: "Concluído",
-      transcricao: final,
-      modelo: modeloUsado,
-      historico_id: hist?.id ?? null,
-      partes,
-      tempos,
-      erro: null,
-      concluido_at: new Date().toISOString(),
-    }).eq("id", jobId);
+    await db
+      .from("transcricao_jobs")
+      .update({
+        status: "concluido",
+        progresso: 100,
+        etapa_msg: "Concluído",
+        transcricao: final,
+        modelo: modeloUsado,
+        historico_id: hist?.id ?? null,
+        tempos,
+        erro: null,
+        concluido_at: new Date().toISOString(),
+      })
+      .eq("id", jobId);
 
     console.log(`[transcricao-worker] job=${jobId} CONCLUÍDO ${JSON.stringify(tempos)}`);
     return json({ ok: true, status: "concluido", palavras, tempos });
@@ -334,13 +506,20 @@ Deno.serve(async (req) => {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[transcricao-worker] erro", msg);
     if (jobId) {
-      const { data } = await db.from("transcricao_jobs").select("tentativas").eq("id", jobId).maybeSingle();
-      await db.from("transcricao_jobs").update({
-        status: "erro",
-        erro: msg,
-        etapa_msg: null,
-        tentativas: (data?.tentativas ?? 0) + 1,
-      }).eq("id", jobId);
+      const { data } = await db
+        .from("transcricao_jobs")
+        .select("tentativas")
+        .eq("id", jobId)
+        .maybeSingle();
+      await db
+        .from("transcricao_jobs")
+        .update({
+          status: "erro",
+          erro: msg,
+          etapa_msg: null,
+          tentativas: (data?.tentativas ?? 0) + 1,
+        })
+        .eq("id", jobId);
     }
     return json({ error: msg }, 500);
   }

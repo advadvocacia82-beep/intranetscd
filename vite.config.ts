@@ -18,4 +18,10 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  // Pré-carrega as bibliotecas de áudio/upload da transcrição para o navegador
+  // não recarregar a página no meio de um envio longo.
+  optimizeDeps: {
+    include: ["@ffmpeg/ffmpeg", "@ffmpeg/util", "tus-js-client"],
+    exclude: ["@ffmpeg/core"],
+  },
 }));

@@ -2,9 +2,9 @@
 // Usa ffmpeg.wasm em Web Worker, lendo o arquivo por fatias (WORKERFS) para que
 // vídeos de até 4 horas / 2 GB nunca sejam carregados inteiros na memória.
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import coreURL from "@ffmpeg/core/dist/esm/ffmpeg-core.js?url";
-import wasmURL from "@ffmpeg/core/dist/esm/ffmpeg-core.wasm?url";
-import classWorkerURL from "@ffmpeg/ffmpeg/dist/esm/worker.js?url";
+import coreURL from "@ffmpeg/core?url";
+import wasmURL from "@ffmpeg/core/wasm?url";
+import classWorkerURL from "@ffmpeg/ffmpeg/worker?url";
 
 /** Duração de cada parte e sobreposição entre partes (segundos). */
 export const SEGMENTO_SEGUNDOS = 20 * 60; // 20 minutos
@@ -24,7 +24,14 @@ async function carregarFfmpeg(onLog?: (m: string) => void): Promise<FFmpeg> {
   if (ffmpegRef) return ffmpegRef;
   const ff = new FFmpeg();
   if (onLog) ff.on("log", ({ message }) => onLog(message));
-  await ff.load({ coreURL, wasmURL, classWorkerURL });
+  // Se o conversor não iniciar em 60s, desistimos para o sistema poder usar o
+  // caminho alternativo em vez de ficar parado em "Preparando o áudio".
+  await Promise.race([
+    ff.load({ coreURL, wasmURL, classWorkerURL }),
+    new Promise((_, rejeitar) =>
+      setTimeout(() => rejeitar(new Error("conversor de áudio não iniciou")), 60000)
+    ),
+  ]);
   ffmpegRef = ff;
   return ff;
 }
