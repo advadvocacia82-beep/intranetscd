@@ -986,9 +986,24 @@ export async function pdfToWord(
   modo: ModoPdfWord = "fiel",
   onProgress?: Progress,
   signal?: AbortSignal,
-  opcoes: { detectarCabecalho?: boolean } = {},
+  opcoes: { detectarCabecalho?: boolean; motorAnterior?: boolean } = {},
 ): Promise<ResultFile> {
-  if (modo === "editavel") {
+  // Motor estruturado (v3): nunca insere a página inteira como imagem.
+  // Para reverter, passe { motorAnterior: true }.
+  if (!opcoes.motorAnterior) {
+    const { pdfParaWordEstruturado } = await import("@/lib/rotadoc-pdf2docx");
+    const r = await pdfParaWordEstruturado(file, { onProgress, signal });
+    return {
+      name: r.name,
+      blob: r.blob,
+      nota: r.nota + (r.revisar.length ? ` Revisar: ${r.revisar.join("; ")}.` : ""),
+      avisoFidelidade: r.textoConferido
+        ? undefined
+        : `A conferência encontrou diferenças: ${r.revisar.join("; ")}. Quer usar este arquivo mesmo assim?`,
+    };
+  }
+  void modo;
+  if (modo === "editavel" || modo === "fiel") {
     // MOTOR HÍBRIDO: timbre/logo/rodapé/assinaturas como imagem nas seções
     // reais de cabeçalho e rodapé + corpo realmente editável.
     const hibrido = await pdfParaWordHibrido(file, {
