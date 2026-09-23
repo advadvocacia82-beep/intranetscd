@@ -25,12 +25,56 @@ export interface EnvioOpts {
   cancelado?: () => boolean;
 }
 
+const LIMITE_DIRETO = 45 * 1024 * 1024;
+
+/** Confirma que o objeto realmente existe no armazenamento e não está vazio. */
+export async function confirmarNoStorage(path: string): Promise<number> {
+  const dir = path.split("/").slice(0, -1).join("/");
+  const nome = path.split("/").pop()!;
+  const { data, error } = await supabase.storage
+    .from(BUCKET_TRANSCRICAO)
+    .list(dir, { search: nome, limit: 10 });
+  if (error) throw new Error(`Não foi possível conferir o arquivo salvo (${error.message}).`);
+  const obj = data?.find((o) => o.name === nome);
+  const tamanho = Number((obj?.metadata as { size?: number } | undefined)?.size ?? 0);
+  if (!obj || tamanho <= 0) {
+    throw new Error(`O arquivo "${nome}" não foi salvo no armazenamento (envio incompleto).`);
+  }
+  return tamanho;
+}
+
 /** Envia um arquivo/trecho de forma retomável. Devolve o caminho no armazenamento. */
 export async function enviarRetomavel(
   data: Blob | File,
   path: string,
   opts: EnvioOpts = {}
 ): Promise<string> {
+  if (!data.size) throw new Error("O trecho de áudio gerado está vazio.");
+  const contentType = opts.contentType || (data as File).type || "application/octet-stream";
+
+  // Trechos pequenos: envio direto (mais simples e estável), com 3 tentativas.
+  if (data.size <= LIMITE_DIRETO) {
+    const esperas = [0, 2000, 5000];
+    let ultimo = "";
+    for (const espera of esperas) {
+      if (opts.cancelado?.()) throw new Error("Envio cancelado");
+      if (espera) await new Promise((r) => setTimeout(r, espera));
+      const inicio = Date.now();
+      const { error } = await supabase.storage
+        .from(BUCKET_TRANSCRICAO)
+        .upload(path, data, { contentType, upsert: true });
+      if (!error) {
+        const seg = Math.max(0.5, (Date.now() - inicio) / 1000);
+        opts.onProgresso?.({ enviados: data.size, total: data.size, pct: 100, velocidade: data.size / seg, restanteSegundos: 0 });
+        await confirmarNoStorage(path);
+        return path;
+      }
+      ultimo = error.message;
+      console.error("[transcricao] envio direto falhou", path, error);
+    }
+    throw new Error(`Falha ao salvar o áudio no armazenamento (${ultimo}).`);
+  }
+
   const { data: sess } = await supabase.auth.getSession();
   const token = sess?.session?.access_token;
   if (!token) throw new Error("Sessão expirada. Entre novamente para continuar.");
@@ -41,6 +85,8 @@ export async function enviarRetomavel(
   await new Promise<void>((resolve, reject) => {
     const upload = new tus.Upload(data, {
       endpoint: ENDPOINT,
+      // Impressão digital ligada ao caminho: nunca "retoma" o envio de outro arquivo.
+      fingerprint: async () => `tus-${BUCKET_TRANSCRICAO}-${path}-${data.size}`,
       retryDelays: [0, 2000, 5000, 10000, 20000, 30000],
       headers: { authorization: `Bearer ${token}`, "x-upsert": "true" },
       uploadDataDuringCreation: true,

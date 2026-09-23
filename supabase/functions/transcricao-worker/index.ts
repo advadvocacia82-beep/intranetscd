@@ -293,8 +293,18 @@ Deno.serve(async (req) => {
 
       try {
         const { data: arquivo, error: dlErr } = await db.storage.from(BUCKET).download(parte.path);
-        if (dlErr || !arquivo) throw new Error("Não foi possível ler o áudio desta parte.");
+        if (dlErr || !arquivo) {
+          const det = dlErr ? `${(dlErr as { name?: string }).name ?? ""} ${dlErr.message}`.trim() : "sem conteúdo";
+          console.error(`[transcricao-worker] download falhou path=${parte.path}: ${det}`);
+          throw new Error(
+            `O áudio desta parte não está no armazenamento (${det}). Envie o arquivo novamente.`
+          );
+        }
         const bytes = new Uint8Array(await arquivo.arrayBuffer());
+        if (bytes.length < 1024) throw new Error(`O áudio desta parte está vazio (${bytes.length} bytes).`);
+        if (bytes.length > 25 * 1024 * 1024) {
+          throw new Error(`Parte com ${(bytes.length / 1048576).toFixed(1)} MB excede o limite de 25 MB da OpenAI.`);
+        }
         const { texto, modelo } = await transcreverAudio(
           bytes,
           parte.path.split("/").pop() || `parte-${parte.indice}`,
