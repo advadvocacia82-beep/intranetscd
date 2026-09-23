@@ -47,7 +47,7 @@ import {
   VerticalPositionRelativeFrom,
   WidthType,
 } from "docx";
-import { linhasDaPagina, detectarTabelas, type LinhaPdf, type Trecho } from "@/lib/rotadoc-pdf2word";
+import { linhasDaPagina, detectarTabelas, nomeDaFonte, type LinhaPdf, type Trecho } from "@/lib/rotadoc-pdf2word";
 import { checarCancelamento } from "@/lib/rotadoc-guard";
 
 if (!pdfjs.GlobalWorkerOptions.workerSrc) {
@@ -63,7 +63,7 @@ const ESCALA = 3; // resolução para recortes e OCR (≈216 dpi)
 const TINTA = 232;
 const CELULA = 3; // pt por célula da grade de detecção de elementos gráficos
 
-type TrechoR = Trecho & { revisar?: boolean };
+type TrechoR = Trecho & { revisar?: boolean; sobrescrito?: boolean };
 
 interface Elemento {
   tipo: "imagem";
@@ -285,7 +285,7 @@ function detectarGutter(itens: ItemTexto[], largura: number): number | null {
   let melhor: { ini: number; fim: number } | null = null;
   let ini = -1;
   for (let b = Math.floor(largura * 0.3); b <= Math.ceil(largura * 0.7); b++) {
-    if (bins[b] === 0) {
+    if (bins[b] <= 2) {
       if (ini < 0) ini = b;
     } else if (ini >= 0) {
       if (!melhor || b - ini > melhor.fim - melhor.ini) melhor = { ini, fim: b };
@@ -506,6 +506,8 @@ async function analisar(
           linhas = linhasDaPagina(itens as never[], estilos);
         }
         tipo = fundoEscaneado ? "mista" : "digital";
+        aplicarFontesReais(page, linhas);
+        linhas = juntarSobrescritos(linhas);
         // cor real dos trechos
         let amostras = 0;
         for (const l of linhas)
@@ -625,6 +627,64 @@ function corDoTrecho(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   }
 }
 
+/** Negrito/itálico/fonte a partir da fonte real carregada pelo PDF. */
+function aplicarFontesReais(page: pdfjs.PDFPageProxy, linhas: LinhaPdf[]) {
+  const objs = page.commonObjs as unknown as { has: (id: string) => boolean; get: (id: string) => unknown };
+  const cache = new Map<string, { name: string; bold?: boolean; italic?: boolean; black?: boolean } | null>();
+  for (const l of linhas)
+    for (const t of l.trechos) {
+      const id = t.idFonte;
+      if (!id) continue;
+      if (!cache.has(id)) {
+        let f: { name: string; bold?: boolean; italic?: boolean; black?: boolean } | null = null;
+        try {
+          f = objs.has(id) ? (objs.get(id) as typeof f) : null;
+        } catch {
+          f = null;
+        }
+        cache.set(id, f);
+      }
+      const f = cache.get(id);
+      if (!f) continue;
+      const nome = String(f.name ?? "");
+      if (f.bold || f.black || /bold|black|heavy|semibold|demi/i.test(nome)) t.negrito = true;
+      if (f.italic || /italic|oblique/i.test(nome)) t.italico = true;
+      const limpo = nome.replace(/^[A-Z]{6}\+/, "");
+      if (/liberation ?serif|tinos|times/i.test(limpo)) t.fonte = "Times New Roman";
+      else if (/liberation ?sans|arimo|helvetica|arial/i.test(limpo)) t.fonte = "Arial";
+      else if (/liberation ?mono|cousine|courier/i.test(limpo)) t.fonte = "Courier New";
+      else if (/carlito|calibri/i.test(limpo)) t.fonte = "Calibri";
+      else if (/caladea|cambria/i.test(limpo)) t.fonte = "Cambria";
+      else if (limpo) t.fonte = nomeDaFonte(limpo, t.fonte);
+    }
+}
+
+/** Número de nota de rodapé (texto pequeno e elevado) volta para a linha dele. */
+function juntarSobrescritos(linhas: LinhaPdf[]): LinhaPdf[] {
+  const tam = mediana(linhas.map((l) => l.tamanho)) || 10;
+  const fora = new Set<LinhaPdf>();
+  for (const s of linhas) {
+    if (s.tamanho > tam * 0.8 || s.texto.length > 4) continue;
+    const alvo = linhas.find(
+      (m) =>
+        m !== s &&
+        !fora.has(m) &&
+        m.tamanho > s.tamanho * 1.2 &&
+        s.base > m.base &&
+        s.base - m.base < m.tamanho * 0.75 &&
+        s.x >= m.x - 2 &&
+        s.x <= m.fim + m.tamanho * 2,
+    );
+    if (!alvo) continue;
+    for (const t of s.trechos) alvo.trechos.push({ ...(t as TrechoR), sobrescrito: true, tamanho: alvo.tamanho } as Trecho);
+    alvo.trechos.sort((a, b) => a.x - b.x);
+    alvo.texto = alvo.trechos.map((t) => t.texto).join("");
+    alvo.fim = Math.max(alvo.fim, s.fim);
+    fora.add(s);
+  }
+  return linhas.filter((l) => !fora.has(l));
+}
+
 /* ---------------------- cabeçalho e rodapé repetidos ---------------------- */
 
 const normal = (s: string) => s.replace(/\d+/g, "#").replace(/\s+/g, " ").trim().toLowerCase();
@@ -687,7 +747,7 @@ function runs(l: LinhaPdf, numeroPagina?: { atual?: string; total?: string }): (
     const t = t0 as TrechoR;
     const ant = i > 0 ? l.trechos[i - 1] : null;
     const size = Math.max(10, Math.round(t.tamanho * 2));
-    if (ant && t.x - ant.fim > t.tamanho * 1.2 && !/\s$/.test(ant.texto)) out.push(new TextRun({ text: "\t", size }));
+    if (ant && !t.sobrescrito && t.x - ant.fim > t.tamanho * 1.2 && !/\s$/.test(ant.texto)) out.push(new TextRun({ text: "\t", size }));
     const fmt = {
       bold: t.negrito,
       italics: t.italico,
@@ -695,6 +755,7 @@ function runs(l: LinhaPdf, numeroPagina?: { atual?: string; total?: string }): (
       color: t.cor ?? "000000",
       size,
       highlight: t.revisar ? ("yellow" as const) : undefined,
+      superScript: t.sobrescrito || undefined,
     };
     if (numeroPagina && (numeroPagina.atual || numeroPagina.total)) {
       // "Página 3 de 10" → campos automáticos do Word
@@ -904,7 +965,7 @@ function paragrafo(
   const semRecuo = alinhamento === AlignmentType.CENTER || alinhamento === AlignmentType.RIGHT;
 
   const children: (TextRun | ImageRun)[] = [];
-  for (const e of flut) children.push(imagemRun(e, { x: e.x, dy: e.y - topo(primeira, H) }));
+  for (const e of flut) children.push(imagemRun(e, { x: e.x, dy: e.y - (topo(primeira, H) - Math.min(antes, 500)) }));
   grupo.forEach((l, k) => {
     if (k > 0 && !/-$/.test(grupo[k - 1].texto)) children.push(new TextRun({ text: " ", size: Math.round(tam * 2) }));
     children.push(...runs(l, numeroPagina));
@@ -943,7 +1004,7 @@ function tabelaDoGrupo(grupo: LinhaPdf[], colunas: number[], area: { x0: number;
           return new TableCell({
             borders: bordas,
             width: { size: larguras[k], type: WidthType.DXA },
-            margins: { top: 20, bottom: 20, left: 60, right: 60 },
+            margins: { top: 0, bottom: 0, left: 60, right: 60 },
             children: [
               new Paragraph({
                 spacing: { before: 0, after: 0 },
@@ -1004,8 +1065,11 @@ export async function pdfParaWordEstruturado(
   checarCancelamento(signal);
   onProgress?.(90, "Reconstruindo o documento no Word");
 
-  const textoEsperado = paginas.map((p) => p.linhas.map((l) => l.texto)).flat();
   const repetidos = separarRepetidos(paginas);
+  const textoEsperado = [
+    ...[repetidos.cabecalho, repetidos.rodape].flatMap((b) => (b ? b.linhas.map((l) => l.texto.replace(/\d+/g, " ")) : [])),
+    ...paginas.flatMap((p) => p.linhas.map((l) => l.texto)),
+  ];
 
   // margens: mediana dos limites do texto nas páginas
   const esquerdas = paginas.flatMap((p) => p.linhas.map((l) => l.x));
@@ -1158,8 +1222,10 @@ export async function pdfParaWordEstruturado(
   let pos = 0;
   const faltando: string[] = [];
   for (const l of textoEsperado) {
-    const alvo = soLetras(l);
+    // campos automáticos (número de página) não aparecem como texto no XML
+    const alvo = soLetras(l).split(/\s/)[0];
     if (!alvo) continue;
+    if (/\s/.test(l) && l !== l.trim()) continue;
     const achou = docTexto.indexOf(alvo, Math.max(0, pos - 400));
     if (achou < 0 && !docTexto.includes(alvo)) faltando.push(l.slice(0, 60));
     else if (achou >= 0) pos = achou + alvo.length;
