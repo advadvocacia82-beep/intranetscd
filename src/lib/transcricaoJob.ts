@@ -439,6 +439,16 @@ export async function tentarNovamente(jobId: string) {
     .eq("id", jobId)
     .maybeSingle();
   const job = j as { processador?: string; arquivo_path?: string | null; fase?: string; total_partes?: number } | null;
+  if (job?.processador === "servidor" && !job.arquivo_path) {
+    // O arquivo nunca chegou ao servidor: não há o que retomar.
+    await atualizarJob(jobId, {
+      status: "erro",
+      fase: "pronto",
+      erro: "O envio do arquivo não terminou (a página foi fechada ou a internet caiu antes de 100%). Envie o arquivo novamente.",
+      etapa_msg: null,
+    });
+    return;
+  }
   if (job?.processador === "servidor" && job.arquivo_path) {
     const { count } = await supabase
       .from("transcricao_partes")
