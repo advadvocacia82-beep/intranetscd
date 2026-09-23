@@ -43,6 +43,8 @@ export type PartePersistida = {
   inicio_segundos: number;
   fim_segundos: number | null;
   overlap_segundos: number;
+  segmentos?: { inicio: number; fim: number; texto: string }[] | null;
+  tamanho_bytes?: number | null;
 };
 
 export type JobRow = {
@@ -60,6 +62,11 @@ export type JobRow = {
   pausado?: boolean | null;
   fase?: string | null;
   arquivo_nome?: string;
+  arquivo_path?: string | null;
+  processador?: string | null;
+  transcricao_literal?: string | null;
+  transcricao_revisada?: string | null;
+  created_at?: string;
 };
 
 export interface IniciarOpts {
