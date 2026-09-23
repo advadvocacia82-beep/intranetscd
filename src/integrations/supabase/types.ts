@@ -14286,21 +14286,26 @@ export type Database = {
       transcricao_jobs: {
         Row: {
           arquivo_nome: string
+          arquivo_path: string | null
           arquivo_tamanho: number | null
           cancelado: boolean
           concluido_at: string | null
+          concorrencia: number
           created_at: string
           duracao_segundos: number | null
           erro: string | null
           etapa_msg: string | null
+          fase: string | null
           historico_id: string | null
           id: string
           instrucoes: string | null
           mime: string | null
           modelo: string | null
           origem: string
+          overlap_segundos: number
           parte_atual: number
           partes: Json
+          pausado: boolean
           progresso: number
           status: string
           tempos: Json
@@ -14309,25 +14314,31 @@ export type Database = {
           total_partes: number
           transcricao: string | null
           updated_at: string
+          upload_bytes: number | null
           user_id: string
         }
         Insert: {
           arquivo_nome: string
+          arquivo_path?: string | null
           arquivo_tamanho?: number | null
           cancelado?: boolean
           concluido_at?: string | null
+          concorrencia?: number
           created_at?: string
           duracao_segundos?: number | null
           erro?: string | null
           etapa_msg?: string | null
+          fase?: string | null
           historico_id?: string | null
           id?: string
           instrucoes?: string | null
           mime?: string | null
           modelo?: string | null
           origem?: string
+          overlap_segundos?: number
           parte_atual?: number
           partes?: Json
+          pausado?: boolean
           progresso?: number
           status?: string
           tempos?: Json
@@ -14336,25 +14347,31 @@ export type Database = {
           total_partes?: number
           transcricao?: string | null
           updated_at?: string
+          upload_bytes?: number | null
           user_id: string
         }
         Update: {
           arquivo_nome?: string
+          arquivo_path?: string | null
           arquivo_tamanho?: number | null
           cancelado?: boolean
           concluido_at?: string | null
+          concorrencia?: number
           created_at?: string
           duracao_segundos?: number | null
           erro?: string | null
           etapa_msg?: string | null
+          fase?: string | null
           historico_id?: string | null
           id?: string
           instrucoes?: string | null
           mime?: string | null
           modelo?: string | null
           origem?: string
+          overlap_segundos?: number
           parte_atual?: number
           partes?: Json
+          pausado?: boolean
           progresso?: number
           status?: string
           tempos?: Json
@@ -14363,9 +14380,81 @@ export type Database = {
           total_partes?: number
           transcricao?: string | null
           updated_at?: string
+          upload_bytes?: number | null
           user_id?: string
         }
         Relationships: []
+      }
+      transcricao_partes: {
+        Row: {
+          concluido_at: string | null
+          created_at: string
+          erro: string | null
+          fim_segundos: number | null
+          id: string
+          indice: number
+          iniciado_at: string | null
+          inicio_segundos: number
+          job_id: string
+          modelo: string | null
+          overlap_segundos: number
+          path: string
+          segundos: number | null
+          status: string
+          tentativas: number
+          texto: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          concluido_at?: string | null
+          created_at?: string
+          erro?: string | null
+          fim_segundos?: number | null
+          id?: string
+          indice: number
+          iniciado_at?: string | null
+          inicio_segundos?: number
+          job_id: string
+          modelo?: string | null
+          overlap_segundos?: number
+          path: string
+          segundos?: number | null
+          status?: string
+          tentativas?: number
+          texto?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          concluido_at?: string | null
+          created_at?: string
+          erro?: string | null
+          fim_segundos?: number | null
+          id?: string
+          indice?: number
+          iniciado_at?: string | null
+          inicio_segundos?: number
+          job_id?: string
+          modelo?: string | null
+          overlap_segundos?: number
+          path?: string
+          segundos?: number | null
+          status?: string
+          tentativas?: number
+          texto?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transcricao_partes_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "transcricao_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       transcricoes_historico: {
         Row: {
@@ -14375,6 +14464,7 @@ export type Database = {
           duracao_segundos: number | null
           id: string
           instrucoes: string | null
+          job_id: string | null
           modelo: string | null
           palavras: number | null
           status: string
@@ -14391,6 +14481,7 @@ export type Database = {
           duracao_segundos?: number | null
           id?: string
           instrucoes?: string | null
+          job_id?: string | null
           modelo?: string | null
           palavras?: number | null
           status?: string
@@ -14407,6 +14498,7 @@ export type Database = {
           duracao_segundos?: number | null
           id?: string
           instrucoes?: string | null
+          job_id?: string | null
           modelo?: string | null
           palavras?: number | null
           status?: string
