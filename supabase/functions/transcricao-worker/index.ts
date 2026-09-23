@@ -446,7 +446,20 @@ Deno.serve(async (req) => {
       );
       if (resp.ok) {
         const data = await resp.json();
-        if (data?.resultado) final = data.resultado;
+        const limpo = typeof data?.resultado === "string" ? data.resultado.trim() : "";
+        const conta = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+        // A organização nunca pode perder trechos: se o texto voltar encurtado,
+        // mantemos a transcrição bruta completa.
+        if (limpo && conta(limpo) >= conta(final) * 0.8) {
+          final = limpo;
+        } else if (limpo) {
+          console.error(
+            "[transcricao-worker] organização descartada por perda de conteúdo",
+            conta(final),
+            "->",
+            conta(limpo)
+          );
+        }
       } else {
         console.error(
           "[transcricao-worker] pos-processar",
