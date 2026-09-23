@@ -12,7 +12,7 @@ const MODELO_PRIMARIO = "gpt-4o-transcribe";
 const MODELO_SECUNDARIO = "whisper-1";
 const LIMITE_INVOCACAO_MS = 110_000;
 const MAX_TENTATIVAS_PARTE = 3;
-const CONCORRENCIA_PADRAO = 3;
+const CONCORRENCIA_PADRAO = 4;
 
 const PROMPT_PT =
   "Transcrição em português do Brasil de gravação jurídica (audiência, reunião ou depoimento). " +
@@ -72,6 +72,47 @@ function juntar(partes: string[]) {
     out += "\n\n" + next.slice(overlap).trim();
   }
   return out.trim();
+}
+
+type Segmento = { inicio: number; fim: number; texto: string };
+
+/** Com horários: whisper-1 devolve os trechos com início/fim. */
+async function transcreverComHorarios(bytes: Uint8Array, nome: string, mime: string) {
+  const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+  if (!OPENAI_API_KEY) throw new Error("OPENAI_API_KEY não configurada no servidor.");
+  let ultimo = "";
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const fd = new FormData();
+    fd.append("file", new File([bytes], nome, { type: mime }), nome);
+    fd.append("model", "whisper-1");
+    fd.append("language", "pt");
+    fd.append("prompt", PROMPT_PT);
+    fd.append("response_format", "verbose_json");
+    fd.append("timestamp_granularities[]", "segment");
+    const resp = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
+      body: fd,
+    });
+    if (resp.ok) {
+      const d = await resp.json();
+      const segmentos: Segmento[] = (d?.segments ?? []).map((x: { start: number; end: number; text: string }) => ({
+        inicio: Number(x.start) || 0,
+        fim: Number(x.end) || 0,
+        texto: String(x.text ?? "").trim(),
+      }));
+      return { texto: String(d?.text ?? "").trim(), modelo: "whisper-1", segmentos };
+    }
+    const txt = await resp.text();
+    ultimo = `${resp.status} ${txt.slice(0, 300)}`;
+    console.error(`[transcricao-worker] whisper verbose ${resp.status}: ${txt.slice(0, 300)}`);
+    if (resp.status === 429 || resp.status >= 500) {
+      await sleep(3000 * (tentativa + 1));
+      continue;
+    }
+    break;
+  }
+  throw new Error(`Falha na transcrição com horários (${ultimo || "erro desconhecido"}).`);
 }
 
 async function transcreverAudio(bytes: Uint8Array, nome: string, mime: string) {
@@ -254,7 +295,7 @@ Deno.serve(async (req) => {
               : (p.texto ?? "")
           )
       );
-      const total = atuais.length;
+      const total = Math.max(atuais.length, Number(job.total_partes) || 0);
       await db
         .from("transcricao_jobs")
         .update({
@@ -296,6 +337,18 @@ Deno.serve(async (req) => {
         if (dlErr || !arquivo) {
           const det = dlErr ? `${(dlErr as { name?: string }).name ?? ""} ${dlErr.message}`.trim() : "sem conteúdo";
           console.error(`[transcricao-worker] download falhou path=${parte.path}: ${det}`);
+          if (job.processador === "servidor" && job.arquivo_path) {
+            // Recria somente esta parte a partir do vídeo original.
+            await db
+              .from("transcricao_partes")
+              .update({ status: "recortar", erro: `Áudio ausente (${det}); recriando a parte.` })
+              .eq("id", parte.id);
+            await db
+              .from("transcricao_jobs")
+              .update({ fase: "aguardando_corte", corte_lease_ate: null, corte_tentativas: 0 })
+              .eq("id", jobId);
+            return;
+          }
           throw new Error(
             `O áudio desta parte não está no armazenamento (${det}). Envie o arquivo novamente.`
           );
@@ -305,11 +358,26 @@ Deno.serve(async (req) => {
         if (bytes.length > 25 * 1024 * 1024) {
           throw new Error(`Parte com ${(bytes.length / 1048576).toFixed(1)} MB excede o limite de 25 MB da OpenAI.`);
         }
-        const { texto, modelo } = await transcreverAudio(
-          bytes,
-          parte.path.split("/").pop() || `parte-${parte.indice}`,
-          mimeDoPath(parte.path)
-        );
+        const nomeParte = parte.path.split("/").pop() || `parte-${parte.indice}`;
+        let segmentos: Segmento[] | null = null;
+        let texto: string;
+        let modelo: string;
+        if (job.timestamps_modo && job.timestamps_modo !== "nenhum") {
+          const r = await transcreverComHorarios(bytes, nomeParte, mimeDoPath(parte.path));
+          texto = r.texto;
+          modelo = r.modelo;
+          // Horários no tempo real do vídeo, descartando a sobreposição inicial.
+          const base = Number(parte.inicio_segundos) || 0;
+          const ov = Number(parte.overlap_segundos) || 0;
+          segmentos = r.segmentos
+            .filter((sg) => sg.texto && sg.fim > ov)
+            .map((sg) => ({ inicio: base + sg.inicio, fim: base + sg.fim, texto: sg.texto }));
+        } else {
+          const r = await transcreverAudio(bytes, nomeParte, mimeDoPath(parte.path));
+          texto = r.texto;
+          modelo = r.modelo;
+        }
+        if (!texto.trim()) texto = "[inaudível]";
         modeloUsado = modelo;
         const segundos = Math.round((Date.now() - inicio) / 1000);
         tempos[`parte_${parte.indice + 1}_s`] = segundos;
@@ -319,6 +387,7 @@ Deno.serve(async (req) => {
             status: "concluida",
             texto,
             modelo,
+            segmentos,
             segundos,
             erro: null,
             concluido_at: new Date().toISOString(),
@@ -435,6 +504,8 @@ Deno.serve(async (req) => {
       })
       .eq("id", jobId);
 
+    const literal = final;
+    let revisada: string | null = null;
     const inicioOrg = Date.now();
     try {
       const resp = await fetch(
@@ -461,7 +532,7 @@ Deno.serve(async (req) => {
         // A organização nunca pode perder trechos: se o texto voltar encurtado,
         // mantemos a transcrição bruta completa.
         if (limpo && conta(limpo) >= conta(final) * 0.8) {
-          final = limpo;
+          revisada = limpo;
         } else if (limpo) {
           console.error(
             "[transcricao-worker] organização descartada por perda de conteúdo",
@@ -482,6 +553,12 @@ Deno.serve(async (req) => {
     }
     tempos.organizacao_s = Math.round((Date.now() - inicioOrg) / 1000);
 
+    const { data: comSeg } = await db
+      .from("transcricao_partes")
+      .select("segmentos")
+      .eq("job_id", jobId)
+      .order("indice", { ascending: true });
+    const todosSegmentos = (comSeg ?? []).flatMap((x) => (Array.isArray(x.segmentos) ? x.segmentos : []));
     const palavras = final.trim() ? final.trim().split(/\s+/).length : 0;
     const totalSegundos = Math.round(
       (Date.now() - new Date(job.created_at as string).getTime()) / 1000
@@ -501,6 +578,10 @@ Deno.serve(async (req) => {
         instrucoes: job.instrucoes,
         timestamps_modo: job.timestamps_modo,
         transcricao: final,
+        transcricao_literal: literal,
+        transcricao_revisada: revisada,
+        arquivo_original_path: job.processador === "servidor" ? job.arquivo_path : null,
+        segmentos: todosSegmentos.length ? todosSegmentos : null,
       })
       .select("id")
       .maybeSingle();
@@ -515,6 +596,8 @@ Deno.serve(async (req) => {
         progresso: 100,
         etapa_msg: "Concluído",
         transcricao: final,
+        transcricao_literal: literal,
+        transcricao_revisada: revisada,
         modelo: modeloUsado,
         historico_id: hist?.id ?? null,
         tempos,
