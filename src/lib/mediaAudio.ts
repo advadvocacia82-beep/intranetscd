@@ -7,12 +7,21 @@ export const TARGET_RATE = 16000;
 export async function getMediaDuration(file: File): Promise<number> {
   return await new Promise((resolve) => {
     const url = URL.createObjectURL(file);
-    const el = document.createElement(file.type.startsWith("video") ? "video" : "audio");
+    const el = document.createElement("video");
     el.preload = "metadata";
+    el.muted = true;
+    let fim = false;
     const done = (v: number) => {
+      if (fim) return;
+      fim = true;
+      clearTimeout(t);
+      el.removeAttribute("src");
       URL.revokeObjectURL(url);
       resolve(v);
     };
+    // Alguns formatos (MOV/HEVC, MKV, OGG do WhatsApp) nunca respondem no navegador:
+    // sem duração, o servidor descobre sozinho — a tela não pode ficar travada.
+    const t = setTimeout(() => done(0), 8000);
     el.onloadedmetadata = () => done(isFinite(el.duration) ? el.duration : 0);
     el.onerror = () => done(0);
     el.src = url;
