@@ -596,13 +596,21 @@ export default function TranscreverVideos() {
                   O sistema fará os cortes automaticamente, transcreverá as partes em paralelo e
                   entregará uma transcrição completa.
                 </p>
-                {servidorOnline !== null && (
+                {servidorOnline === true && (
                   <p className="text-[11px] mt-1.5 text-muted-foreground">
-                    {servidorOnline
-                      ? "Processamento no servidor ativo: depois do envio, pode fechar a página."
-                      : "Servidor de mídia desligado: o áudio será preparado neste computador — mantenha a página aberta até o fim dos cortes."}
+                    Servidor de mídia ativo: depois que o envio terminar, pode fechar a página.
                   </p>
                 )}
+                {servidorOnline === false && (
+                  <p className="text-xs mt-1.5 font-semibold text-destructive">
+                    Servidor de mídia indisponível. Não é possível iniciar novas transcrições agora.
+                  </p>
+                )}
+                <p className="text-[11px] mt-1.5 text-muted-foreground">
+                  {timestamps === "nenhum"
+                    ? "Modelo: OpenAI gpt-4o-transcribe (mais preciso)."
+                    : "Com horários, é usado o whisper-1 (único que devolve horários), um pouco menos preciso."}
+                </p>
               </div>
 
               {files.length ? (
@@ -701,9 +709,11 @@ export default function TranscreverVideos() {
                             : ""}
                         </p>
                       )}
-                      <p className="text-[11px] text-muted-foreground">
-                        Você pode sair desta página. O processamento continuará em segundo plano.
-                      </p>
+                      {servidorOnline && jobId && !envio && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Você pode sair desta página. O processamento continuará em segundo plano.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -921,7 +931,7 @@ export default function TranscreverVideos() {
                     size="sm"
                     className="ml-auto shadow-sm"
                     onClick={transcrever}
-                    disabled={!files.length}
+                    disabled={!files.length || servidorOnline !== true}
                   >
                     <Mic className="w-4 h-4 mr-1.5" /> Transcrever
                   </Button>

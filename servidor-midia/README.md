@@ -10,4 +10,4 @@ Serviço com FFmpeg. Ele busca na fila da intranet os vídeos enviados, detecta 
    - Opcionais: `CORTES_PARALELOS` (3), `SEGMENTO_SEGUNDOS` (600), `OVERLAP_SEGUNDOS` (3)
 3. 1 GB de RAM e 1 vCPU são suficientes. Os arquivos temporários ficam em disco e são apagados após cada parte.
 
-Com o serviço ligado, a tela mostra "Processamento no servidor ativo". Com ele desligado, a intranet usa o método antigo, em que o áudio é preparado no próprio computador.
+Com o serviço ligado, a tela mostra "Servidor de mídia ativo". Desligado, mostra "Servidor de mídia indisponível" e não inicia novas transcrições. Saúde: GET / na porta PORT.
