@@ -33,7 +33,6 @@ import {
   HorizontalPositionRelativeFrom,
   ImageRun,
   Packer,
-  PageBreak,
   PageNumber,
   PageOrientation,
   Paragraph,
@@ -404,6 +403,15 @@ interface PalavraOcr {
   bbox: { x0: number; y0: number; x1: number; y1: number };
 }
 
+let medidor: CanvasRenderingContext2D | null = null;
+/** Largura do texto em Times New Roman com corpo 1 pt. */
+function medir(t: string): number {
+  if (!medidor) medidor = document.createElement("canvas").getContext("2d");
+  if (!medidor) return 0;
+  medidor.font = "100px 'Times New Roman', 'Liberation Serif', Tinos, serif";
+  return medidor.measureText(t).width / 100;
+}
+
 function linhasDoOcr(data: unknown, alturaPt: number): { linhas: LinhaPdf[]; baixas: number; total: number } {
   const d = data as {
     blocks?: { paragraphs?: { lines?: { words?: PalavraOcr[]; bbox: PalavraOcr["bbox"] }[] }[] }[];
@@ -416,8 +424,17 @@ function linhasDoOcr(data: unknown, alturaPt: number): { linhas: LinhaPdf[]; bai
       for (const l of p.lines ?? []) {
         const palavras = (l.words ?? []).filter((w) => w.text.trim());
         if (!palavras.length) continue;
-        const hPt = (l.bbox.y1 - l.bbox.y0) / ESCALA;
-        const tamanho = Math.min(28, Math.max(7, Math.round((hPt / 1.28) * 2) / 2));
+        const alturas = palavras.map((w) => (w.bbox.y1 - w.bbox.y0) / ESCALA).sort((a, b) => a - b);
+        const hMed = alturas[Math.floor(alturas.length / 2)] || 10;
+        // descarta "letras" que na verdade são desenhos (logo lido como "O")
+        const limpas = palavras.filter((w) => !(w.confidence < 45 && (w.bbox.y1 - w.bbox.y0) / ESCALA > hMed * 1.8));
+        if (!limpas.length) continue;
+        palavras.length = 0;
+        palavras.push(...limpas);
+        const largura = (palavras[palavras.length - 1].bbox.x1 - palavras[0].bbox.x0) / ESCALA;
+        const textoLinha = palavras.map((w) => w.text).join(" ");
+        const medido = medir(textoLinha);
+        const tamanho = Math.min(36, Math.max(6, Math.round((medido > 0 ? largura / medido : hMed / 0.75) * 2) / 2));
         const trechos: TrechoR[] = [];
         for (const w of palavras) {
           total++;
@@ -892,7 +909,7 @@ function montarArea(
       const antes = Math.max(0, topo(grupo[0], H) - cursor);
       if (antes > 2) saida.push(new Paragraph({ spacing: { before: 0, after: 0, line: Math.round(Math.min(antes, 300) * TWIP), lineRule: "exact" as never }, children: [] }));
       saida.push(tabelaDoGrupo(grupo, tabela.colunas, area));
-      cursor = pe(grupo[grupo.length - 1], H);
+      cursor = topo(grupo[0], H) + grupo.reduce((acc, l) => acc + Math.max(l.tamanho * 1.15 + 1, 0), 0);
       while (i < restantes.length && restantes[i].tipo === "linha" && (idxLinha.get((restantes[i] as { linha: LinhaPdf }).linha) ?? -1) <= tabela.fim) i++;
       continue;
     }
@@ -917,8 +934,10 @@ function montarArea(
       grupo.push(atual);
       j++;
     }
-    saida.push(paragrafo(grupo, H, area, cursor, flutuantes.get(grupo[0]) ?? [], numeroPagina, larg));
-    cursor = pe(grupo[grupo.length - 1], H);
+    const feito = paragrafo(grupo, H, area, cursor, flutuantes.get(grupo[0]) ?? [], numeroPagina, larg);
+    saida.push(feito.p);
+    // avança pela altura que o Word vai usar (evita que o texto "escorregue" para a página seguinte)
+    cursor = Math.max(cursor, topo(grupo[0], H)) + feito.altura;
     i = j;
   }
   void lay;
@@ -933,7 +952,7 @@ function paragrafo(
   flut: Elemento[],
   numeroPagina: { atual?: string; total?: string } | undefined,
   larg: number,
-): Paragraph {
+): { p: Paragraph; altura: number } {
   const primeira = grupo[0];
   const tam = mediana(grupo.map((l) => l.tamanho)) || primeira.tamanho;
   const saltos: number[] = [];
@@ -971,7 +990,8 @@ function paragrafo(
     children.push(...runs(l, numeroPagina));
   });
 
-  return new Paragraph({
+  const altura = grupo.length * multiplo * tam * 1.15;
+  const p = new Paragraph({
     alignment: alinhamento,
     spacing: {
       before: Math.round(Math.min(antes, 500) * TWIP),
@@ -988,6 +1008,7 @@ function paragrafo(
         },
     children,
   });
+  return { p, altura };
 }
 
 function tabelaDoGrupo(grupo: LinhaPdf[], colunas: number[], area: { x0: number; x1: number }): Table {
@@ -1162,7 +1183,10 @@ export async function pdfParaWordEstruturado(
         (anterior.properties as { page: typeof papel }).page.size.width === papel.size.width &&
         (anterior.properties as { page: typeof papel }).page.size.height === papel.size.height;
       if (mesmoPapel) {
-        anterior.children.push(new Paragraph({ children: [new PageBreak()] }), ...children);
+        anterior.children.push(
+          new Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 0, line: 20, lineRule: "exact" as never }, children: [] }),
+          ...children,
+        );
       } else {
         secoes.push({ properties: { type: tipoSecao, page: papel }, children });
       }
