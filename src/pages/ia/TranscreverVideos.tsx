@@ -37,8 +37,14 @@ import {
   cancelarTranscricao,
   iniciarTranscricao,
   tentarNovamente,
+  reprocessarParte,
+  pausarTranscricao,
+  continuarTranscricao,
+  carregarPartes,
+  formatarVelocidade,
   type JobRow,
   type ParteJob,
+  type PartePersistida,
 } from "@/lib/transcricaoJob";
 
 import {
@@ -61,8 +67,8 @@ import {
 } from "lucide-react";
 
 const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
-const MAX_SECONDS = 3 * 60 * 60; // 3 horas
-const MAX_PARTES = 3; // vídeo longo dividido em até 3 partes de ~1 hora
+const MAX_SECONDS = 4 * 60 * 60; // 4 horas
+const MAX_PARTES = 1; // um único arquivo: a divisão é automática
 const ACCEPT =
   ".mp4,.mov,.avi,.mkv,.webm,.mpeg,.mpg,.mp3,.wav,.m4a,.aac,.ogg,video/*,audio/*";
 
@@ -118,7 +124,7 @@ function hhmmss(totalSeconds: number) {
 export default function TranscreverVideos() {
   const [files, setFiles] = useState<File[]>([]);
   const [duracoes, setDuracoes] = useState<number[]>([]);
-  const [modoPartes, setModoPartes] = useState(false);
+  const modoPartes = false; // o arquivo é único: a divisão em partes é automática
   const [instrucoes, setInstrucoes] = useState("");
   const [timestamps, setTimestamps] = useState("nenhum");
   const [transcricao, setTranscricao] = useState("");
@@ -133,13 +139,24 @@ export default function TranscreverVideos() {
   const [erroJob, setErroJob] = useState<string | null>(null);
   const [partesJob, setPartesJob] = useState<ParteJob[]>([]);
   const [inicioJob, setInicioJob] = useState<number | null>(null);
+  const [partesDetalhe, setPartesDetalhe] = useState<PartePersistida[]>([]);
+  const [pausado, setPausado] = useState(false);
+  const [envio, setEnvio] = useState<{
+    parte: number;
+    total: number;
+    pct: number;
+    velocidade: number;
+    restanteSegundos: number;
+  } | null>(null);
 
   const duracaoTotal = duracoes.reduce((s, d) => s + (d || 0), 0);
   const tamanhoTotal = files.reduce((s, f) => s + f.size, 0);
 
   // Progresso por trecho e tempo restante estimado
-  const trechosFeitos = partesJob.filter((p) => typeof p.texto === "string").length;
-  const trechosTotal = partesJob.length;
+  const trechosFeitos = partesDetalhe.length
+    ? partesDetalhe.filter((p) => p.status === "concluida").length
+    : partesJob.filter((p) => typeof p.texto === "string").length;
+  const trechosTotal = partesDetalhe.length || partesJob.length;
   const restanteSegundos =
     inicioJob && trechosFeitos > 0 && trechosTotal > trechosFeitos
       ? Math.round(
@@ -166,6 +183,31 @@ export default function TranscreverVideos() {
   };
   useEffect(() => {
     carregarHistorico();
+  }, []);
+
+  // Se o usuário fechou a página, ao voltar encontra o trabalho em andamento.
+  useEffect(() => {
+    let ativo = true;
+    (async () => {
+      const { data } = await supabase
+        .from("transcricao_jobs")
+        .select("id,status,arquivo_nome")
+        .in("status", ["extraindo_audio", "enviando", "transcrevendo", "organizando", "pausado", "erro"])
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const job = data?.[0];
+      if (!ativo || !job) return;
+      setJobId(job.id as string);
+      setInicioJob(Date.now());
+      if (job.status !== "erro" && job.status !== "pausado") setRodando(true);
+      toast({
+        title: "Transcrição em andamento",
+        description: `${job.arquivo_nome} — acompanhando de onde parou.`,
+      });
+    })();
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   /** Ordena por nome de forma natural: parte1, parte2, parte10 (e não parte1, parte10, parte2). */
@@ -268,6 +310,7 @@ export default function TranscreverVideos() {
       if (job.transcricao) setTranscricao(job.transcricao);
       if (job.modelo) setModelo(job.modelo);
       if (Array.isArray(job.partes)) setPartesJob(job.partes as ParteJob[]);
+      setPausado(Boolean(job.pausado));
 
       if (job.status === "concluido") {
         setRodando(false);
@@ -293,6 +336,9 @@ export default function TranscreverVideos() {
         setProgresso(0);
         setJobId(null);
         toast({ title: "Transcrição cancelada" });
+      } else if (job.status === "pausado") {
+        setRodando(false);
+        setFase("Pausado");
       } else {
         setRodando(true);
       }
@@ -302,11 +348,12 @@ export default function TranscreverVideos() {
       const { data } = await supabase
         .from("transcricao_jobs")
         .select(
-          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes"
+          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes,pausado,fase"
         )
         .eq("id", jobId)
         .maybeSingle();
       if (data) aplicar(data as unknown as JobRow);
+      setPartesDetalhe(await carregarPartes(jobId));
     };
 
     const canal = supabase
@@ -315,6 +362,13 @@ export default function TranscreverVideos() {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "transcricao_jobs", filter: `id=eq.${jobId}` },
         (payload) => aplicar(payload.new as unknown as JobRow)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "transcricao_partes", filter: `job_id=eq.${jobId}` },
+        async () => {
+          if (ativo) setPartesDetalhe(await carregarPartes(jobId));
+        }
       )
       .subscribe();
 
@@ -339,7 +393,7 @@ export default function TranscreverVideos() {
     setInicioJob(Date.now());
     setFase("Preparando o envio");
     try {
-      const id = await iniciarTranscricao(modoPartes ? files : files[0], {
+      const id = await iniciarTranscricao(files[0], {
         instrucoes,
         timestamps,
         duracao: duracaoTotal,
@@ -348,8 +402,11 @@ export default function TranscreverVideos() {
           setFase(msg);
           setProgresso(p);
         },
+        onEnvio: (p) => setEnvio(p),
+        onJobCriado: (id) => setJobId(id),
       });
       setJobId(id);
+      setEnvio(null);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Erro desconhecido";
       setRodando(false);
@@ -471,33 +528,18 @@ export default function TranscreverVideos() {
                 <div>
                   <h3 className="font-semibold text-sm leading-tight">Envie um vídeo ou áudio</h3>
                   <p className="text-[11px] text-muted-foreground">
-                    MP4, MOV, AVI, MKV, WEBM, MPEG, MP3, WAV, M4A, AAC, OGG — até 2 GB / 3 horas.
+                    MP4, MOV, AVI, MKV, WEBM, MPEG, MP3, WAV, M4A, AAC, OGG — até 2 GB / 4 horas.
                   </p>
                 </div>
               </div>
 
-              {/* Vídeo longo dividido em partes */}
-              <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/20 p-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-primary"
-                  checked={modoPartes}
-                  disabled={rodando}
-                  onChange={(e) => {
-                    setModoPartes(e.target.checked);
-                    setFiles([]);
-                    setDuracoes([]);
-                  }}
-                />
-                <span>
-                  <span className="text-sm font-medium">Vídeo longo dividido em partes</span>
-                  <span className="block text-[11px] text-muted-foreground">
-                    Envie até {MAX_PARTES} partes do mesmo vídeo (cerca de 1 hora cada). A intranet
-                    transcreve cada parte, junta os textos na ordem e remove trechos repetidos —
-                    você recebe uma única transcrição.
-                  </span>
-                </span>
-              </label>
+              <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
+                <p className="text-sm font-medium">Envie um único vídeo ou áudio de até 4 horas</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  O sistema dividirá o arquivo automaticamente e entregará a transcrição por partes,
+                  conforme cada trecho for concluído.
+                </p>
+              </div>
 
               {files.length ? (
                 <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
@@ -583,8 +625,20 @@ export default function TranscreverVideos() {
                       <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                         <Loader2 className="w-3 h-3 animate-spin" /> {fase ?? "Processando"}{" "}
                         {progresso}%
-                        {trechosTotal > 0 ? ` · ${trechosFeitos}/${trechosTotal} trechos` : ""}
+                        {trechosTotal > 0 ? ` · ${trechosFeitos}/${trechosTotal} partes` : ""}
                         {restanteSegundos ? ` · faltam ~${formatDuration(restanteSegundos)}` : ""}
+                      </p>
+                      {envio && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Enviando parte {envio.parte} — {envio.pct}%
+                          {envio.velocidade ? ` · ${formatarVelocidade(envio.velocidade)}` : ""}
+                          {envio.restanteSegundos
+                            ? ` · faltam ~${formatDuration(envio.restanteSegundos)}`
+                            : ""}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-muted-foreground">
+                        Você pode sair desta página. O processamento continuará em segundo plano.
                       </p>
                     </div>
                   )}
@@ -634,6 +688,101 @@ export default function TranscreverVideos() {
                 }}
               />
 
+              {partesDetalhe.length > 0 && (
+                <div className="rounded-xl border border-border/60 divide-y divide-border/50">
+                  <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
+                    Partes ({partesDetalhe.filter((p) => p.status === "concluida").length} de{" "}
+                    {partesDetalhe.length} concluídas)
+                  </div>
+                  {partesDetalhe.map((p) => (
+                    <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                      <span className="text-xs font-medium w-20">Parte {p.indice + 1}</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {hhmmss(p.inicio_segundos || 0)}
+                        {p.fim_segundos ? ` – ${hhmmss(p.fim_segundos)}` : ""}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] rounded-full ${
+                          p.status === "concluida"
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            : p.status === "erro"
+                              ? "border-destructive/30 bg-destructive/10 text-destructive"
+                              : p.status === "transcrevendo"
+                                ? "border-primary/30 bg-primary/10 text-primary"
+                                : ""
+                        }`}
+                      >
+                        {p.status === "concluida"
+                          ? "concluída"
+                          : p.status === "transcrevendo"
+                            ? "transcrevendo"
+                            : p.status === "erro"
+                              ? "erro"
+                              : "aguardando"}
+                      </Badge>
+                      <div className="ml-auto flex items-center gap-1">
+                        {p.texto && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 text-[11px]"
+                              onClick={() => setTranscricao(p.texto ?? "")}
+                            >
+                              Ver
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              aria-label={`Copiar parte ${p.indice + 1}`}
+                              onClick={() => {
+                                navigator.clipboard.writeText(p.texto ?? "");
+                                toast({ title: `Parte ${p.indice + 1} copiada` });
+                              }}
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7"
+                              aria-label={`Baixar parte ${p.indice + 1}`}
+                              onClick={() => {
+                                const blob = new Blob([p.texto ?? ""], {
+                                  type: "text/plain;charset=utf-8",
+                                });
+                                const a = document.createElement("a");
+                                a.href = URL.createObjectURL(blob);
+                                a.download = stampFileName(`transcricao-parte-${p.indice + 1}`, "txt");
+                                a.click();
+                                URL.revokeObjectURL(a.href);
+                              }}
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </Button>
+                          </>
+                        )}
+                        {p.status === "erro" && jobId && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-[11px]"
+                            onClick={() => reprocessarParte(jobId, p.indice)}
+                          >
+                            Tentar novamente
+                          </Button>
+                        )}
+                      </div>
+                      {p.erro && (
+                        <p className="w-full text-[11px] text-destructive">{p.erro}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
                   Instruções (opcional)
@@ -669,10 +818,31 @@ export default function TranscreverVideos() {
                 <Button variant="ghost" size="sm" onClick={limpar} disabled={rodando || !files.length}>
                   <Trash2 className="w-4 h-4 mr-1.5" /> Limpar
                 </Button>
-                {rodando ? (
-                  <Button size="sm" variant="destructive" className="ml-auto" onClick={cancelar}>
-                    <X className="w-4 h-4 mr-1.5" /> Cancelar
-                  </Button>
+                {rodando || (jobId && pausado) ? (
+                  <>
+                    {jobId && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-auto"
+                        onClick={async () => {
+                          if (pausado) {
+                            await continuarTranscricao(jobId);
+                            setPausado(false);
+                            setRodando(true);
+                          } else {
+                            await pausarTranscricao(jobId);
+                            setPausado(true);
+                          }
+                        }}
+                      >
+                        {pausado ? "Continuar" : "Pausar"}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="destructive" onClick={cancelar}>
+                      <X className="w-4 h-4 mr-1.5" /> Cancelar
+                    </Button>
+                  </>
                 ) : erroJob && jobId ? (
                   <Button size="sm" className="ml-auto shadow-sm" onClick={retentar}>
                     <Wand2 className="w-4 h-4 mr-1.5" /> Tentar novamente

@@ -8,6 +8,13 @@
       "when": 1790164451421,
       "tag": "0000_transcricao_partes_longas",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790164950434,
+      "tag": "0001_transcricao_partes_realtime",
+      "breakpoints": true
     }
   ]
 }
