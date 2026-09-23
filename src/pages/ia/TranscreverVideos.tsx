@@ -248,17 +248,9 @@ export default function TranscreverVideos() {
   const aceitarArquivos = async (novos: File[]) => {
     if (!novos.length) return;
     const limite = modoPartes ? MAX_PARTES : 1;
-    const atuais = modoPartes ? files : [];
-    const atuaisDur = modoPartes ? duracoes : [];
-
-    if (atuais.length >= limite) {
-      toast({
-        title: "Limite de partes",
-        description: `Você pode enviar até ${MAX_PARTES} partes do mesmo vídeo.`,
-        variant: "destructive",
-      });
-      return;
-    }
+    // Um arquivo por vez: escolher outro substitui o anterior (em vez de bloquear).
+    const atuais = modoPartes && MAX_PARTES > 1 ? files : [];
+    const atuaisDur = modoPartes && MAX_PARTES > 1 ? duracoes : [];
 
     const aceitos: File[] = [];
     const dur: number[] = [];
