@@ -36,6 +36,7 @@ import {
 import {
   cancelarTranscricao,
   iniciarTranscricao,
+  servidorMidiaOnline,
   tentarNovamente,
   reprocessarParte,
   pausarTranscricao,
@@ -113,7 +114,25 @@ type HistItem = {
   status: string;
   transcricao: string;
   created_at: string;
+  arquivo_original_path?: string | null;
+  transcricao_literal?: string | null;
+  transcricao_revisada?: string | null;
+  segmentos?: { inicio: number; fim: number; texto: string }[] | null;
 };
+
+function srtTempo(t: number) {
+  const ms = Math.max(0, Math.round(t * 1000));
+  const pad = (n: number, l = 2) => String(n).padStart(l, "0");
+  return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor((ms % 3600000) / 60000))}:${pad(
+    Math.floor((ms % 60000) / 1000)
+  )},${pad(ms % 1000, 3)}`;
+}
+
+function gerarSrt(segs: { inicio: number; fim: number; texto: string }[]) {
+  return segs
+    .map((s, i) => `${i + 1}\n${srtTempo(s.inicio)} --> ${srtTempo(s.fim)}\n${s.texto}\n`)
+    .join("\n");
+}
 
 function hhmmss(totalSeconds: number) {
   const s = Math.max(0, Math.round(totalSeconds));
@@ -141,6 +160,12 @@ export default function TranscreverVideos() {
   const [inicioJob, setInicioJob] = useState<number | null>(null);
   const [partesDetalhe, setPartesDetalhe] = useState<PartePersistida[]>([]);
   const [pausado, setPausado] = useState(false);
+  const [totalJob, setTotalJob] = useState(0);
+  const [originalPath, setOriginalPath] = useState<string | null>(null);
+  const [literal, setLiteral] = useState<string | null>(null);
+  const [revisada, setRevisada] = useState<string | null>(null);
+  const [segmentosHist, setSegmentosHist] = useState<{ inicio: number; fim: number; texto: string }[]>([]);
+  const [servidorOnline, setServidorOnline] = useState<boolean | null>(null);
   const [envio, setEnvio] = useState<{
     parte: number;
     total: number;
@@ -156,7 +181,7 @@ export default function TranscreverVideos() {
   const trechosFeitos = partesDetalhe.length
     ? partesDetalhe.filter((p) => p.status === "concluida").length
     : partesJob.filter((p) => typeof p.texto === "string").length;
-  const trechosTotal = partesDetalhe.length || partesJob.length;
+  const trechosTotal = Math.max(partesDetalhe.length, totalJob, partesJob.length);
   const restanteSegundos =
     inicioJob && trechosFeitos > 0 && trechosTotal > trechosFeitos
       ? Math.round(
@@ -172,6 +197,10 @@ export default function TranscreverVideos() {
     return { prontos, total: doArquivo.length, pct: Math.round((prontos / doArquivo.length) * 100) };
   };
 
+
+  useEffect(() => {
+    servidorMidiaOnline().then(setServidorOnline).catch(() => setServidorOnline(false));
+  }, []);
 
   const carregarHistorico = async () => {
     const { data } = await supabase
@@ -311,6 +340,10 @@ export default function TranscreverVideos() {
       if (job.modelo) setModelo(job.modelo);
       if (Array.isArray(job.partes)) setPartesJob(job.partes as ParteJob[]);
       setPausado(Boolean(job.pausado));
+      setTotalJob(Number(job.total_partes) || 0);
+      if (job.processador === "servidor" && job.arquivo_path) setOriginalPath(job.arquivo_path);
+      if (job.transcricao_literal) setLiteral(job.transcricao_literal);
+      setRevisada(job.transcricao_revisada ?? null);
 
       if (job.status === "concluido") {
         setRodando(false);
@@ -348,7 +381,7 @@ export default function TranscreverVideos() {
       const { data } = await supabase
         .from("transcricao_jobs")
         .select(
-          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes,pausado,fase"
+          "id,status,progresso,etapa_msg,transcricao,modelo,erro,total_partes,parte_atual,tempos,partes,pausado,fase,processador,arquivo_path,transcricao_literal,transcricao_revisada"
         )
         .eq("id", jobId)
         .maybeSingle();
@@ -461,6 +494,30 @@ export default function TranscreverVideos() {
     toast({ title: "Copiado para a área de transferência" });
   };
 
+  const segmentosAtuais = partesDetalhe.some((p) => p.segmentos?.length)
+    ? partesDetalhe.flatMap((p) => p.segmentos ?? [])
+    : segmentosHist;
+
+  const baixarSrt = () => {
+    const blob = new Blob([gerarSrt(segmentosAtuais)], { type: "application/x-subrip;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = stampFileName("legenda", "srt");
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const baixarOriginal = async (path: string) => {
+    const { data, error } = await supabase.storage
+      .from("transcricoes-temp")
+      .createSignedUrl(path, 3600, { download: true });
+    if (error || !data) {
+      toast({ title: "Vídeo original indisponível", description: error?.message, variant: "destructive" });
+      return;
+    }
+    window.open(data.signedUrl, "_blank");
+  };
+
   const baixar = (ext: "txt" | "md") => {
     const blob = new Blob([transcricao], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
@@ -534,11 +591,18 @@ export default function TranscreverVideos() {
               </div>
 
               <div className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                <p className="text-sm font-medium">Envie um único vídeo ou áudio de até 4 horas</p>
+                <p className="text-sm font-medium">Envie um vídeo ou áudio de até 4 horas</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  O sistema dividirá o arquivo automaticamente e entregará a transcrição por partes,
-                  conforme cada trecho for concluído.
+                  O sistema fará os cortes automaticamente, transcreverá as partes em paralelo e
+                  entregará uma transcrição completa.
                 </p>
+                {servidorOnline !== null && (
+                  <p className="text-[11px] mt-1.5 text-muted-foreground">
+                    {servidorOnline
+                      ? "Processamento no servidor ativo: depois do envio, pode fechar a página."
+                      : "Servidor de mídia desligado: o áudio será preparado neste computador — mantenha a página aberta até o fim dos cortes."}
+                  </p>
+                )}
               </div>
 
               {files.length ? (
@@ -692,7 +756,12 @@ export default function TranscreverVideos() {
                 <div className="rounded-xl border border-border/60 divide-y divide-border/50">
                   <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
                     Partes ({partesDetalhe.filter((p) => p.status === "concluida").length} de{" "}
-                    {partesDetalhe.length} concluídas)
+                    {trechosTotal} concluídas
+                    {partesDetalhe.some((p) => p.status === "transcrevendo") &&
+                      ` · ${partesDetalhe.filter((p) => p.status === "transcrevendo").length} em processamento`}
+                    {partesDetalhe.some((p) => p.status === "erro") &&
+                      ` · ${partesDetalhe.filter((p) => p.status === "erro").length} com erro`}
+                    )
                   </div>
                   {partesDetalhe.map((p) => (
                     <div key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -954,9 +1023,29 @@ export default function TranscreverVideos() {
                     <DropdownMenuItem onClick={() => baixar("md")}>
                       <FileText className="w-4 h-4 mr-2" /> Markdown
                     </DropdownMenuItem>
+                    {segmentosAtuais.length > 0 && (
+                      <DropdownMenuItem onClick={baixarSrt}>
+                        <FileText className="w-4 h-4 mr-2" /> Legenda SRT
+                      </DropdownMenuItem>
+                    )}
+                    {originalPath && (
+                      <DropdownMenuItem onClick={() => baixarOriginal(originalPath)}>
+                        <Download className="w-4 h-4 mr-2" /> Vídeo original
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
 
+                {revisada && literal && (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => setTranscricao(literal)}>
+                      Literal
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setTranscricao(revisada)}>
+                      Revisada
+                    </Button>
+                  </>
+                )}
                 <Button variant="ghost" size="sm" onClick={copiar} disabled={!transcricao}>
                   <Copy className="w-4 h-4 mr-1.5" /> Copiar
                 </Button>
@@ -999,7 +1088,11 @@ export default function TranscreverVideos() {
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        setTranscricao(h.transcricao);
+                        setTranscricao(h.transcricao_literal || h.transcricao);
+                        setLiteral(h.transcricao_literal ?? null);
+                        setRevisada(h.transcricao_revisada ?? null);
+                        setOriginalPath(h.arquivo_original_path ?? null);
+                        setSegmentosHist(Array.isArray(h.segmentos) ? h.segmentos : []);
                         setModelo(h.modelo);
                         toast({ title: "Transcrição carregada no editor" });
                       }}
