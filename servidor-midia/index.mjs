@@ -138,6 +138,7 @@ async function enviarParte(jobId, p, arquivo, prontas) {
 async function processar({ job, url, pular }) {
   jobAtual = job.id;
   const dir = await mkdtemp(join(tmpdir(), "transcricao-"));
+  let cancelado = false;
   const renovar = setInterval(async () => {
     try {
       const r = await api("renovar", { job_id: job.id });
@@ -146,7 +147,6 @@ async function processar({ job, url, pular }) {
       console.error("renovar", e.message);
     }
   }, 60_000);
-  let cancelado = false;
   try {
     console.log(`[job ${job.id}] sondando ${job.arquivo_nome}`);
     const s = await sondar(url);
