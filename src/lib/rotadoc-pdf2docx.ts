@@ -284,14 +284,14 @@ function detectarGutter(itens: ItemTexto[], largura: number): number | null {
   let melhor: { ini: number; fim: number } | null = null;
   let ini = -1;
   for (let b = Math.floor(largura * 0.3); b <= Math.ceil(largura * 0.7); b++) {
-    if (bins[b] <= 2) {
+    if (bins[b] <= 1) {
       if (ini < 0) ini = b;
     } else if (ini >= 0) {
       if (!melhor || b - ini > melhor.fim - melhor.ini) melhor = { ini, fim: b };
       ini = -1;
     }
   }
-  if (!melhor || melhor.fim - melhor.ini < 9) return null;
+  if (!melhor || melhor.fim - melhor.ini < 16) return null;
   const g = (melhor.ini + melhor.fim) / 2;
   const esq = validos.filter((i) => (i.transform?.[4] ?? 0) + (i.width ?? 0) <= g).length;
   const dir = validos.filter((i) => (i.transform?.[4] ?? 0) >= g).length;
