@@ -427,7 +427,10 @@ function linhasDoOcr(data: unknown, alturaPt: number): { linhas: LinhaPdf[]; bai
         const alturas = palavras.map((w) => (w.bbox.y1 - w.bbox.y0) / ESCALA).sort((a, b) => a - b);
         const hMed = alturas[Math.floor(alturas.length / 2)] || 10;
         // descarta "letras" que na verdade são desenhos (logo lido como "O")
-        const limpas = palavras.filter((w) => !(w.confidence < 45 && (w.bbox.y1 - w.bbox.y0) / ESCALA > hMed * 1.8));
+        const limpas = palavras.filter((w) => {
+          const h = (w.bbox.y1 - w.bbox.y0) / ESCALA;
+          return !((w.confidence < 45 && h > hMed * 1.8) || (w.text.trim().length === 1 && palavras.length > 1 && h > hMed * 1.5));
+        });
         if (!limpas.length) continue;
         palavras.length = 0;
         palavras.push(...limpas);
@@ -461,6 +464,15 @@ function linhasDoOcr(data: unknown, alturaPt: number): { linhas: LinhaPdf[]; bai
           texto: trechos.map((t) => t.texto).join("").replace(/\s{2,}/g, " ").trim(),
           trechos,
         });
+      }
+  // linhas justificadas "esticam" a medida; alinha ao corpo predominante da página
+  const tams = linhas.filter((l) => l.texto.length >= 30).map((l) => l.tamanho).sort((a, b) => a - b);
+  const med = tams[Math.floor(tams.length / 2)];
+  if (med)
+    for (const l of linhas)
+      if (Math.abs(l.tamanho - med) / med < 0.3) {
+        l.tamanho = med;
+        for (const t of l.trechos) t.tamanho = med;
       }
   linhas.sort((a, b) => b.base - a.base);
   return { linhas, baixas, total };
