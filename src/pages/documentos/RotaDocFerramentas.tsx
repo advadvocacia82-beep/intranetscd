@@ -569,30 +569,13 @@ export default function RotaDocFerramentas() {
       case "pdf-word":
         return (
           <div className="space-y-2">
-            <Label>Tipo de conversão</Label>
-            <Select value={modoWord} onValueChange={(v) => setModoWord(v as ops.ModoPdfWord)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="fiel">Cópia fiel — recomendada</SelectItem>
-                <SelectItem value="editavel">Word editável — texto que você pode alterar</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label>Word editável</Label>
             <p className="text-xs text-muted-foreground">
-              A cópia fiel mantém cada página igual ao PDF. O Word editável reconstrói o texto com negrito, itálico, fonte,
-              tabelas e timbre; se ficar diferente do original, avisamos e você escolhe se quer usar. OCR só em páginas escaneadas.
+              O texto vira parágrafos, títulos, listas, tabelas e colunas editáveis, com a mesma fonte, tamanho,
+              negrito e itálico. Logotipos, brasões, carimbos e assinaturas ficam como imagens no lugar certo.
+              Páginas escaneadas passam por reconhecimento de texto, e palavras incertas ficam marcadas em amarelo
+              para revisão. Nenhuma página vira imagem inteira.
             </p>
-            {modoWord === "editavel" && (
-              <div className="flex items-start justify-between gap-3 rounded-xl border p-3">
-                <div>
-                  <Label className="text-sm">Separar timbre e rodapé</Label>
-                  <p className="text-xs text-muted-foreground">
-                    Coloca a logomarca do topo e a faixa de contatos do pé nas áreas de cabeçalho e rodapé do Word.
-                    Desligue se o documento não tiver timbre.
-                  </p>
-                </div>
-                <Switch checked={detectarTimbre} onCheckedChange={setDetectarTimbre} />
-              </div>
-            )}
             <p className="text-xs text-amber-600">
               A conversão cria outro arquivo. Assinaturas digitais, como Gov.br, podem perder a validade criptográfica.
             </p>

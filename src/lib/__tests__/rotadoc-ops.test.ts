@@ -184,14 +184,13 @@ describe("operações de PDF (arquivos reais)", () => {
     expect(zip.blob.size).toBeGreaterThan(0);
   });
 
-  it.runIf(typeof Worker !== "undefined")("PDF para Word usa Cópia fiel por padrão e preserva uma seção por página", async () => {
+  it.runIf(typeof Worker !== "undefined")("PDF para Word gera texto editável, sem páginas como imagem", async () => {
     const f = await criarPdf(2, { nome: "procuracao.pdf" });
     const resultado = await pdfToWord(f);
     expect(resultado.name).toBe("procuracao_convertido.docx");
-    expect(resultado.nota).toMatch(/Cópia fiel validada com 2 página/);
     const zip = await JSZip.loadAsync(await resultado.blob.arrayBuffer());
     const xml = await zip.file("word/document.xml")?.async("string");
-    expect((xml?.match(/<w:sectPr[\s>]/g) ?? [])).toHaveLength(2);
+    expect(xml).not.toMatch(/pagina-\d+\.png/);
     expect(xml).toContain("Página 1");
     expect(xml).toContain("Página 2");
   });
