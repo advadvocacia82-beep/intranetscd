@@ -153,8 +153,10 @@ export default function TranscreverVideos() {
   const tamanhoTotal = files.reduce((s, f) => s + f.size, 0);
 
   // Progresso por trecho e tempo restante estimado
-  const trechosFeitos = partesJob.filter((p) => typeof p.texto === "string").length;
-  const trechosTotal = partesJob.length;
+  const trechosFeitos = partesDetalhe.length
+    ? partesDetalhe.filter((p) => p.status === "concluida").length
+    : partesJob.filter((p) => typeof p.texto === "string").length;
+  const trechosTotal = partesDetalhe.length || partesJob.length;
   const restanteSegundos =
     inicioJob && trechosFeitos > 0 && trechosTotal > trechosFeitos
       ? Math.round(
