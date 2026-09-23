@@ -14285,12 +14285,18 @@ export type Database = {
       }
       transcricao_jobs: {
         Row: {
+          arquivo_formato: string | null
           arquivo_nome: string
           arquivo_path: string | null
           arquivo_tamanho: number | null
           cancelado: boolean
           concluido_at: string | null
           concorrencia: number
+          corte_concluido_at: string | null
+          corte_iniciado_at: string | null
+          corte_lease_ate: string | null
+          corte_tentativas: number
+          corte_worker: string | null
           created_at: string
           duracao_segundos: number | null
           erro: string | null
@@ -14306,24 +14312,35 @@ export type Database = {
           parte_atual: number
           partes: Json
           pausado: boolean
+          processador: string
           progresso: number
+          segmento_segundos: number | null
           status: string
+          tem_audio: boolean | null
           tempos: Json
           tentativas: number
           timestamps_modo: string
           total_partes: number
           transcricao: string | null
+          transcricao_literal: string | null
+          transcricao_revisada: string | null
           updated_at: string
           upload_bytes: number | null
           user_id: string
         }
         Insert: {
+          arquivo_formato?: string | null
           arquivo_nome: string
           arquivo_path?: string | null
           arquivo_tamanho?: number | null
           cancelado?: boolean
           concluido_at?: string | null
           concorrencia?: number
+          corte_concluido_at?: string | null
+          corte_iniciado_at?: string | null
+          corte_lease_ate?: string | null
+          corte_tentativas?: number
+          corte_worker?: string | null
           created_at?: string
           duracao_segundos?: number | null
           erro?: string | null
@@ -14339,24 +14356,35 @@ export type Database = {
           parte_atual?: number
           partes?: Json
           pausado?: boolean
+          processador?: string
           progresso?: number
+          segmento_segundos?: number | null
           status?: string
+          tem_audio?: boolean | null
           tempos?: Json
           tentativas?: number
           timestamps_modo?: string
           total_partes?: number
           transcricao?: string | null
+          transcricao_literal?: string | null
+          transcricao_revisada?: string | null
           updated_at?: string
           upload_bytes?: number | null
           user_id: string
         }
         Update: {
+          arquivo_formato?: string | null
           arquivo_nome?: string
           arquivo_path?: string | null
           arquivo_tamanho?: number | null
           cancelado?: boolean
           concluido_at?: string | null
           concorrencia?: number
+          corte_concluido_at?: string | null
+          corte_iniciado_at?: string | null
+          corte_lease_ate?: string | null
+          corte_tentativas?: number
+          corte_worker?: string | null
           created_at?: string
           duracao_segundos?: number | null
           erro?: string | null
@@ -14372,16 +14400,45 @@ export type Database = {
           parte_atual?: number
           partes?: Json
           pausado?: boolean
+          processador?: string
           progresso?: number
+          segmento_segundos?: number | null
           status?: string
+          tem_audio?: boolean | null
           tempos?: Json
           tentativas?: number
           timestamps_modo?: string
           total_partes?: number
           transcricao?: string | null
+          transcricao_literal?: string | null
+          transcricao_revisada?: string | null
           updated_at?: string
           upload_bytes?: number | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      transcricao_media_workers: {
+        Row: {
+          info: Json | null
+          job_atual: string | null
+          ultimo_sinal: string
+          versao: string | null
+          worker_id: string
+        }
+        Insert: {
+          info?: Json | null
+          job_atual?: string | null
+          ultimo_sinal?: string
+          versao?: string | null
+          worker_id: string
+        }
+        Update: {
+          info?: Json | null
+          job_atual?: string | null
+          ultimo_sinal?: string
+          versao?: string | null
+          worker_id?: string
         }
         Relationships: []
       }
@@ -14399,8 +14456,10 @@ export type Database = {
           modelo: string | null
           overlap_segundos: number
           path: string
+          segmentos: Json | null
           segundos: number | null
           status: string
+          tamanho_bytes: number | null
           tentativas: number
           texto: string | null
           updated_at: string
@@ -14419,8 +14478,10 @@ export type Database = {
           modelo?: string | null
           overlap_segundos?: number
           path: string
+          segmentos?: Json | null
           segundos?: number | null
           status?: string
+          tamanho_bytes?: number | null
           tentativas?: number
           texto?: string | null
           updated_at?: string
@@ -14439,8 +14500,10 @@ export type Database = {
           modelo?: string | null
           overlap_segundos?: number
           path?: string
+          segmentos?: Json | null
           segundos?: number | null
           status?: string
+          tamanho_bytes?: number | null
           tentativas?: number
           texto?: string | null
           updated_at?: string
@@ -14459,6 +14522,7 @@ export type Database = {
       transcricoes_historico: {
         Row: {
           arquivo_nome: string
+          arquivo_original_path: string | null
           arquivo_tamanho: number | null
           created_at: string
           duracao_segundos: number | null
@@ -14467,15 +14531,19 @@ export type Database = {
           job_id: string | null
           modelo: string | null
           palavras: number | null
+          segmentos: Json | null
           status: string
           tempo_processamento_segundos: number | null
           timestamps_modo: string | null
           transcricao: string
+          transcricao_literal: string | null
+          transcricao_revisada: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           arquivo_nome: string
+          arquivo_original_path?: string | null
           arquivo_tamanho?: number | null
           created_at?: string
           duracao_segundos?: number | null
@@ -14484,15 +14552,19 @@ export type Database = {
           job_id?: string | null
           modelo?: string | null
           palavras?: number | null
+          segmentos?: Json | null
           status?: string
           tempo_processamento_segundos?: number | null
           timestamps_modo?: string | null
           transcricao?: string
+          transcricao_literal?: string | null
+          transcricao_revisada?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           arquivo_nome?: string
+          arquivo_original_path?: string | null
           arquivo_tamanho?: number | null
           created_at?: string
           duracao_segundos?: number | null
@@ -14501,10 +14573,13 @@ export type Database = {
           job_id?: string | null
           modelo?: string | null
           palavras?: number | null
+          segmentos?: Json | null
           status?: string
           tempo_processamento_segundos?: number | null
           timestamps_modo?: string | null
           transcricao?: string
+          transcricao_literal?: string | null
+          transcricao_revisada?: string | null
           updated_at?: string
           user_id?: string
         }
