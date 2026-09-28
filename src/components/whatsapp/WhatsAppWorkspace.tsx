@@ -2430,3 +2430,12 @@ export default function WhatsAppWorkspace({
     </ConfigCtx.Provider>
   );
 }
+
+/** Botão "Conectar WhatsApp Comercial" (QR Code) reutilizável fora do workspace. */
+export function ConectarWhatsAppComercial() {
+  return (
+    <ConfigCtx.Provider value={WA_COMERCIAL}>
+      <ConectarWhatsAppButton />
+    </ConfigCtx.Provider>
+  );
+}
