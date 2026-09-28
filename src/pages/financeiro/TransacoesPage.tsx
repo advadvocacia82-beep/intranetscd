@@ -69,7 +69,6 @@ import { resolveCustomerName } from "@/lib/customer-name";
 import { openAsaasBankSlipPdf, CobrancaBloqueadaError } from "@/lib/asaas-pdf";
 import { exportToPDF, exportToCSV, type ExportColumn } from "@/lib/export-utils";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
-import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
 import InconsistenciasFinanceiras from "@/components/financeiro/InconsistenciasFinanceiras";
 import SyncStatusHeader from "@/components/financeiro/SyncStatusHeader";
 import { obterCobrancaParaImpressao, CobrancaInvalidaError } from "@/lib/asaas-cobranca";
