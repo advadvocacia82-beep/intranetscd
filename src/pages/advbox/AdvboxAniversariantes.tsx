@@ -24,6 +24,7 @@ import { BirthdayAutomationPanel } from "@/components/advbox/BirthdayAutomationP
 import { Activity } from "lucide-react";
 import { maskPhone, unmask } from "@/lib/masks";
 import { addDays } from "date-fns";
+import { ConectarWhatsAppComercial } from "@/components/whatsapp/WhatsAppWorkspace";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -982,6 +983,7 @@ export default function AdvboxAniversariantes() {
             {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             Envio Automático
           </Button>
+          <ConectarWhatsAppComercial />
           <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
         </div>
       </div>
