@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { MessageCircle, Send, CheckCircle2 } from "lucide-react";
+import { Mail, Send, CheckCircle2 } from "lucide-react";
 import { publicAppUrl } from "@/config/publicAppUrl";
 
 interface Props {
@@ -20,47 +20,36 @@ interface Props {
 }
 
 export default function ForgotPasswordDialog({ open, onOpenChange }: Props) {
-  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState<{ maskedPhone?: string } | null>(null);
+  const [sent, setSent] = useState(false);
   const { toast } = useToast();
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identifier.trim()) {
-      toast({ variant: "destructive", title: "Informe seu e-mail ou CPF." });
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      toast({ variant: "destructive", title: "Informe um e-mail válido." });
       return;
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke(
-        "send-password-reset-wa",
-        {
-          body: {
-            identifier: identifier.trim(),
-            redirectTo: `${publicAppUrl()}/auth/reset-password`,
-          },
-        },
-      );
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: `${publicAppUrl()}/auth/reset-password`,
+      });
       if (error) {
-        const ctx = (error as any).context;
-        const details = ctx?.text ? await ctx.text().catch(() => "") : error.message;
-        toast({ variant: "destructive", title: "Erro", description: details || error.message });
+        toast({ variant: "destructive", title: "Não foi possível enviar", description: error.message });
         return;
       }
-      if ((data as any)?.error) {
-        toast({ variant: "destructive", title: "Erro", description: (data as any).error });
-        return;
-      }
-      setSent({ maskedPhone: (data as any)?.maskedPhone });
+      setSent(true);
     } finally {
       setLoading(false);
     }
   };
 
   const reset = () => {
-    setIdentifier("");
-    setSent(null);
+    setEmail("");
+    setSent(false);
   };
 
   return (
@@ -74,11 +63,11 @@ export default function ForgotPasswordDialog({ open, onOpenChange }: Props) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display">
-            <MessageCircle className="h-5 w-5 text-primary" />
-            Recuperar senha via WhatsApp
+            <Mail className="h-5 w-5 text-primary" />
+            Recuperar senha
           </DialogTitle>
           <DialogDescription>
-            Enviaremos o link de redefinição pelo WhatsApp oficial do escritório.
+            Enviaremos um link seguro para o e-mail cadastrado.
           </DialogDescription>
         </DialogHeader>
 
@@ -90,11 +79,7 @@ export default function ForgotPasswordDialog({ open, onOpenChange }: Props) {
             <div>
               <p className="font-medium">Link enviado!</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Confira seu WhatsApp
-                {sent.maskedPhone ? (
-                  <> em <strong>{sent.maskedPhone}</strong></>
-                ) : null}
-                . O link é válido por 1 hora.
+                Confira sua caixa de entrada e a pasta de spam. O link é válido por 1 hora.
               </p>
             </div>
             <Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>
@@ -104,15 +89,18 @@ export default function ForgotPasswordDialog({ open, onOpenChange }: Props) {
         ) : (
           <form onSubmit={handleSend} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">E-mail ou CPF cadastrado</Label>
+              <Label className="text-sm font-medium">E-mail cadastrado</Label>
               <Input
                 autoFocus
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="seu@email.com ou 000.000.000-00"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="seu@email.com"
+                required
               />
               <p className="text-xs text-muted-foreground">
-                O link será enviado para o WhatsApp que consta no seu cadastro.
+                Use o mesmo e-mail informado no cadastro da intranet.
               </p>
             </div>
             <div className="flex gap-2 justify-end">

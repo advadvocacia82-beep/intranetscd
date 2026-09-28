@@ -15,20 +15,26 @@ export default function ResetPassword() {
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
+  const [invalidLink, setInvalidLink] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Supabase entrega o token via hash/query — o SDK captura automaticamente
-    // e dispara PASSWORD_RECOVERY em onAuthStateChange.
+    let recoveryDetected = false;
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
+      if (event === "PASSWORD_RECOVERY") {
+        recoveryDetected = true;
+        setReady(true);
+        setInvalidLink(false);
+      }
     });
-    // Fallback: se já há sessão de recovery
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
+    const timer = window.setTimeout(() => {
+      if (!recoveryDetected) setInvalidLink(true);
+    }, 5000);
+    return () => {
+      window.clearTimeout(timer);
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -71,7 +77,14 @@ export default function ResetPassword() {
           </p>
         </div>
 
-        {!ready ? (
+        {invalidLink ? (
+          <div className="space-y-4 py-6 text-center">
+            <p className="text-sm text-destructive">Este link expirou ou já foi utilizado.</p>
+            <Button type="button" variant="outline" className="w-full" onClick={() => navigate("/auth", { replace: true })}>
+              Solicitar outro link
+            </Button>
+          </div>
+        ) : !ready ? (
           <div className="text-center py-8 text-sm text-muted-foreground">
             <div className="h-6 w-6 mx-auto animate-spin rounded-full border-2 border-primary border-t-transparent mb-3" />
             Validando link de recuperação...
