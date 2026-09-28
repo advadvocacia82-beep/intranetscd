@@ -245,6 +245,34 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ── TRAVA DE CARNÊ DUPLICADO ───────────────────────────────────────────────
+  // Carnês não gravam idempotency_key (cada parcela tem seu próprio payment).
+  // Antes de criar outro parcelamento, procura um carnê ATIVO do mesmo CPF com
+  // a mesma 1ª data e o mesmo valor de parcela. Se existir, não cria outro.
+  if (Number(installment_count) > 1 && cpfDigitsTrava) {
+    const valorParcela = Number(installment_value ?? value);
+    const { data: existentes } = await service
+      .from("asaas_charges")
+      .select("asaas_id, status, value, due_date, raw_payload")
+      .eq("customer_cpf_cnpj", cpfDigitsTrava)
+      .eq("due_date", due_date)
+      .limit(50);
+    const ativo = (existentes ?? []).find((c: any) =>
+      c?.raw_payload?.installment &&
+      Math.abs(Number(c.value) - valorParcela) <= 0.01 &&
+      !["DELETED", "REFUNDED", "CANCELLED", "CANCELED", "CHARGEBACK"].includes(String(c.status).toUpperCase())
+    );
+    if (ativo) {
+      console.warn("[asaas-create-charge] bloqueado: carnê equivalente já existe", mask(ativo.asaas_id));
+      return json({
+        error: "Já existe um carnê ativo deste cliente com a mesma data e valor de parcela. Nenhum carnê novo foi criado — use \"Carnê\" para imprimir o existente.",
+        code: "CARNE_JA_EXISTE",
+        asaas_id: ativo.asaas_id,
+        installment_id: ativo.raw_payload.installment,
+      }, 409);
+    }
+  }
+
   // 1. Buscar/criar cliente — evita duplicar cadastro no Asaas.
   //    Prioridade de identidade: CPF/CNPJ → e-mail → nome exato.
   let asaasCustomerId: string | null = null;
