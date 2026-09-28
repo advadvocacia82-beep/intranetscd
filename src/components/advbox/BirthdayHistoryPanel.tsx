@@ -137,6 +137,7 @@ export default function BirthdayHistoryPanel() {
         body: JSON.stringify({
           phone: log.client_phone,
           content: message,
+          sector: "comercial",
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
           birthdayLog: {

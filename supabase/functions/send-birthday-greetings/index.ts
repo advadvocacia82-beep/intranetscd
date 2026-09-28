@@ -1,5 +1,5 @@
 // Envia parabéns diariamente para todos os aniversariantes do dia.
-// - Usa a instância oficial (ZAPI_INSTANCE_ID) via zapi-send-message.
+// - Usa a instância COMERCIAL (ZAPI_*_COMERCIAL) via zapi-send-message.
 // - Envia vídeo primeiro e texto depois quando há template com vídeo.
 // - Dedup por client_id + sent_date.
 // - Registra execução em birthday_daily_runs.
@@ -136,12 +136,12 @@ serve(async (req) => {
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-    const TOKEN = Deno.env.get("ZAPI_TOKEN");
-    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+    const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
+    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
-      return new Response(JSON.stringify({ error: "Instância oficial não configurada" }), {
+      return new Response(JSON.stringify({ error: "Instância Comercial não configurada" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -223,10 +223,10 @@ serve(async (req) => {
         status: "failed", finished_at: new Date().toISOString(),
         details: { error: "instance_disconnected", statusData },
       }).eq("id", runId);
-      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp desconectada",
-        `O cron diário não conseguiu rodar porque a instância oficial (${INSTANCE_ID}) está desconectada.`);
+      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp Comercial desconectada",
+        `O cron diário não conseguiu rodar porque a instância Comercial (${INSTANCE_ID}) está desconectada.`);
       return new Response(
-        JSON.stringify({ error: "Instância oficial do WhatsApp está desconectada.", status: statusData }),
+        JSON.stringify({ error: "Instância Comercial do WhatsApp está desconectada.", status: statusData }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -372,6 +372,7 @@ serve(async (req) => {
 
       const invokeRes = await invokeWithRetry({
         phone, content: msg,
+        sector: "comercial",
         messageType: videoUrl ? "video" : "text",
         ...(videoUrl ? { fileUrl: videoUrl } : {}),
         birthdayLog: {
