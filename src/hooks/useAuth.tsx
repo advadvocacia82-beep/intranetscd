@@ -53,7 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    // Celulares costumam colocar letra maiúscula inicial ou espaço no fim do e-mail,
+    // o que gerava "Email ou senha incorretos" mesmo com dados certos.
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
     return { error: error as Error | null };
   };
 

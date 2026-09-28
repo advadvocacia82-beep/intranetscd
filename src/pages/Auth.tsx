@@ -106,7 +106,7 @@ export default function AuthPage() {
             variant: "destructive",
             title: "Erro ao entrar",
             description: error.message === "Invalid login credentials"
-              ? "Email ou senha incorretos."
+              ? "Email ou senha incorretos. Se você costuma entrar com o Google, use o botão \"Entrar com Google\". Se esqueceu a senha, clique em \"Esqueci minha senha\"."
               : error.message === "Email not confirmed"
               ? "Seu email ainda não foi confirmado. Verifique sua caixa de entrada ou contate o administrador."
               : error.message,
