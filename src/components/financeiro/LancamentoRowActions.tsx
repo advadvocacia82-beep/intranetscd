@@ -7,7 +7,7 @@
 // - nunca abrimos link antigo como alternativa (era o que levava o cliente à
 //   tela "cobrança anterior aguardando pagamento" e ao pagamento da parcela errada).
 import { useState } from "react";
-import { Pencil, Trash2, Loader2, Barcode, RefreshCw, RotateCcw } from "lucide-react";
+import { Pencil, Trash2, Loader2, Barcode, RefreshCw, RotateCcw, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,8 +16,8 @@ import {
   regenerarCobranca,
   CobrancaInvalidaError,
 } from "@/lib/asaas-cobranca";
-import { CobrancaBloqueadaError } from "@/lib/asaas-pdf";
-import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
+import ParcelasCobrancaDialog from "@/components/financeiro/ParcelasCobrancaDialog";
+import { useAsaasCharge } from "@/hooks/useAsaasCharge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,10 +50,15 @@ function dataBR(iso?: string | null) {
 
 export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }: Props) {
   const hasAsaas = !!row?.asaas_charge_id;
+  const isReceita = row?.tipo ? row.tipo === "receita" : true;
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [carneOpen, setCarneOpen] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
   const [invalida, setInvalida] = useState(false);
+  // Parcelamento identificado pelo ID real do Asaas (installment), não pela descrição.
+  const { data: chargeLocal } = useAsaasCharge(hasAsaas ? String(row.asaas_charge_id) : null);
+  const ehParcelado = !!chargeLocal?.raw_payload?.installment;
 
   const lancamentoId = row?.id ? String(row.id) : null;
   const vencimento = String(row?.data_vencimento ?? row?.due_date ?? "").slice(0, 10);
@@ -118,6 +123,39 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
 
   return (
     <div className="flex items-center justify-end gap-1">
+      {hasAsaas && isReceita && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 rounded-lg px-2"
+                onClick={() => setCarneOpen(true)}
+                aria-label="Carnê"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span className="text-[11px] font-medium">Carnê</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p className="text-xs">
+                {ehParcelado
+                  ? "Carnê completo ou uma parcela específica deste parcelamento"
+                  : "Imprimir o boleto desta cobrança"}
+              </p>
+            </TooltipContent>
+          </Tooltip>
+          <ParcelasCobrancaDialog
+            open={carneOpen}
+            onOpenChange={setCarneOpen}
+            modo="carne"
+            paymentId={String(row.asaas_charge_id ?? "")}
+            lancamentoId={lancamentoId}
+            clienteNome={cliente}
+          />
+        </>
+      )}
       {hasAsaas && (
         <>
           <Tooltip>
@@ -135,17 +173,17 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
             </TooltipTrigger>
             <TooltipContent>
               <p className="text-xs">
-                Consulta a cobrança original no Asaas e abre/baixa a 2ª via desta parcela
+                Somente esta parcela, outra parcela ou carnê completo — sem criar cobrança nova
               </p>
             </TooltipContent>
           </Tooltip>
-          <SegundaViaDialog
+          <ParcelasCobrancaDialog
             open={confirmOpen}
             onOpenChange={setConfirmOpen}
+            modo="segunda_via"
             paymentId={String(row.asaas_charge_id ?? "")}
             lancamentoId={lancamentoId}
             clienteNome={cliente}
-            expect={expect}
           />
         </>
       )}
