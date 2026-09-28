@@ -1086,15 +1086,21 @@ function ConectarWhatsAppButton() {
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
   const qrTimerRef = useRef<number | null>(null);
-  const [qrSecondsLeft, setQrSecondsLeft] = useState(60);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(20);
 
   const fetchStatus = async () => {
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
       body: { action: "status", sector: cfg.sector },
     });
     if (error) { setError(error.message); return null; }
-    setStatus(data?.status || "disconnected");
-    setPhone(data?.phone || null);
+    // Enquanto o QR está na tela, o status "disconnected" é esperado — não
+    // derruba o QR nem para a contagem de renovação.
+    if (data?.status === "connected") {
+      setStatus("connected");
+      setPhone(data?.phone || null);
+    } else {
+      setStatus((s) => (s === "waiting_scan" ? s : "disconnected"));
+    }
     return data;
   };
 
@@ -1113,7 +1119,7 @@ function ConectarWhatsAppButton() {
     }
     setQr(data?.qrCodeBase64 || null);
     setStatus(data?.qrCodeBase64 ? "waiting_scan" : "disconnected");
-    setQrSecondsLeft(60);
+    setQrSecondsLeft(20);
     if (!data?.qrCodeBase64) setError(data?.error || "Não foi possível gerar o QR Code");
   };
 
@@ -1135,7 +1141,8 @@ function ConectarWhatsAppButton() {
       if (qrTimerRef.current) { clearInterval(qrTimerRef.current); qrTimerRef.current = null; }
       return;
     }
-    fetchStatus();
+    // Ao abrir: consulta o status e, se desconectado, já gera o QR Code.
+    fetchStatus().then((d) => { if (d && d.status !== "connected") fetchQr(); });
     pollRef.current = window.setInterval(async () => {
       const d = await fetchStatus();
       if (d?.status === "connected") {
@@ -1154,10 +1161,10 @@ function ConectarWhatsAppButton() {
   // Countdown / auto-refresh QR a cada 60s
   useEffect(() => {
     if (!qr || status !== "waiting_scan") return;
-    setQrSecondsLeft(60);
+    setQrSecondsLeft(20);
     qrTimerRef.current = window.setInterval(() => {
       setQrSecondsLeft((s) => {
-        if (s <= 1) { fetchQr(); return 60; }
+        if (s <= 1) { fetchQr(); return 20; }
         return s - 1;
       });
     }, 1000);
