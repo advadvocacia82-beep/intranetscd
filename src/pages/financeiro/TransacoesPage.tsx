@@ -1480,25 +1480,6 @@ function BoletosTable({
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      {(() => {
-                        const parcela = extractParcela(t.descricao);
-                        const isCarneRow = !!parcela.label && !!t.asaas_charge_id;
-                        return isCarneRow ? (
-                          <AsaasChargeActions
-                            row={{
-                              id: t.id.replace(/^[ia]_/, ""),
-                              tipo: "receita",
-                              asaas_charge_id: t.asaas_charge_id,
-                              valor: t.valor,
-                              data_vencimento: t.data_vencimento || "",
-                              descricao: t.descricao,
-                              cliente_nome: t.cliente_nome,
-                              forma_pagamento: "carne",
-                              repetir_meses: 2,
-                            }}
-                          />
-                        ) : null;
-                      })()}
                       <Button size="icon" variant="ghost" className="h-7 w-7" title="Imprimir boleto" onClick={() => onImprimir(t)} disabled={busy}>
                         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
                       </Button>
