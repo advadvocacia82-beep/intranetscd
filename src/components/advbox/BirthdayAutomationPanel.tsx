@@ -142,13 +142,19 @@ export function BirthdayAutomationPanel() {
   const loadGroups = async () => {
     setLoadingGroups(true);
     try {
-      const { data, error } = await supabase.functions.invoke("zapi-list-groups");
+      // Os parabéns e o relatório saem pelo WhatsApp Comercial, então os
+      // grupos precisam ser os da instância Comercial.
+      const { data, error } = await supabase.functions.invoke("zapi-list-groups", {
+        body: { sector: "comercial" },
+      });
       if (error) throw error;
       if (!data?.connected) {
-        toast.error("Instância WhatsApp desconectada");
+        setAvailableGroups([]);
+        toast.error("WhatsApp Comercial desconectado. Conecte pelo QR Code no topo da página e busque os grupos de novo.");
+        return;
       }
       setAvailableGroups(data?.groups || []);
-      toast.success(`${data?.groups?.length || 0} grupo(s) encontrado(s)`);
+      toast.success(`${data?.groups?.length || 0} grupo(s) do WhatsApp Comercial encontrado(s)`);
     } catch (e: any) {
       toast.error(e.message || "Falha ao listar grupos");
     } finally {
