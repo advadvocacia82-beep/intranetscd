@@ -1086,7 +1086,7 @@ function ConectarWhatsAppButton() {
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
   const qrTimerRef = useRef<number | null>(null);
-  const [qrSecondsLeft, setQrSecondsLeft] = useState(60);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(20);
 
   const fetchStatus = async () => {
     const { data, error } = await supabase.functions.invoke(cfg.qrFn!, {
@@ -1119,7 +1119,7 @@ function ConectarWhatsAppButton() {
     }
     setQr(data?.qrCodeBase64 || null);
     setStatus(data?.qrCodeBase64 ? "waiting_scan" : "disconnected");
-    setQrSecondsLeft(60);
+    setQrSecondsLeft(20);
     if (!data?.qrCodeBase64) setError(data?.error || "Não foi possível gerar o QR Code");
   };
 
@@ -1161,10 +1161,10 @@ function ConectarWhatsAppButton() {
   // Countdown / auto-refresh QR a cada 60s
   useEffect(() => {
     if (!qr || status !== "waiting_scan") return;
-    setQrSecondsLeft(60);
+    setQrSecondsLeft(20);
     qrTimerRef.current = window.setInterval(() => {
       setQrSecondsLeft((s) => {
-        if (s <= 1) { fetchQr(); return 60; }
+        if (s <= 1) { fetchQr(); return 20; }
         return s - 1;
       });
     }, 1000);
