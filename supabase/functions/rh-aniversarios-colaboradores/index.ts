@@ -34,11 +34,11 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID");
-  const TOKEN = Deno.env.get("ZAPI_TOKEN");
-  const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN");
+  const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+  const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
+  const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
   if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
-    return json({ error: "Z-API não configurada" }, 500);
+    return json({ error: "Z-API Comercial não configurada" }, 500);
   }
   const BASE_URL = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}`;
 
