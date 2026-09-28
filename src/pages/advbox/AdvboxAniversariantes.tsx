@@ -296,6 +296,7 @@ function TestSendDialog({ defaultTemplate, configuredVideoUrl }: { defaultTempla
         body: JSON.stringify({
           phone: formattedPhone,
           content: message,
+          sector: "comercial",
           messageType: useVideo ? "video" : "text",
           ...(useVideo ? { fileUrl: effectiveVideoUrl } : {}),
         }),
@@ -817,6 +818,7 @@ export default function AdvboxAniversariantes() {
         body: JSON.stringify({
           phone: formattedPhone,
           content: message,
+          sector: "comercial",
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
           birthdayLog: {
