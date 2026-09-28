@@ -85,6 +85,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import type { WhatsAppSetorConfig } from "@/config/whatsappSetores";
+import { WA_COMERCIAL } from "@/config/whatsappSetores";
 
 /** Configuração da conta em uso (escritório ou comercial). */
 const ConfigCtx = createContext<WhatsAppSetorConfig | null>(null);
