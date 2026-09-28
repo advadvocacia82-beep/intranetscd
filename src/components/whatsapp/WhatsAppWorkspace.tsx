@@ -1093,8 +1093,14 @@ function ConectarWhatsAppButton() {
       body: { action: "status", sector: cfg.sector },
     });
     if (error) { setError(error.message); return null; }
-    setStatus(data?.status || "disconnected");
-    setPhone(data?.phone || null);
+    // Enquanto o QR está na tela, o status "disconnected" é esperado — não
+    // derruba o QR nem para a contagem de renovação.
+    if (data?.status === "connected") {
+      setStatus("connected");
+      setPhone(data?.phone || null);
+    } else {
+      setStatus((s) => (s === "waiting_scan" ? s : "disconnected"));
+    }
     return data;
   };
 
@@ -1135,7 +1141,8 @@ function ConectarWhatsAppButton() {
       if (qrTimerRef.current) { clearInterval(qrTimerRef.current); qrTimerRef.current = null; }
       return;
     }
-    fetchStatus();
+    // Ao abrir: consulta o status e, se desconectado, já gera o QR Code.
+    fetchStatus().then((d) => { if (d && d.status !== "connected") fetchQr(); });
     pollRef.current = window.setInterval(async () => {
       const d = await fetchStatus();
       if (d?.status === "connected") {
