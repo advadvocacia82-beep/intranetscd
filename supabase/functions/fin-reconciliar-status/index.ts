@@ -83,6 +83,38 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Cópias vindas do ADVBox (advbox_transaction_id = externalReference do Asaas)
+    const { data: refCharges } = await admin
+      .from("asaas_charges")
+      .select("external_reference, payment_date")
+      .in("status", paidStatuses)
+      .not("external_reference", "is", null)
+      .limit(20000);
+    const refList = (refCharges || []).filter((c: any) => /^\d+$/.test(String(c.external_reference)));
+    for (let i = 0; i < refList.length; i += CHUNK) {
+      const slice = refList.slice(i, i + CHUNK);
+      const refs = slice.map((c: any) => Number(c.external_reference));
+      const { data: lancs } = await admin
+        .from("fin_lancamentos")
+        .select("id, advbox_transaction_id, data_pagamento")
+        .in("advbox_transaction_id", refs)
+        .in("status", openLocal)
+        .is("deleted_at", null);
+      for (const l of lancs || []) {
+        const c = slice.find((x: any) => String(x.external_reference) === String(l.advbox_transaction_id));
+        if (!c) continue;
+        const { error: uErr } = await admin
+          .from("fin_lancamentos")
+          .update({
+            status: "recebido",
+            data_pagamento: l.data_pagamento || c.payment_date || new Date().toISOString().slice(0, 10),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", l.id);
+        if (!uErr) updated++;
+      }
+    }
+
     // Log em fin_audit_log (melhor esforço)
     try {
       await admin.from("fin_audit_log").insert({
