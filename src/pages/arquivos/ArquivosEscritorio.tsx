@@ -1007,9 +1007,18 @@ type UploadItem = {
   result?: Classification;
 };
 
-function UploadDialog({ open, onOpenChange, parentId, parentName }: {
+function UploadDialog({ open, onOpenChange, parentId: parentIdAtual, parentName: parentNameAtual }: {
   open: boolean; onOpenChange: (v: boolean) => void; parentId: string; parentName: string;
 }) {
+  // Destino travado no momento em que a janela abre: mudar de pasta durante o envio
+  // nunca redireciona os arquivos para outra pasta.
+  const [destino, setDestino] = useState({ id: parentIdAtual, name: parentNameAtual });
+  useEffect(() => {
+    if (open) setDestino({ id: parentIdAtual, name: parentNameAtual });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const parentId = destino.id;
+  const parentName = destino.name;
   const [files, setFiles] = useState<File[]>([]);
   const upload = useUploadFile();
   const classify = useClassifyFile();
@@ -1027,6 +1036,10 @@ function UploadDialog({ open, onOpenChange, parentId, parentName }: {
 
   async function handleUpload() {
     if (!files.length) return;
+    if (!parentId || parentId === "__oficial__" || parentId === "root") {
+      toast.error("Abra a pasta do cliente antes de enviar os arquivos.");
+      return;
+    }
     const sugerir = podeOrganizar && organizar;
     setRunning(true);
     setItems(files.map((f) => ({ name: f.name, status: "aguardando" as const })));
