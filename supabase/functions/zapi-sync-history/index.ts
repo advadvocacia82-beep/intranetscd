@@ -86,15 +86,40 @@ serve(async (req) => {
 
     const baseUrl = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
     const headers = { "Client-Token": clientToken, "Content-Type": "application/json" };
-    const chats: any[] = [];
+    // Lotes com orçamento de tempo: nunca ultrapassa o limite do servidor (150s).
+    const inicio = Date.now();
+    const ORCAMENTO_MS = 90_000;
+    const desde = Math.max(0, Number(body?.desde) || 0);
+    const limite = Math.min(60, Math.max(1, Number(body?.limite) || 25));
+    const completo = body?.completo === true;
+    const maxPaginasMsg = completo ? 200 : 2;
+
+    let allChats: any[] = [];
     for (let page = 1; page <= 100; page++) {
       const response = await fetch(`${baseUrl}/chats?page=${page}&pageSize=100`, { headers });
       if (!response.ok) throw new Error(`Z-API chats: HTTP ${response.status}`);
       const payload = await response.json().catch(() => []);
       const chunk = Array.isArray(payload) ? payload : payload.chats || [];
-      chats.push(...chunk);
+      allChats.push(...chunk);
       if (chunk.length < 100) break;
     }
+    // Mais recentes primeiro; ignora status/broadcast/newsletter.
+    allChats = allChats
+      .filter((c) => !/status@broadcast|@newsletter|@broadcast/i.test(String(c.phone || c.id || "")))
+      .sort((a, b) => Number(b.lastMessageTime || b.t || 0) - Number(a.lastMessageTime || a.t || 0));
+
+    // Sincronizar só a conversa aberta, quando pedido.
+    if (body?.conversation_id) {
+      const { data: alvo } = await cloud.from("whatsapp_conversations")
+        .select("contact_phone, contact_lid, group_id").eq("id", body.conversation_id).maybeSingle();
+      const chaves = new Set([alvo?.group_id, alvo?.contact_phone, alvo?.contact_lid].filter(Boolean).map(String));
+      allChats = allChats.filter((c) => {
+        const raw = String(c.phone || c.id || "");
+        return chaves.has(raw) || chaves.has(digits(raw));
+      });
+    }
+    const chats = body?.conversation_id ? allChats : allChats.slice(desde, desde + limite);
+    let processados = 0;
 
     let conversationsImported = 0;
     let lidsPendentes = 0;
@@ -104,6 +129,8 @@ serve(async (req) => {
     const errors: Array<{ chat_id: string; error: string }> = [];
 
     for (const chat of chats) {
+      if (Date.now() - inicio > ORCAMENTO_MS) break;
+      processados++;
       const rawChatId = String(chat.phone || chat.id || chat.chatId || "");
       const isGroup = chat.isGroup === true || /@g\.us$|-group$/i.test(rawChatId) ||
         /^120363[0-9]+$/.test(digits(rawChatId));
