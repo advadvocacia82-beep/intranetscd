@@ -232,7 +232,7 @@ serve(async (req) => {
 
       if (!conversation?.id) continue;
       try {
-        for (let page = 1; page <= 200; page++) {
+        for (let page = 1; page <= maxPaginasMsg; page++) {
           const response = await fetch(`${baseUrl}/chat-messages/${encodeURIComponent(rawChatId)}?page=${page}&pageSize=200`, { headers });
           if (!response.ok) break;
           const payload = await response.json().catch(() => []);
@@ -280,7 +280,10 @@ serve(async (req) => {
       ok: errors.length === 0,
       sector,
       ranAt: new Date().toISOString(),
-      chatsScanned: chats.length,
+      chatsScanned: processados,
+      totalChats: allChats.length,
+      proximoDesde: desde + processados,
+      temMais: !body?.conversation_id && desde + processados < allChats.length,
       conversationsImported,
       conversationsUpdated,
       conversationsTouched: conversationsImported + conversationsUpdated,
