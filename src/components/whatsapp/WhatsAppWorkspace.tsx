@@ -446,14 +446,36 @@ function SyncMessagesButton({
   const run = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke(
-        cfg.syncMessagesFn,
-        {
-          body: { sector: cfg.sector, ...(conversationId ? { conversation_id: conversationId } : {}) },
+      // Sincroniza em lotes curtos (as conversas mais recentes primeiro) para nunca
+      // estourar o tempo limite do servidor.
+      let desde = 0;
+      const total = { messagesImported: 0, conversationsTouched: 0, lidsPendentes: 0, errors: [] as any[] };
+      let data: any = null;
+      for (let lote = 0; lote < 40; lote++) {
+        const res = await supabase.functions.invoke(cfg.syncMessagesFn, {
+          body: {
+            sector: cfg.sector,
+            desde,
+            limite: 25,
+            ...(conversationId ? { conversation_id: conversationId } : {}),
+          },
           method: "POST",
-        },
-      );
-      if (error) throw error;
+        });
+        if (res.error) {
+          let detalhe = res.error.message;
+          try { detalhe = (await (res.error as any).context?.json())?.error || detalhe; } catch { /* ignore */ }
+          throw new Error(detalhe);
+        }
+        data = res.data;
+        total.messagesImported += data?.messagesImported ?? 0;
+        total.conversationsTouched += data?.conversationsTouched ?? 0;
+        total.lidsPendentes += data?.lidsPendentes ?? 0;
+        total.errors.push(...(data?.errors ?? []));
+        qc.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
+        if (!data?.temMais || !(data?.proximoDesde > desde)) break;
+        desde = data.proximoDesde;
+      }
+      data = { ...data, ...total, ok: total.errors.length === 0 };
       setReport(data);
       setOpen(true);
       toast({
