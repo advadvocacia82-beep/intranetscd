@@ -336,7 +336,13 @@ export default function AppSidebar() {
   const { total: unreadInternal } = useUnreadMessages();
   const djenNovas = useDjenNovasCount();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
-  const [collapsed, setCollapsed] = useState(false);
+  // No celular o menu começa recolhido e recolhe a cada navegação; aberto, ele
+  // ocupava 260px e empurrava o campo de mensagem/botão Enviar para fora da tela.
+  const isMobileScreen = () => typeof window !== "undefined" && window.innerWidth < 768;
+  const [collapsed, setCollapsed] = useState(isMobileScreen);
+  useEffect(() => {
+    if (isMobileScreen()) setCollapsed(true);
+  }, [location.pathname]);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Acesso ao menu Comercial é restrito: admins + usuários selecionados

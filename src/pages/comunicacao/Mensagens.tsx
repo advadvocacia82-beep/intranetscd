@@ -719,7 +719,7 @@ export default function Mensagens() {
         const url = audioM[1];
         const id = `audio-${elements.length}`;
         elements.push(
-          <div key={id} className="flex flex-col gap-2 my-2 min-w-[280px] max-w-[360px]">
+          <div key={id} className="flex flex-col gap-2 my-2 min-w-0 w-full max-w-[360px]">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Volume2 className={cn("h-4 w-4", isMe ? "text-primary-foreground" : "text-muted-foreground")} />
@@ -759,7 +759,7 @@ export default function Mensagens() {
           <div key={`f-${elements.length}`} className="my-2">
             {isImg ? (
               <a href={url} target="_blank" rel="noreferrer" className="block">
-                <img src={url} alt={name} className="max-w-[280px] max-h-[280px] rounded-md object-cover" />
+                <img src={url} alt={name} className="max-w-full sm:max-w-[280px] max-h-[280px] rounded-md object-cover" />
                 <p className="text-xs mt-1 opacity-70">{name}</p>
               </a>
             ) : (
@@ -897,7 +897,7 @@ export default function Mensagens() {
       </div>
 
       {/* Chat area */}
-      <div className={cn("flex-1 flex flex-col bg-background", !showMobileChat && "hidden md:flex")}>
+      <div className={cn("flex-1 min-w-0 flex flex-col bg-background", !showMobileChat && "hidden md:flex")}>
         {!activeConversation ? (
           <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
             <MessageSquare className="w-20 h-20 opacity-20 mb-4" />
@@ -1015,10 +1015,10 @@ export default function Mensagens() {
                             </AvatarFallback>
                           </Avatar>
                         )}
-                        <div className="max-w-[75%] flex flex-col items-end">
+                        <div className="max-w-[75%] min-w-0 flex flex-col items-end">
                           <div
                             className={cn(
-                              "rounded-2xl px-3 py-2 relative",
+                              "rounded-2xl px-3 py-2 relative max-w-full break-words [overflow-wrap:anywhere]",
                               isMe ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-muted text-foreground rounded-bl-sm"
                             )}
                           >
