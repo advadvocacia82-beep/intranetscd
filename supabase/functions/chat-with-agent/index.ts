@@ -504,7 +504,8 @@ Deno.serve(async (req) => {
         };
 
         let pendencia = await pendenciaLeitura(clientIdNum);
-        if (pendencia.pendentes > 0) {
+        // total === 0: pasta ainda não varrida — precisa localizar a pasta e ler já.
+        if (pendencia.pendentes > 0 || pendencia.total === 0) {
           const jaTemConteudo = (pendencia.total - pendencia.pendentes) > 0;
           if (jaTemConteudo) {
             // não espera: usa o que já está lido e continua a indexação em paralelo
@@ -513,7 +514,7 @@ Deno.serve(async (req) => {
             try {
               await Promise.race([
                 dispararLeituraBackground(),
-                new Promise((res) => setTimeout(res, 25_000)),
+                new Promise((res) => setTimeout(res, 40_000)),
               ]);
               pendencia = await pendenciaLeitura(clientIdNum);
               if (pendencia.pendentes > 0) dispararLeituraBackground();

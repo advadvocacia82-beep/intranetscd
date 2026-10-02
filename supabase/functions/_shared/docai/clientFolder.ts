@@ -1,6 +1,6 @@
 // docai/clientFolder.ts — vínculo entre clientes (advbox_clients) e pastas do Drive.
 import { adminClient } from "../drive-global.ts";
-import { driveToken, listChildren, pastaOficialId, FOLDER_MIME } from "./drive.ts";
+import { driveToken, listChildren, pastaOficialId, FOLDER_MIME, gfetch } from "./drive.ts";
 
 export function normalizarNome(s: string): string {
   return String(s || "")
@@ -169,6 +169,69 @@ export async function pastaDoCliente(clientId: number): Promise<{ folderId: stri
         }
         filas.push(p.id);
       }
+    }
+  }
+
+  // Fallback: pasta do cliente mais funda que 2 níveis (ex.: Raiz/2025/Empresas/Cliente).
+  // Busca no Drive pelo CPF/CNPJ ou nome e confirma que está dentro da Pasta Oficial.
+  const achada = await buscarPastaNoDrive(token, raiz, alvoDoc, alvoNome, cliente.name);
+  if (achada) {
+    await sb.from("docai_client_folders").upsert({
+      client_id: cliente.advbox_id,
+      client_name: cliente.name,
+      client_cpf: alvoDoc || null,
+      folder_id: achada.id,
+      folder_name: achada.name,
+      matched_by: achada.via,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "client_id" });
+    console.log(`[docai/clientFolder] pasta localizada por busca (${achada.via}): ${achada.name} → cliente ${clientId}`);
+    return { folderId: achada.id, folderName: achada.name };
+  }
+  console.warn(`[docai/clientFolder] nenhuma pasta encontrada para cliente ${clientId} (${cliente.name})`);
+  return null;
+}
+
+async function dentroDaRaiz(token: string, folderId: string, raiz: string): Promise<boolean> {
+  let atual: string | undefined = folderId;
+  for (let i = 0; i < 10 && atual; i++) {
+    if (atual === raiz) return true;
+    try {
+      const r: any = await gfetch(token, `/files/${atual}?fields=parents&supportsAllDrives=true`);
+      atual = r?.parents?.[0];
+    } catch { return false; }
+  }
+  return false;
+}
+
+async function buscarPastaNoDrive(
+  token: string, raiz: string, alvoDoc: string, alvoNome: string, nomeOriginal: string,
+): Promise<{ id: string; name: string; via: string } | null> {
+  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const termos: Array<{ q: string; via: string }> = [];
+  if (alvoDoc.length >= 11) termos.push({ q: `name contains '${alvoDoc}'`, via: "cpf_busca" });
+  const palavras = alvoNome.split(" ").filter((p) => p.length >= 3).slice(0, 3);
+  if (palavras.length) termos.push({ q: palavras.map((p) => `name contains '${esc(p)}'`).join(" and "), via: "nome_busca" });
+  const bruto = String(nomeOriginal || "").trim();
+  if (bruto.length >= 6) termos.push({ q: `name contains '${esc(bruto.slice(0, 60))}'`, via: "nome_busca" });
+
+  for (const t of termos) {
+    let res: any;
+    try {
+      const q = encodeURIComponent(`mimeType = '${FOLDER_MIME}' and trashed = false and (${t.q})`);
+      res = await gfetch(token, `/files?q=${q}&fields=files(id,name)&pageSize=50&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives`);
+    } catch (e) {
+      console.warn("[docai/clientFolder] busca no Drive falhou:", (e as Error).message);
+      continue;
+    }
+    const candidatas = ((res?.files ?? []) as Array<{ id: string; name: string }>).filter((p) => {
+      const d = digitos(p.name);
+      const n = normalizarNome(p.name.replace(/[-–—]?\s*\d[\d.\-\/]{8,}\s*$/, ""));
+      return (alvoDoc.length >= 11 && d.includes(alvoDoc)) ||
+        (alvoNome.length >= 6 && (n === alvoNome || n.startsWith(alvoNome + " ") || alvoNome.startsWith(n + " ")));
+    });
+    for (const c of candidatas) {
+      if (await dentroDaRaiz(token, c.id, raiz)) return { ...c, via: t.via };
     }
   }
   return null;

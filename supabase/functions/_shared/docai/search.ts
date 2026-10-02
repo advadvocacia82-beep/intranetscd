@@ -149,8 +149,9 @@ export function blocoContextoDocumental(
         `Diga apenas, em uma frase curta, que a leitura dos documentos deste cliente está em andamento e que ele pode repetir o pedido em instantes. Não invente conteúdo.\n`;
     }
     return `\n\n### DOCUMENTOS DO CLIENTE: ${nomeCliente}\n` +
-      `A pasta deste cliente no Drive do escritório está vazia ou não foi localizada. ` +
-      `Informe isso em uma frase curta. NÃO peça upload pelo chat nem descreva passos de indexação. Não invente conteúdo.\n`;
+      `Nenhum documento foi recuperado para este cliente. Responda exatamente: ` +
+      `"Não foram encontrados documentos vinculados a este cliente." e, se útil, sugira conferir a pasta dele em Documentos dos Clientes. ` +
+      `NÃO afirme ter analisado documentos. NÃO peça upload pelo chat nem descreva passos de indexação. Não invente conteúdo.\n`;
   }
   return `
 ### DOCUMENTOS REAIS DO CLIENTE: ${nomeCliente}
