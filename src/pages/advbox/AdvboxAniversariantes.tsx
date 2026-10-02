@@ -841,7 +841,11 @@ export default function AdvboxAniversariantes() {
       if (status === "sent") {
         toast.success(`Parabéns enviados para ${client.name}!`);
       } else {
-        toast.error(`Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`);
+        toast.error(
+          result?.code === "phone_without_whatsapp"
+            ? `${client.name}: o número ${phone} não tem WhatsApp. Corrija o telefone no ADVBox e tente de novo.`
+            : `Erro ao enviar para ${client.name}: ${result.error || "Falha no envio"}`,
+        );
       }
     } catch (err: any) {
       toast.error(`Erro: ${err.message}`);
