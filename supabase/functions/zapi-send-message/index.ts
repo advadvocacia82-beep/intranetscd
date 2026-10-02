@@ -183,14 +183,17 @@ serve(async (req) => {
               : null;
         if (existe === false) {
           console.error(`[zapi-send-message] numero sem WhatsApp recipient=${recipient}`);
+          // Aniversariantes: resultado esperado (cadastro errado), não falha do
+          // sistema — responde 200 {success:false} para a tela só avisar.
           return new Response(
             JSON.stringify({
+              success: false,
               error:
                 "Este número não possui WhatsApp ativo. Confirme o telefone do contato antes de enviar.",
               code: "phone_without_whatsapp",
               phone: recipient,
             }),
-            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+            { status: birthdayLog ? 200 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
           );
         }
       } catch (e) {
