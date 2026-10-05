@@ -789,7 +789,7 @@ export default function Mensagens() {
 
   // ============ Render ============
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] -m-6 bg-background overflow-hidden">
+    <div className="flex min-w-0 h-[calc(100dvh-3.5rem)] -m-6 bg-background overflow-hidden">
       {/* Conversations sidebar */}
       <div
         className={cn(
@@ -897,7 +897,7 @@ export default function Mensagens() {
       </div>
 
       {/* Chat area */}
-      <div className={cn("flex-1 min-w-0 flex flex-col bg-background", !showMobileChat && "hidden md:flex")}>
+      <div className={cn("flex-1 min-w-0 min-h-0 flex flex-col bg-background", !showMobileChat && "hidden md:flex")}>
         {!activeConversation ? (
           <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
             <MessageSquare className="w-20 h-20 opacity-20 mb-4" />
@@ -989,7 +989,7 @@ export default function Mensagens() {
             )}
 
             {/* Messages */}
-            <ScrollArea className="flex-1 px-4" ref={messagesScrollAreaRef as any}>
+            <ScrollArea className="flex-1 min-w-0 min-h-0 px-4 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!w-full" ref={messagesScrollAreaRef as any}>
               {loadingMessages ? (
                 <div className="space-y-3 py-4">
                   {[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 w-2/3" />)}
@@ -1006,7 +1006,7 @@ export default function Mensagens() {
                     const isFav = favorites.has(msg.id);
                     const status = getMsgStatus(msg);
                     return (
-                      <div key={msg.id} className={cn("flex group", isMe ? "justify-end" : "justify-start")}>
+                      <div key={msg.id} className={cn("flex min-w-0 w-full group", isMe ? "justify-end" : "justify-start")}>
                         {!isMe && activeConversation.is_group && (
                           <Avatar className="h-7 w-7 mr-2 mt-1 shrink-0">
                             {msg.sender?.avatar_url && <AvatarImage src={msg.sender.avatar_url} alt={msg.sender.full_name} />}
@@ -1015,10 +1015,10 @@ export default function Mensagens() {
                             </AvatarFallback>
                           </Avatar>
                         )}
-                        <div className="max-w-[75%] min-w-0 flex flex-col items-end">
+                        <div className="max-w-[85%] sm:max-w-[75%] min-w-0 flex flex-col items-end">
                           <div
                             className={cn(
-                              "rounded-2xl px-3 py-2 relative max-w-full break-words [overflow-wrap:anywhere]",
+                              "rounded-2xl px-3 py-2 relative min-w-0 max-w-full break-words [overflow-wrap:anywhere]",
                               isMe ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-muted text-foreground rounded-bl-sm"
                             )}
                           >
