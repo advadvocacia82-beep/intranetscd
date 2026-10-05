@@ -704,7 +704,7 @@ export default function Mensagens() {
     const flush = () => {
       if (textBuf.length) {
         elements.push(
-          <p key={`t-${elements.length}`} className="text-sm whitespace-pre-wrap break-words">
+          <p key={`t-${elements.length}`} className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
             {textBuf.join("\n")}
           </p>
         );
@@ -789,11 +789,11 @@ export default function Mensagens() {
 
   // ============ Render ============
   return (
-    <div className="flex h-[calc(100vh-7rem)] -m-6 bg-background overflow-hidden">
+    <div className="flex h-[calc(100dvh-3.5rem)] -m-6 bg-background overflow-hidden">
       {/* Conversations sidebar */}
       <div
         className={cn(
-          "w-full md:w-80 border-r border-border flex flex-col bg-card",
+          "w-full md:w-64 lg:w-80 shrink-0 border-r border-border flex flex-col bg-card",
           showMobileChat && "hidden md:flex"
         )}
       >
