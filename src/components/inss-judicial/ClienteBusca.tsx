@@ -25,10 +25,12 @@ export function ClienteBusca({
   const [aberto, setAberto] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const selecaoRef = useRef<string | null>(null);
 
   useEffect(() => {
     const t = value.trim();
     if (t.length < 2) { setLista([]); setAberto(false); setCarregando(false); return; }
+    if (selecaoRef.current === value) { setAberto(false); return; }
     setCarregando(true);
     const h = setTimeout(async () => {
       const dig = t.replace(/\D/g, "");
