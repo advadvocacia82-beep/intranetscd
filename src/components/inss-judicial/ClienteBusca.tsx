@@ -60,7 +60,7 @@ export function ClienteBusca({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onFocus={() => { if (lista.length > 0) setAberto(true); }}
+        onFocus={() => { if (lista.length > 0 && selecaoRef.current !== value) setAberto(true); }}
         autoComplete="off"
       />
       {aberto && value.trim().length >= 2 && (
