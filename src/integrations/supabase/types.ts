@@ -9017,6 +9017,285 @@ export type Database = {
         }
         Relationships: []
       }
+      inss_judicial_documentos: {
+        Row: {
+          categoria: string
+          created_at: string
+          created_by: string | null
+          id: string
+          link: string | null
+          nome: string
+          processo_id: string
+          storage_path: string | null
+        }
+        Insert: {
+          categoria: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          nome: string
+          processo_id: string
+          storage_path?: string | null
+        }
+        Update: {
+          categoria?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link?: string | null
+          nome?: string
+          processo_id?: string
+          storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inss_judicial_documentos_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "inss_judicial_processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inss_judicial_movimentacoes: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          data: string
+          descricao: string | null
+          documento: string | null
+          id: string
+          origem: string
+          processo_id: string
+          responsavel: string | null
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          data?: string
+          descricao?: string | null
+          documento?: string | null
+          id?: string
+          origem?: string
+          processo_id: string
+          responsavel?: string | null
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          data?: string
+          descricao?: string | null
+          documento?: string | null
+          id?: string
+          origem?: string
+          processo_id?: string
+          responsavel?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inss_judicial_movimentacoes_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "inss_judicial_processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inss_judicial_prazos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          data_ciencia: string | null
+          data_final: string
+          data_intimacao: string | null
+          dias: number | null
+          dias_uteis: boolean
+          id: string
+          processo_id: string
+          providencia: string | null
+          responsavel: string | null
+          status: string
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          data_ciencia?: string | null
+          data_final: string
+          data_intimacao?: string | null
+          dias?: number | null
+          dias_uteis?: boolean
+          id?: string
+          processo_id: string
+          providencia?: string | null
+          responsavel?: string | null
+          status?: string
+          tipo: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          data_ciencia?: string | null
+          data_final?: string
+          data_intimacao?: string | null
+          dias?: number | null
+          dias_uteis?: boolean
+          id?: string
+          processo_id?: string
+          providencia?: string | null
+          responsavel?: string | null
+          status?: string
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inss_judicial_prazos_processo_id_fkey"
+            columns: ["processo_id"]
+            isOneToOne: false
+            referencedRelation: "inss_judicial_processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inss_judicial_processos: {
+        Row: {
+          arquivado: boolean
+          audiencias: Json
+          cliente_advbox_id: number | null
+          cliente_nome: string
+          comarca: string | null
+          cpf: string | null
+          created_at: string
+          created_by: string | null
+          cumprimento: Json
+          data_ajuizamento: string | null
+          data_indeferimento: string | null
+          data_nascimento: string | null
+          data_requerimento_adm: string | null
+          decisao: Json
+          der: string | null
+          dib: string | null
+          dip: string | null
+          endereco: string | null
+          fase: string
+          id: string
+          implantacao: Json
+          justica_gratuita: boolean | null
+          magistrado: string | null
+          motivo_indeferimento: string | null
+          nb: string | null
+          numero_processo: string
+          pericias: Json
+          recursos: Json
+          responsavel: string | null
+          rmi: number | null
+          rpv: Json
+          segredo_justica: boolean | null
+          sistema: string | null
+          telefone: string | null
+          tipo_beneficio: string | null
+          tribunal: string | null
+          ultima_analise_ia: string | null
+          updated_at: string
+          valor_causa: number | null
+          vara: string | null
+          whatsapp: string | null
+        }
+        Insert: {
+          arquivado?: boolean
+          audiencias?: Json
+          cliente_advbox_id?: number | null
+          cliente_nome: string
+          comarca?: string | null
+          cpf?: string | null
+          created_at?: string
+          created_by?: string | null
+          cumprimento?: Json
+          data_ajuizamento?: string | null
+          data_indeferimento?: string | null
+          data_nascimento?: string | null
+          data_requerimento_adm?: string | null
+          decisao?: Json
+          der?: string | null
+          dib?: string | null
+          dip?: string | null
+          endereco?: string | null
+          fase?: string
+          id?: string
+          implantacao?: Json
+          justica_gratuita?: boolean | null
+          magistrado?: string | null
+          motivo_indeferimento?: string | null
+          nb?: string | null
+          numero_processo: string
+          pericias?: Json
+          recursos?: Json
+          responsavel?: string | null
+          rmi?: number | null
+          rpv?: Json
+          segredo_justica?: boolean | null
+          sistema?: string | null
+          telefone?: string | null
+          tipo_beneficio?: string | null
+          tribunal?: string | null
+          ultima_analise_ia?: string | null
+          updated_at?: string
+          valor_causa?: number | null
+          vara?: string | null
+          whatsapp?: string | null
+        }
+        Update: {
+          arquivado?: boolean
+          audiencias?: Json
+          cliente_advbox_id?: number | null
+          cliente_nome?: string
+          comarca?: string | null
+          cpf?: string | null
+          created_at?: string
+          created_by?: string | null
+          cumprimento?: Json
+          data_ajuizamento?: string | null
+          data_indeferimento?: string | null
+          data_nascimento?: string | null
+          data_requerimento_adm?: string | null
+          decisao?: Json
+          der?: string | null
+          dib?: string | null
+          dip?: string | null
+          endereco?: string | null
+          fase?: string
+          id?: string
+          implantacao?: Json
+          justica_gratuita?: boolean | null
+          magistrado?: string | null
+          motivo_indeferimento?: string | null
+          nb?: string | null
+          numero_processo?: string
+          pericias?: Json
+          recursos?: Json
+          responsavel?: string | null
+          rmi?: number | null
+          rpv?: Json
+          segredo_justica?: boolean | null
+          sistema?: string | null
+          telefone?: string | null
+          tipo_beneficio?: string | null
+          tribunal?: string | null
+          ultima_analise_ia?: string | null
+          updated_at?: string
+          valor_causa?: number | null
+          vara?: string | null
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
       integracao_logs: {
         Row: {
           created_at: string
@@ -17271,6 +17550,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      inss_judicial_pode: { Args: { _u: string }; Returns: boolean }
       internal_latest_messages: {
         Args: { p_conversation_ids: string[] }
         Returns: {
