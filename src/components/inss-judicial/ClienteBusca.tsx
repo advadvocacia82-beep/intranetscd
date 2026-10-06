@@ -74,7 +74,7 @@ export function ClienteBusca({
               type="button"
               className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-start gap-2"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { onSelect(c); setAberto(false); }}
+              onClick={() => { selecaoRef.current = c.name ?? ""; onSelect(c); setAberto(false); }}
             >
               <UserRound className="w-4 h-4 mt-0.5 text-muted-foreground shrink-0" />
               <span className="min-w-0">
