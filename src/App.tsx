@@ -32,6 +32,8 @@ import PublicacoesDJE from "@/pages/PublicacoesDJE";
 import PublicacoesDJEN from "@/pages/juridico/PublicacoesDJEN";
 import ResumoTecnico from "@/pages/juridico/ResumoTecnico";
 import InssAdministrativo from "@/pages/juridico/InssAdministrativo";
+import InssJudicial from "@/pages/juridico/InssJudicial";
+import InssJudicialProcesso from "@/pages/juridico/InssJudicialProcesso";
 import ImplantacaoBeneficio from "@/pages/juridico/ImplantacaoBeneficio";
 
 // IA
@@ -330,6 +332,8 @@ const App = () => (
                 <Route path="/juridico/decisoes-favoraveis/:id" element={<DecisaoDetalhes />} />
                 <Route path="/juridico/decisoes-favoraveis/:id/editar" element={<DecisaoForm />} />
                 <Route path="/juridico/inss-administrativo" element={<InssAdministrativo />} />
+                <Route path="/juridico/inss-judicial" element={<InssJudicial />} />
+                <Route path="/juridico/inss-judicial/:id" element={<InssJudicialProcesso />} />
                 <Route path="/juridico/implantacao-beneficio" element={<ImplantacaoBeneficio />} />
 
                 {/* IA */}
