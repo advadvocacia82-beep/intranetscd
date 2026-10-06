@@ -160,17 +160,24 @@ export default function InssJudicial() {
           <DialogHeader><DialogTitle>Novo processo judicial</DialogTitle></DialogHeader>
           {novo && (
             <div className="space-y-4">
-              <ClienteBusca onSelect={(c) => setNovo({
-                ...novo, cliente_advbox_id: c.advbox_id, cliente_nome: c.name, cpf: c.cpf || c.document, telefone: c.phone,
-                whatsapp: c.phone, data_nascimento: c.raw?.birthdate?.slice?.(0, 10) || novo.data_nascimento,
-              })} />
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">Cliente *</p>
+                <ClienteBusca
+                  value={novo.cliente_nome ?? ""}
+                  onChange={(nome) => setNovo({ ...novo, cliente_nome: nome })}
+                  onSelect={(c) => setNovo({
+                    ...novo, cliente_advbox_id: c.advbox_id, cliente_nome: c.name ?? "", cpf: c.cpf || c.document, telefone: c.phone,
+                    whatsapp: c.phone, data_nascimento: c.raw?.birthdate?.slice?.(0, 10) || novo.data_nascimento,
+                  })}
+                />
+              </div>
               {novo.cliente_advbox_id ? (
-                <p className="text-xs text-muted-foreground">Vinculado ao cliente cadastrado: <b>{novo.cliente_nome}</b></p>
+                <p className="text-xs text-muted-foreground">Vinculado ao cliente cadastrado: <b>{novo.cliente_nome}</b> — os dados foram preenchidos automaticamente.</p>
               ) : (
-                <p className="text-xs text-muted-foreground">Selecione um cliente já cadastrado para não duplicar o cadastro.</p>
+                <p className="text-xs text-muted-foreground">Digite o nome do cliente: quem já está cadastrado aparece na lista, e o CPF é preenchido sozinho.</p>
               )}
               <CamposForm valor={novo} onChange={setNovo} campos={[
-                { k: "cliente_nome", label: "Cliente *" }, { k: "cpf", label: "CPF" },
+                { k: "cpf", label: "CPF" },
                 { k: "numero_processo", label: "Número do processo *" }, { k: "tipo_beneficio", label: "Tipo de benefício" },
                 { k: "nb", label: "NB" }, { k: "vara", label: "Vara/Juizado" }, { k: "comarca", label: "Comarca" },
                 { k: "tribunal", label: "Tribunal" }, { k: "data_ajuizamento", label: "Data do ajuizamento", type: "date" },
