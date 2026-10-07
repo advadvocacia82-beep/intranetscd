@@ -8,6 +8,7 @@ import {
   nomePastaCliente,
 } from "../_shared/drive-client-folders.ts";
 import { callAI } from "../_shared/ai-client.ts";
+import { listarGravacoesMeet, salvarGravacoes } from "../_shared/meet-recordings.ts";
 
 
 const corsHeaders = {
@@ -373,18 +374,10 @@ Deno.serve(async (req) => {
       }
       // ─── Gravações do Google Meet ───
       case "meetRecordings": {
-        const folderName = String(params.folderName || "Meet Recordings").replace(/'/g, "\\'");
-        const found = await gfetch(
-          token,
-          `/files?q=${encodeURIComponent(`mimeType = 'application/vnd.google-apps.folder' and trashed = false and name = '${folderName}'`)}&fields=${encodeURIComponent("files(id,name)")}&pageSize=5`,
-        );
-        const folder = found?.files?.[0];
-        if (!folder) { result = { folderFound: false, files: [] }; break; }
-        const listed = await gfetch(
-          token,
-          `/files?q=${encodeURIComponent(`'${folder.id}' in parents and trashed = false`)}&fields=${encodeURIComponent("files(id,name,mimeType,size,modifiedTime,createdTime,webViewLink,videoMediaMetadata(durationMillis))")}&pageSize=200&orderBy=modifiedTime desc`,
-        );
-        result = { folderFound: true, folderId: folder.id, folderName: folder.name, files: listed?.files ?? [] };
+        const r = await listarGravacoesMeet(token, String(params.folderName || "Meet Recordings"));
+        try { await salvarGravacoes(adminClient(), r.files); } catch (e) { console.warn("[drive-proxy] salvar gravações:", (e as Error).message); }
+        console.log(`[drive-proxy] meetRecordings pastas=${r.folders} arquivos=${r.files.length}`);
+        result = r;
         break;
       }
       // Busca o texto da transcrição/legenda associada a uma gravação.
