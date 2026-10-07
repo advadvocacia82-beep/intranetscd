@@ -6162,6 +6162,48 @@ export type Database = {
         }
         Relationships: []
       }
+      drive_meet_recordings: {
+        Row: {
+          created_time: string | null
+          duration_millis: number | null
+          file_id: string
+          folder_id: string | null
+          mime_type: string | null
+          modified_time: string | null
+          name: string
+          removed: boolean
+          size: number | null
+          synced_at: string
+          web_view_link: string | null
+        }
+        Insert: {
+          created_time?: string | null
+          duration_millis?: number | null
+          file_id: string
+          folder_id?: string | null
+          mime_type?: string | null
+          modified_time?: string | null
+          name: string
+          removed?: boolean
+          size?: number | null
+          synced_at?: string
+          web_view_link?: string | null
+        }
+        Update: {
+          created_time?: string | null
+          duration_millis?: number | null
+          file_id?: string
+          folder_id?: string | null
+          mime_type?: string | null
+          modified_time?: string | null
+          name?: string
+          removed?: boolean
+          size?: number | null
+          synced_at?: string
+          web_view_link?: string | null
+        }
+        Relationships: []
+      }
       drive_office_settings: {
         Row: {
           created_at: string
