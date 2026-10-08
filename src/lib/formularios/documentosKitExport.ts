@@ -12,21 +12,29 @@ import {
 import { jsPDF } from "jspdf";
 import cabecalho from "@/assets/timbre-cabecalho.png.asset.json";
 import rodape from "@/assets/timbre-rodape.png.asset.json";
+import serifRegular from "@/assets/serif-regular.ttf.asset.json";
+import serifBold from "@/assets/serif-bold.ttf.asset.json";
 import { parseConteudo, type Bloco } from "./documentosKit";
 
-let cache: { cab: Uint8Array; rod: Uint8Array; cabUrl: string; rodUrl: string } | null = null;
+let cache: { cab: Uint8Array; rod: Uint8Array; cabUrl: string; rodUrl: string; reg: string; bold: string } | null = null;
+
+function b64(u: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 
 async function carregarTimbre() {
   if (cache) return cache;
-  const [a, b] = await Promise.all([fetch(cabecalho.url), fetch(rodape.url)]);
-  const cab = new Uint8Array(await a.arrayBuffer());
-  const rod = new Uint8Array(await b.arrayBuffer());
-  const toUrl = (u: Uint8Array) => {
-    let s = "";
-    u.forEach((x) => (s += String.fromCharCode(x)));
-    return `data:image/png;base64,${btoa(s)}`;
-  };
-  cache = { cab, rod, cabUrl: toUrl(cab), rodUrl: toUrl(rod) };
+  const [a, b, r, n] = await Promise.all(
+    [cabecalho.url, rodape.url, serifRegular.url, serifBold.url].map(async (u) => {
+      const res = await fetch(u);
+      if (!res.ok) throw new Error("Não foi possível carregar o timbre do escritório");
+      return new Uint8Array(await res.arrayBuffer());
+    }),
+  );
+  const toUrl = (u: Uint8Array) => `data:image/png;base64,${b64(u)}`;
+  cache = { cab: a, rod: b, cabUrl: toUrl(a), rodUrl: toUrl(b), reg: b64(r), bold: b64(n) };
   return cache;
 }
 
@@ -129,6 +137,10 @@ interface Palavra { texto: string; negrito: boolean; w: number }
 export async function gerarPdf(conteudo: string): Promise<Blob> {
   const t = await carregarTimbre();
   const pdf = new jsPDF({ unit: "pt", format: "a4" });
+  pdf.addFileToVFS("SerifR.ttf", t.reg);
+  pdf.addFont("SerifR.ttf", "serif", "normal");
+  pdf.addFileToVFS("SerifB.ttf", t.bold);
+  pdf.addFont("SerifB.ttf", "serif", "bold");
   const larg = PW - ML - MR;
   let y = TOPO;
 
@@ -152,7 +164,7 @@ export async function gerarPdf(conteudo: string): Promise<Blob> {
       const palavras: Palavra[] = [];
       linha.forEach((tr) => {
         const neg = tr.negrito || b.tipo === "titulo";
-        pdf.setFont("times", neg ? "bold" : "normal");
+        pdf.setFont("serif", neg ? "bold" : "normal");
         tr.texto.split(/(\s+)/).forEach((p) => {
           if (!p) return;
           if (/^\s+$/.test(p)) palavras.push({ texto: " ", negrito: neg, w: pdf.getTextWidth(" ") });
@@ -189,11 +201,11 @@ export async function gerarPdf(conteudo: string): Promise<Blob> {
         if (b.tipo !== "paragrafo") x = ML + (larg - totalW) / 2;
         else if (!ultima) {
           const espacos = l.filter((p) => p.texto === " ").length;
-          if (espacos) extra = (larg - totalW) / espacos;
+          if (espacos) extra = Math.max(0, (larg - totalW) / espacos);
         }
         l.forEach((p) => {
           if (p.texto === " ") { x += p.w + extra; return; }
-          pdf.setFont("times", p.negrito ? "bold" : "normal");
+          pdf.setFont("serif", p.negrito ? "bold" : "normal");
           pdf.text(p.texto, x, y);
           x += p.w;
         });
