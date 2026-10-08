@@ -8467,6 +8467,68 @@ export type Database = {
         }
         Relationships: []
       }
+      form_documentos_gerados: {
+        Row: {
+          cliente_advbox_id: string | null
+          cliente_nome: string | null
+          conteudo: string
+          created_at: string
+          dados: Json
+          drive_file_id: string | null
+          drive_folder_id: string | null
+          id: string
+          resposta_id: string
+          salvo_drive_em: string | null
+          tipo: string
+          titulo: string
+          user_email: string | null
+          user_id: string | null
+          versao: number
+        }
+        Insert: {
+          cliente_advbox_id?: string | null
+          cliente_nome?: string | null
+          conteudo: string
+          created_at?: string
+          dados?: Json
+          drive_file_id?: string | null
+          drive_folder_id?: string | null
+          id?: string
+          resposta_id: string
+          salvo_drive_em?: string | null
+          tipo: string
+          titulo: string
+          user_email?: string | null
+          user_id?: string | null
+          versao?: number
+        }
+        Update: {
+          cliente_advbox_id?: string | null
+          cliente_nome?: string | null
+          conteudo?: string
+          created_at?: string
+          dados?: Json
+          drive_file_id?: string | null
+          drive_folder_id?: string | null
+          id?: string
+          resposta_id?: string
+          salvo_drive_em?: string | null
+          tipo?: string
+          titulo?: string
+          user_email?: string | null
+          user_id?: string | null
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_documentos_gerados_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "form_respostas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       form_drive_envios: {
         Row: {
           arquivos: Json

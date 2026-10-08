@@ -1,0 +1,216 @@
+// Exportação Word/PDF com o timbre oficial (cabeçalho e rodapé) — A4, margens do modelo.
+import {
+  AlignmentType,
+  Document,
+  Footer,
+  Header,
+  ImageRun,
+  Packer,
+  Paragraph,
+  TextRun,
+} from "docx";
+import { jsPDF } from "jspdf";
+import cabecalho from "@/assets/timbre-cabecalho.png.asset.json";
+import rodape from "@/assets/timbre-rodape.png.asset.json";
+import { parseConteudo, type Bloco } from "./documentosKit";
+
+let cache: { cab: Uint8Array; rod: Uint8Array; cabUrl: string; rodUrl: string } | null = null;
+
+async function carregarTimbre() {
+  if (cache) return cache;
+  const [a, b] = await Promise.all([fetch(cabecalho.url), fetch(rodape.url)]);
+  const cab = new Uint8Array(await a.arrayBuffer());
+  const rod = new Uint8Array(await b.arrayBuffer());
+  const toUrl = (u: Uint8Array) => {
+    let s = "";
+    u.forEach((x) => (s += String.fromCharCode(x)));
+    return `data:image/png;base64,${btoa(s)}`;
+  };
+  cache = { cab, rod, cabUrl: toUrl(cab), rodUrl: toUrl(rod) };
+  return cache;
+}
+
+export const TIMBRE_URLS = { cabecalho: cabecalho.url, rodape: rodape.url };
+
+// A4: 11906 x 16838 DXA. Margens do modelo ~2cm (1134 DXA).
+export async function gerarDocx(conteudo: string): Promise<Blob> {
+  const t = await carregarTimbre();
+  const blocos = parseConteudo(conteudo);
+  const paragrafos: Paragraph[] = [];
+  blocos.forEach((b) => {
+    const align =
+      b.tipo === "paragrafo" ? AlignmentType.JUSTIFIED : AlignmentType.CENTER;
+    const runs: TextRun[] = [];
+    b.linhas.forEach((linha, i) => {
+      linha.forEach((tr, j) =>
+        runs.push(
+          new TextRun({
+            text: tr.texto,
+            bold: tr.negrito || b.tipo === "titulo",
+            font: "Times New Roman",
+            size: b.tipo === "titulo" ? 24 : 22,
+            break: i > 0 && j === 0 ? 1 : undefined,
+          }),
+        ),
+      );
+      if (linha.length === 0 && i > 0) runs.push(new TextRun({ text: "", break: 1 }));
+    });
+    paragrafos.push(
+      new Paragraph({
+        alignment: align,
+        spacing: { after: b.tipo === "titulo" ? 360 : 200, line: 276 },
+        children: runs,
+      }),
+    );
+  });
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: { top: 1700, bottom: 1300, left: 1134, right: 1134, header: 0, footer: 0 },
+          },
+        },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    type: "png",
+                    data: t.cab,
+                    transformation: { width: 794, height: 88 },
+                    altText: { title: "Timbre", description: "Cabeçalho Sueli Dias Advogada", name: "cabecalho" },
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    type: "png",
+                    data: t.rod,
+                    transformation: { width: 794, height: 51 },
+                    altText: { title: "Rodapé", description: "Contatos do escritório", name: "rodape" },
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
+        children: paragrafos,
+      },
+    ],
+  });
+  return Packer.toBlob(doc);
+}
+
+// ---------- PDF com texto real (não imagem) ----------
+const PW = 595.28;
+const PH = 841.89;
+const ML = 56.7;
+const MR = 56.7;
+const TOPO = 96;
+const BASE = PH - 64;
+const CAB_H = (PW * 138) / 1239;
+const ROD_H = (PW * 80) / 1239;
+
+interface Palavra { texto: string; negrito: boolean; w: number }
+
+export async function gerarPdf(conteudo: string): Promise<Blob> {
+  const t = await carregarTimbre();
+  const pdf = new jsPDF({ unit: "pt", format: "a4" });
+  const larg = PW - ML - MR;
+  let y = TOPO;
+
+  const timbre = () => {
+    pdf.addImage(t.cabUrl, "PNG", 0, 0, PW, CAB_H);
+    pdf.addImage(t.rodUrl, "PNG", 0, PH - ROD_H, PW, ROD_H);
+  };
+  timbre();
+  const novaPagina = () => {
+    pdf.addPage();
+    timbre();
+    y = TOPO;
+  };
+
+  const blocos: Bloco[] = parseConteudo(conteudo);
+  blocos.forEach((b) => {
+    const tam = b.tipo === "titulo" ? 12 : 11;
+    const lh = tam * 1.3;
+    pdf.setFontSize(tam);
+    b.linhas.forEach((linha) => {
+      const palavras: Palavra[] = [];
+      linha.forEach((tr) => {
+        const neg = tr.negrito || b.tipo === "titulo";
+        pdf.setFont("times", neg ? "bold" : "normal");
+        tr.texto.split(/(\s+)/).forEach((p) => {
+          if (!p) return;
+          if (/^\s+$/.test(p)) palavras.push({ texto: " ", negrito: neg, w: pdf.getTextWidth(" ") });
+          else palavras.push({ texto: p, negrito: neg, w: pdf.getTextWidth(p) });
+        });
+      });
+      // quebra em linhas
+      const linhas: Palavra[][] = [];
+      let atual: Palavra[] = [];
+      let w = 0;
+      palavras.forEach((p) => {
+        if (p.texto === " ") {
+          if (atual.length) { atual.push(p); w += p.w; }
+          return;
+        }
+        if (w + p.w > larg && atual.length) {
+          while (atual.length && atual[atual.length - 1].texto === " ") atual.pop();
+          linhas.push(atual);
+          atual = [];
+          w = 0;
+        }
+        atual.push(p);
+        w += p.w;
+      });
+      while (atual.length && atual[atual.length - 1].texto === " ") atual.pop();
+      linhas.push(atual);
+
+      linhas.forEach((l, idx) => {
+        if (y + lh > BASE) novaPagina();
+        const totalW = l.reduce((s, p) => s + p.w, 0);
+        const ultima = idx === linhas.length - 1;
+        let x = ML;
+        let extra = 0;
+        if (b.tipo !== "paragrafo") x = ML + (larg - totalW) / 2;
+        else if (!ultima) {
+          const espacos = l.filter((p) => p.texto === " ").length;
+          if (espacos) extra = (larg - totalW) / espacos;
+        }
+        l.forEach((p) => {
+          if (p.texto === " ") { x += p.w + extra; return; }
+          pdf.setFont("times", p.negrito ? "bold" : "normal");
+          pdf.text(p.texto, x, y);
+          x += p.w;
+        });
+        y += lh;
+      });
+    });
+    y += b.tipo === "titulo" ? 14 : 8;
+  });
+  return pdf.output("blob");
+}
+
+export function nomeArquivo(base: string, cliente: string | null | undefined, ext: "docx" | "pdf") {
+  const nome = (cliente || "CLIENTE")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")
+    .toUpperCase();
+  return `${base}_${nome}.${ext}`;
+}
