@@ -27,6 +27,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { UserCheck, ListFilter, Activity } from "lucide-react";
+import RelatorioTarefasDialog from "@/components/juridico/RelatorioTarefasDialog";
 import {
   prepararTarefas,
   montarRelatorioIndividual,
@@ -898,16 +899,15 @@ export default function JuridicoTarefas() {
                 Pré-visualizar relatório
               </Button>
               <Button
-
                 variant="outline"
                 size="sm"
-                onClick={sendReportNow}
-                disabled={sendingReport}
-                title="Sincroniza, gera um relatório novo e envia para o grupo configurado"
+                onClick={() => setRelatorioOpen(true)}
+                title="Escolha colaborador, período e grupo; pré-visualize, exporte ou envie pelo WhatsApp Comercial"
               >
-                {sendingReport ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="mr-1.5 h-3.5 w-3.5" />}
+                <MessageSquare className="mr-1.5 h-3.5 w-3.5" />
                 Enviar relatório para o grupo
               </Button>
+              <RelatorioTarefasDialog open={relatorioOpen} onOpenChange={setRelatorioOpen} />
               <Button
                 variant="outline"
                 size="sm"
