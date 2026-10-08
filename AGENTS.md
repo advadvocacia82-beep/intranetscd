@@ -3,3 +3,5 @@
 - Carnê/2ª via em Transações usam uma única janela `ParcelasCobrancaDialog`, que parte do payment_id e descobre o parcelamento pelo `installment` do Asaas — nunca por descrição ou nome do cliente, porque um cliente pode ter vários carnês.
 - INSS Judicial usa tabelas próprias `inss_judicial_*` vinculadas a `advbox_clients` por `cliente_advbox_id` (nunca cria cliente); seções de abas ficam em JSONB no processo, porque são fichas 1:1 sem consulta cruzada.
 - Documentos automáticos dos Formulários (procuração, hipossuficiência, contrato) usam texto fixo em `documentosKit.ts` com timbre próprio e são versionados em `form_documentos_gerados` (cada edição = nova linha), porque o histórico não pode ser sobrescrito e campos ausentes nunca são inventados.
+
+- Cadastro de cliente no ADVBox pelos Formulários passa pela edge function `advbox-cadastrar-cliente`, que reconsulta o CPF antes de cada POST e registra tudo em `form_advbox_cadastros`, porque a API do ADVBox não permite editar nem desfazer cadastros.
