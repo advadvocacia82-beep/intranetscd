@@ -54,6 +54,7 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
   const atualizar = useAtualizarResposta();
   const [obs, setObs] = useState<string | null>(null);
   const [driveAberto, setDriveAberto] = useState(false);
+  const [kitSinal, setKitSinal] = useState(0);
 
   const resposta = data?.resposta;
   const statusAtual = (resposta?.status ?? "novo") as StatusResposta;
