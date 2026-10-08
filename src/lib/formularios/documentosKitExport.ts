@@ -46,30 +46,32 @@ export async function gerarDocx(conteudo: string): Promise<Blob> {
   const blocos = parseConteudo(conteudo);
   const paragrafos: Paragraph[] = [];
   blocos.forEach((b) => {
-    const align =
-      b.tipo === "paragrafo" ? AlignmentType.JUSTIFIED : AlignmentType.CENTER;
-    const runs: TextRun[] = [];
+    // Cada linha vira um parágrafo próprio (evita esticar títulos de cláusula ao justificar).
     b.linhas.forEach((linha, i) => {
-      linha.forEach((tr, j) =>
-        runs.push(
-          new TextRun({
-            text: tr.texto,
-            bold: tr.negrito || b.tipo === "titulo",
-            font: "Times New Roman",
-            size: b.tipo === "titulo" ? 24 : 22,
-            break: i > 0 && j === 0 ? 1 : undefined,
-          }),
-        ),
+      const ultima = i === b.linhas.length - 1;
+      const align =
+        b.tipo !== "paragrafo"
+          ? AlignmentType.CENTER
+          : ultima
+            ? AlignmentType.JUSTIFIED
+            : AlignmentType.LEFT;
+      paragrafos.push(
+        new Paragraph({
+          alignment: align,
+          keepNext: !ultima,
+          spacing: { after: ultima ? (b.tipo === "titulo" ? 360 : 200) : 0, line: 276 },
+          children: linha.map(
+            (tr) =>
+              new TextRun({
+                text: tr.texto,
+                bold: tr.negrito || b.tipo === "titulo",
+                font: "Times New Roman",
+                size: b.tipo === "titulo" ? 24 : 22,
+              }),
+          ),
+        }),
       );
-      if (linha.length === 0 && i > 0) runs.push(new TextRun({ text: "", break: 1 }));
     });
-    paragrafos.push(
-      new Paragraph({
-        alignment: align,
-        spacing: { after: b.tipo === "titulo" ? 360 : 200, line: 276 },
-        children: runs,
-      }),
-    );
   });
 
   const doc = new Document({
