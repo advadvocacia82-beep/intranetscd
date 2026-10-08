@@ -57,6 +57,13 @@
       "when": 1791495807096,
       "tag": "0007_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791496861319,
+      "tag": "0008_form_advbox_cadastros",
+      "breakpoints": true
     }
   ]
 }
