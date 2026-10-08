@@ -8354,6 +8354,53 @@ export type Database = {
           },
         ]
       }
+      form_advbox_cadastros: {
+        Row: {
+          acao: string
+          advbox_customer_id: number | null
+          cpf_digits: string | null
+          created_at: string
+          id: string
+          mensagem: string | null
+          resposta_id: string
+          resultado: string
+          user_email: string | null
+          user_id: string | null
+        }
+        Insert: {
+          acao: string
+          advbox_customer_id?: number | null
+          cpf_digits?: string | null
+          created_at?: string
+          id?: string
+          mensagem?: string | null
+          resposta_id: string
+          resultado: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          acao?: string
+          advbox_customer_id?: number | null
+          cpf_digits?: string | null
+          created_at?: string
+          id?: string
+          mensagem?: string | null
+          resposta_id?: string
+          resultado?: string
+          user_email?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_advbox_cadastros_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "form_respostas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       form_campos: {
         Row: {
           ajuda: string | null

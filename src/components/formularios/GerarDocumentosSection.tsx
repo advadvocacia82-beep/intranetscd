@@ -1,7 +1,7 @@
 // Seção "Gerar Documentos Automáticos" do atendimento (resposta de formulário).
 // Usa os modelos oficiais fixos com timbre; nada é inventado; cada geração/edição
 // cria uma nova versão (nunca substitui a anterior) e registra no andamento.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -75,6 +75,8 @@ interface Props {
   dados: Record<string, unknown> | null;
   nome: string | null;
   cpf: string | null;
+  /** Incrementar para abrir a revisão do kit completo (ex.: após cadastrar no ADVBox). */
+  kitSinal?: number;
 }
 
 function baixar(blob: Blob, nome: string) {
@@ -86,7 +88,7 @@ function baixar(blob: Blob, nome: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export default function GerarDocumentosSection({ respostaId, dados, nome, cpf }: Props) {
+export default function GerarDocumentosSection({ respostaId, dados, nome, cpf, kitSinal }: Props) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const chave = ["form-docs-gerados", respostaId];
@@ -117,6 +119,11 @@ export default function GerarDocumentosSection({ respostaId, dados, nome, cpf }:
     setQ(extrairQualificacao(dados, { nome, cpf }));
     setRevisar(tipos);
   }
+
+  useEffect(() => {
+    if (kitSinal) abrir(["procuracao", "hipossuficiencia", "contrato"]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kitSinal]);
 
   async function evento(detalhe: string) {
     await (supabase as any).from("form_resposta_eventos").insert({
