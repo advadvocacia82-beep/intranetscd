@@ -40,7 +40,7 @@ export default function RelatorioTarefasDialog({ open, onOpenChange }: { open: b
   const [anoAtual, mesAtual] = hoje.split("-").map(Number);
   const [colab, setColab] = useState("__all__");
   const [status, setStatus] = useState<FiltroStatus>("todas");
-  const [tipoPeriodo, setTipoPeriodo] = useState<"tudo" | "mes" | "ano" | "custom">("mes");
+  const [tipoPeriodo, setTipoPeriodo] = useState<"tudo" | "mes" | "ano" | "custom">("tudo");
   const [mes, setMes] = useState(mesAtual);
   const [ano, setAno] = useState(anoAtual);
   const [de, setDe] = useState("");
