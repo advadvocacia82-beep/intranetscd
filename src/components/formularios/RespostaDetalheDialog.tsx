@@ -40,6 +40,7 @@ import {
 import { rotuloArea } from "@/lib/formularios/modelos";
 import SalvarNoDriveDialog from "./SalvarNoDriveDialog";
 import GerarDocumentosSection from "./GerarDocumentosSection";
+import CadastrarAdvboxSection from "./CadastrarAdvboxSection";
 import { toast } from "sonner";
 
 interface Props {
@@ -156,7 +157,17 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
               </p>
             </section>
 
+            <CadastrarAdvboxSection
+              respostaId={resposta.id}
+              dados={resposta.dados}
+              nome={resposta.nome}
+              cpf={resposta.cpf}
+              telefone={resposta.telefone}
+              onCadastradoKit={() => setKitSinal((n) => n + 1)}
+            />
+
             <GerarDocumentosSection
+              kitSinal={kitSinal}
               respostaId={resposta.id}
               dados={resposta.dados}
               nome={resposta.nome}
