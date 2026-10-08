@@ -39,6 +39,7 @@ import {
 } from "@/lib/formularios/tipos";
 import { rotuloArea } from "@/lib/formularios/modelos";
 import SalvarNoDriveDialog from "./SalvarNoDriveDialog";
+import GerarDocumentosSection from "./GerarDocumentosSection";
 import { toast } from "sonner";
 
 interface Props {
@@ -154,6 +155,13 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                 A conferência é sempre manual: nada é vinculado automaticamente a um cliente.
               </p>
             </section>
+
+            <GerarDocumentosSection
+              respostaId={resposta.id}
+              dados={resposta.dados}
+              nome={resposta.nome}
+              cpf={resposta.cpf}
+            />
 
             {/* Documentos */}
             <section className="space-y-2">
@@ -276,7 +284,9 @@ export default function RespostaDetalheDialog({ respostaId, open, onOpenChange }
                             ? "Envio ao Drive"
                             : ev.tipo === "solicitacao"
                               ? "Pedido de documentos"
-                              : "Recebido"}
+                              : ev.tipo === "documento"
+                                ? "Documento gerado"
+                                : "Recebido"}
                       </p>
                       {ev.detalhe && <p className="text-muted-foreground">{ev.detalhe}</p>}
                       <p className="text-muted-foreground">
