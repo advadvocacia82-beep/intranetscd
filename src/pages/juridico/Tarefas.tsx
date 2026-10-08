@@ -761,10 +761,18 @@ export default function JuridicoTarefas() {
   const fetchGroups = async () => {
     setLoadingGroups(true);
     try {
-      const { data, error } = await supabase.functions.invoke("zapi-send-message", { body: { action: "list-groups" } });
-      if (error) throw error;
-      setGroups(Array.isArray(data) ? data : []);
-      if (Array.isArray(data) && data.length === 0) toast.info("Nenhum grupo encontrado");
+      // Grupos do WhatsApp Comercial (mesma instância usada no envio do relatório)
+      const { data, error } = await supabase.functions.invoke("zapi-list-groups", { body: { sector: "comercial" } });
+      if (error) {
+        const body = await (error as any)?.context?.text?.().catch(() => null);
+        let msg = error.message;
+        try { msg = JSON.parse(body || "").error || msg; } catch { /* ignore */ }
+        throw new Error(msg);
+      }
+      const lista = ((data as any)?.groups ?? []).map((g: any) => ({ id: g.group_id, phone: g.group_id, name: g.group_name || g.group_id }));
+      setGroups(lista);
+      if ((data as any)?.connected === false) toast.warning("WhatsApp Comercial desconectado — conecte pelo QR Code.");
+      else if (lista.length === 0) toast.info("Nenhum grupo encontrado no WhatsApp Comercial");
     } catch (e: any) {
       toast.error(e.message || "Erro ao buscar grupos");
     } finally {
