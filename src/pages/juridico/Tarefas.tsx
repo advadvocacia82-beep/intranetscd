@@ -221,6 +221,7 @@ export default function JuridicoTarefas() {
   const { isAdmin } = useUserRole();
   const { profile } = useProfile();
   const [tab, setTab] = useState("tarefas");
+  const [relatorioOpen, setRelatorioOpen] = useState(false);
   const [scopeMine, setScopeMine] = useState(true); // user comum sempre true
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
