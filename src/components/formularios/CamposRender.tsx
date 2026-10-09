@@ -12,6 +12,7 @@ import {
   type CampoFormulario,
 } from "@/lib/formularios/tipos";
 import { maskCPF, maskPhone } from "@/lib/masks";
+import DataFormularioInput from "./DataFormularioInput";
 
 export interface ArquivoSelecionado {
   campo: string;
@@ -259,13 +260,12 @@ function CampoInput({
       );
     case "data":
       return (
-        <Input
+        <DataFormularioInput
           id={campo.chave}
-          type="date"
-          className={alturaInput}
-          value={texto}
+          valor={texto}
+          grande={grande}
           disabled={somenteLeitura}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={onChange}
         />
       );
     case "email":
