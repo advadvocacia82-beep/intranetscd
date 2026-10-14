@@ -1,6 +1,7 @@
 // Reconcilia status local com Asaas: lançamentos pendentes cuja cobrança já foi recebida.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { validarCobranca } from "../_shared/asaas-cobranca.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -44,6 +45,22 @@ Deno.serve(async (req) => {
       }
     }
 
+
+    // 1) Consulta AO VIVO no Asaas as cobranças em aberto (vencidas e a vencer
+    //    em 7 dias), as menos recentemente validadas primeiro. Camada extra caso
+    //    algum webhook não chegue. Somente leitura no Asaas.
+    let verificadas = 0, pagasAoVivo = 0;
+    const limite = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const { data: abertas } = await admin.from("asaas_charges")
+      .select("asaas_id").in("status", ["PENDING", "OVERDUE"]).lte("due_date", limite)
+      .is("replaced_by_charge_id", null)
+      .order("last_validated_at", { ascending: true, nullsFirst: true }).limit(Number(bodyJson?.lote) || 25);
+    for (const c of abertas || []) {
+      try {
+        const v = await validarCobranca(admin, { asaasId: c.asaas_id, origem: "reconciliacao-30min" });
+        verificadas++; if (v.paga) pagasAoVivo++;
+      } catch (e) { console.warn("[reconciliar] asaas indisponível", String(e).slice(0, 120)); break; }
+    }
 
     // Buscar cobranças pagas no Asaas
     const paidStatuses = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
@@ -123,7 +140,7 @@ Deno.serve(async (req) => {
       });
     } catch (_) { /* tabela pode não aceitar o shape; ignore */ }
 
-    return new Response(JSON.stringify({ updated, timestamp: new Date().toISOString() }), {
+    return new Response(JSON.stringify({ updated, verificadas, pagasAoVivo, timestamp: new Date().toISOString() }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
