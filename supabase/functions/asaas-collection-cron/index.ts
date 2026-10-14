@@ -5,6 +5,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { renderTemplate, formatBRL, formatDateBR, type CollectionType } from "../_shared/asaas-templates.ts";
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
+import { urlOficialAsaas } from "../_shared/cobranca-envio.ts";
 import { registrarInconsistencia, mask } from "../_shared/asaas-cobranca.ts";
 
 const corsHeaders = {
@@ -179,7 +180,7 @@ Deno.serve(async (req) => {
       nome: c.customer_name || "Cliente",
       valor: formatBRL(c.value),
       vencimento: formatDateBR(c.due_date),
-      link: c.invoice_url,
+      link: urlOficialAsaas(c.invoice_url),
       pix: c.billing_type === "PIX" || c.billing_type === "UNDEFINED" ? c.pix_qr_code : null,
     };
     const message = customTpl[type]
@@ -195,7 +196,9 @@ Deno.serve(async (req) => {
     const { error: qErr } = await service.from("whatsapp_send_queue").insert({
       phone,
       message,
-      message_type: "text",
+      // Boleto: envia o PDF oficial (baixado ao vivo no disparo) com a mensagem como legenda.
+      message_type: ["BOLETO", "UNDEFINED"].includes(String(c.billing_type)) ? "document" : "text",
+      caption: ["BOLETO", "UNDEFINED"].includes(String(c.billing_type)) ? message : null,
       category: "cobranca_asaas",
       priority: type === "INITIAL" ? 4 : 5,
       dedupe_key: dedupe,

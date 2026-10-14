@@ -4,6 +4,8 @@
 // Aplica variação leve no texto para reduzir similaridade entre disparos.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
+import { obterBoletoPdf } from "../_shared/cobranca-envio.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -223,6 +225,50 @@ Deno.serve(async (req) => {
       .eq("id", item.conversation_id)
       .maybeSingle();
     if (conv?.sector === "comercial") sector = "comercial";
+  }
+
+  // ── Cobrança Asaas: reverificação AO VIVO no instante do disparo ─────────
+  // Se o cliente pagou depois do agendamento, cancela o envio pendente.
+  if (isAsaasCollection && item.origin_id) {
+    // trava contra execuções simultâneas: só segue quem mudar pending→sending
+    const { data: claimed } = await service.from("whatsapp_send_queue")
+      .update({ status: "sending" }).eq("id", item.id).eq("status", "pending").select("id");
+    if (!claimed?.length) return json({ ok: true, skipped: "item já em processamento" });
+
+    const cancelar = async (motivo: string, codigo: string) => {
+      await service.from("whatsapp_send_queue").update({ status: "cancelled", last_error: `${codigo}: ${motivo}` }).eq("id", item.id);
+      await service.from("asaas_collection_messages").update({ status: "blocked", error_detail: `${codigo}: ${motivo}` })
+        .eq("asaas_id", item.origin_id).eq("status", "queued");
+      return json({ ok: true, cancelled: item.id, codigo, motivo });
+    };
+    const { data: charge } = await service.from("asaas_charges")
+      .select("asaas_id, status, value, due_date, description, customer_cpf_cnpj, replaced_by_charge_id, customer_name")
+      .eq("asaas_id", item.origin_id).maybeSingle();
+    if (!charge) return await cancelar("Cobrança não encontrada.", "COBRANCA_INEXISTENTE");
+    const guarda = await avaliarCobranca(service, charge as any, { origem: "queue-worker" });
+    if (!guarda.permitido) return await cancelar(guarda.motivo ?? "bloqueado", guarda.codigo);
+
+    if (item.message_type === "document") {
+      try {
+        const b = await obterBoletoPdf(item.origin_id);
+        if (!b.ok) {
+          // Sem PDF válido: cai para texto com link oficial (se houver); senão cancela.
+          if (!b.invoiceUrl) return await cancelar(b.motivo ?? "PDF indisponível", "PDF_INDISPONIVEL");
+          item.message_type = "text";
+          item.message = `${item.caption || item.message || ""}`.replace("{{link}}", b.invoiceUrl);
+        } else {
+          item.media_url = `data:application/pdf;base64,${b.base64}`;
+          item.file_name = b.fileName;
+        }
+      } catch (e) {
+        // Falha de consulta ao Asaas: não envia agora, tenta depois.
+        await service.from("whatsapp_send_queue").update({
+          status: "pending", last_error: `ASAAS_INDISPONIVEL: ${String(e).slice(0, 300)}`,
+          scheduled_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        }).eq("id", item.id);
+        return json({ ok: false, adiado: item.id });
+      }
+    }
   }
 
   // Marca como enviando (otimista)

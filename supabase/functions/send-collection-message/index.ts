@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
+import { obterBoletoPdf } from "../_shared/cobranca-envio.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -102,11 +103,45 @@ serve(async (req) => {
       `Pedimos, por gentileza, que verifique e realize o pagamento.\n\n` +
       `Qualquer dúvida, estamos à disposição.`;
 
+    // Trava contra clique duplo / rotinas simultâneas: mesmo telefone+transação em 2 min.
+    if (transactionId) {
+      const desde = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+      const { data: recente } = await service.from("collection_logs").select("id")
+        .eq("transaction_id", transactionId).eq("status", "sent").gte("created_at", desde).limit(1);
+      if (recente?.length) {
+        return new Response(JSON.stringify({ error: "Cobrança já enviada há instantes — envio repetido bloqueado.", code: "ENVIO_DUPLICADO" }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
+
+    // Boleto: anexa o PDF oficial do Asaas (lido ao vivo). Sem PDF → texto com link oficial.
+    let endpoint = "/send-text";
+    let payload: Record<string, unknown> = { phone: formattedPhone, message: finalMessage };
+    let tipoEnvio = "texto";
+    if (chargeId && body.enviarPdf !== false) {
+      try {
+        const b = await obterBoletoPdf(chargeId);
+        const legenda = finalMessage + (b.invoiceUrl ? `\n\nLink oficial para pagamento: ${b.invoiceUrl}` : "");
+        if (b.ok) {
+          endpoint = "/send-document/pdf";
+          payload = { phone: formattedPhone, document: `data:application/pdf;base64,${b.base64}`, fileName: b.fileName, caption: legenda };
+          tipoEnvio = "boleto_pdf";
+        } else {
+          console.warn("[send-collection-message] sem PDF:", b.motivo);
+          payload = { phone: formattedPhone, message: legenda };
+          tipoEnvio = b.invoiceUrl ? "link_oficial" : "texto";
+        }
+      } catch (e) {
+        return new Response(JSON.stringify({ error: "Não foi possível confirmar a cobrança no Asaas agora — envio suspenso.", code: "ASAAS_INDISPONIVEL" }),
+          { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    }
+
     // Send via Z-API
-    const zapiRes = await fetch(`${BASE_URL}/send-text`, {
+    const zapiRes = await fetch(`${BASE_URL}${endpoint}`, {
       method: "POST",
       headers: ZAPI_HEADERS,
-      body: JSON.stringify({ phone: formattedPhone, message: finalMessage }),
+      body: JSON.stringify(payload),
     });
 
     const zapiText = await zapiRes.text();
@@ -133,7 +168,7 @@ serve(async (req) => {
       transaction_id: transactionId || null,
     });
 
-    return new Response(JSON.stringify({ success: zapiRes.ok, data: zapiData }), {
+    return new Response(JSON.stringify({ success: zapiRes.ok, tipo_envio: tipoEnvio, data: zapiData }), {
       status: zapiRes.ok ? 200 : 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
