@@ -20,9 +20,18 @@ type Sector = "atendimento" | "comercial";
 const timestamp = (value: unknown) => {
 
   const numeric = Number(value);
-  if (!Number.isFinite(numeric) || numeric <= 0) return new Date().toISOString();
+  // Sem horário original não inventamos "agora" (mensagem antiga viraria nova).
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
   return new Date(numeric > 1e12 ? numeric : numeric * 1000).toISOString();
 };
+
+const STATUS_MAP: Record<string, string> = {
+  PENDING: "pending", SENT: "sent", SERVER_ACK: "sent", RECEIVED: "delivered",
+  DELIVERY_ACK: "delivered", DELIVERED: "delivered", READ: "read", READ_BY_ME: "read",
+  PLAYED: "read", FAILED: "failed", ERROR: "failed",
+};
+const normalizeStatus = (value: unknown) =>
+  STATUS_MAP[String(value || "").toUpperCase()] || "delivered";
 
 function messageContent(message: any) {
   const text = message.text?.message || message.body || message.message?.conversation ||
@@ -203,8 +212,13 @@ serve(async (req) => {
         canonical_chat_id: canonicalChatId,
         is_group: isGroup,
         group_id: isGroup ? rawChatId : null,
-        last_message_at: chat.t || chat.timestamp ? timestamp(chat.t || chat.timestamp) : null,
-      };
+      } as Record<string, unknown>;
+      const chatAt = timestamp(chat.lastMessageTime || chat.t || chat.timestamp);
+      if (chatAt) patch.last_message_at = chatAt;
+      // Estado real de leitura da Z-API: só aplicamos quando ela informa.
+      if (chat.unread !== undefined && chat.unread !== null && Number.isFinite(Number(chat.unread))) {
+        patch.unread_count = Math.max(0, Number(chat.unread));
+      }
 
       if (conversation?.id) {
         const existingName = String(conversation.contact_name || "").trim();
@@ -241,7 +255,8 @@ serve(async (req) => {
           const rows = messages.map((message: any) => {
             const id = message.messageId || message.id;
             const content = messageContent(message);
-            if (!id || !content) return null;
+            const at = timestamp(message.momment || message.timestamp);
+            if (!id || !content || !at) return null;
             const participant = String(message.participantPhone || message.participant || message.author || "");
             return {
               conversation_id: conversation.id,
@@ -251,12 +266,12 @@ serve(async (req) => {
               is_from_contact: !message.fromMe,
               is_ai_response: false,
               zapi_message_id: String(id),
-              status: message.status || "delivered",
+              status: normalizeStatus(message.status),
               channel: "whatsapp",
               sector,
               zapi_instance_id: instanceId,
-              provider_timestamp: timestamp(message.momment || message.timestamp),
-              created_at: timestamp(message.momment || message.timestamp),
+              provider_timestamp: at,
+              created_at: at,
               group_sender_name: isGroup && !message.fromMe
                 ? message.senderName || message.participantName || message.pushName || null
                 : null,

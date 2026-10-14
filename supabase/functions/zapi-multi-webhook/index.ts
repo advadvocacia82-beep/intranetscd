@@ -609,6 +609,24 @@ serve(async (req) => {
         });
       }
 
+      // Hora original da mensagem (nunca a hora de recebimento do webhook).
+      const providerAt = normalizeProviderTimestamp(payload.momment || payload.timestamp) || webhookReceivedAt;
+      // Mensagem antiga reentregue (reconexão/histórico) não conta como nova.
+      const isFreshMessage = Date.now() - new Date(providerAt).getTime() < 6 * 60 * 60 * 1000;
+
+      // Duplicata ANTES de mexer na conversa: reentregas não podem inflar
+      // não lidas nem mover a conversa para o topo.
+      if (messageId) {
+        const { data: dup } = await supabase
+          .from("whatsapp_messages").select("id").eq("zapi_message_id", messageId).maybeSingle();
+        if (dup) {
+          await finishLog("duplicate");
+          return new Response(JSON.stringify({ ok: true, skipped: "duplicate" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
       // Find or create conversation
       let conv: any = lidResolvedConv;
       if (!conv) {
@@ -643,9 +661,9 @@ serve(async (req) => {
           profile_picture_url: profilePicUrl,
           channel: "whatsapp",
           sector,
-          last_message_at: new Date().toISOString(),
+          last_message_at: providerAt,
           last_message: content,
-          unread_count: fromMe ? 0 : 1,
+          unread_count: fromMe || !isFreshMessage ? 0 : 1,
           is_group: isGroup,
           group_id: isGroup ? rawPhone : null,
           canonical_chat_id: isGroup ? `group:${rawPhone}` : `phone:${phone}`,
@@ -665,11 +683,18 @@ serve(async (req) => {
         );
       } else {
         // Atualiza apenas a conversa do MESMO setor da instância.
-        const updates: any = {
-          last_message_at: new Date().toISOString(),
-          last_message: content,
-          unread_count: fromMe ? 0 : ((conv as any).unread_count || 0) + 1,
-        };
+        const updates: any = {};
+        const { data: atual } = await supabase.from("whatsapp_conversations")
+          .select("last_message_at").eq("id", conv.id).maybeSingle();
+        const isNewest = !atual?.last_message_at ||
+          new Date(providerAt).getTime() >= new Date(atual.last_message_at).getTime();
+        if (isNewest) {
+          updates.last_message_at = providerAt;
+          updates.last_message = content;
+        }
+        // Resposta pelo celular = conversa lida; mensagem antiga não soma.
+        if (fromMe && isNewest) updates.unread_count = 0;
+        else if (!fromMe && isFreshMessage) updates.unread_count = ((conv as any).unread_count || 0) + 1;
         if (isGroup) updates.is_group = true;
         if (isGroup) updates.group_id = rawPhone;
         updates.zapi_instance_id = instanceId;
@@ -741,7 +766,7 @@ serve(async (req) => {
           zapi_message_id: messageId,
           status: "delivered",
           channel: "whatsapp",
-          created_at: new Date().toISOString(),
+          created_at: providerAt,
           sector,
           zapi_instance_id: instanceId,
           webhook_received_at: webhookReceivedAt,
