@@ -30,6 +30,32 @@ function normalizeSettingValue(value: any) {
   return value;
 }
 
+async function zapiSendAudio(phone: string, audioDataUri: string) {
+  const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
+  const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
+  const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
+  if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
+    throw new Error("Z-API Comercial secrets ausentes");
+  }
+  const url = `https://api.z-api.io/instances/${INSTANCE_ID}/token/${TOKEN}/send-audio`;
+  const started = Date.now();
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Client-Token": CLIENT_TOKEN,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ phone, audio: audioDataUri }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    latency_ms: Date.now() - started,
+  };
+}
+
 async function zapiSendText(phone: string, message: string) {
   const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
   const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
@@ -765,6 +791,66 @@ serve(async (req) => {
                 });
               }
               if (reply) {
+                // ── Resposta por voz (ElevenLabs) ──
+                // Lead mandou ÁUDIO + "Responder por voz" ligado + voice ID →
+                // responde em áudio com a voz clonada. >900 chars ou falha no
+                // TTS → cai para texto (fluxo original).
+                let voiceTts: { dataUri: string } | null = null;
+                if (msg.message_type === "audio" && reply.length <= 900) {
+                  try {
+                    let waCfgQ = supabase
+                      .from("whatsapp_ai_config")
+                      .select("voice_response_enabled, elevenlabs_voice_id")
+                      .eq("user_id", conv.user_id)
+                      .eq("voice_response_enabled", true);
+                    waCfgQ = conv.agent_id
+                      ? waCfgQ.or(`agent_id.eq.${conv.agent_id},agent_id.is.null`)
+                      : waCfgQ.is("agent_id", null);
+                    const { data: waCfg } = await waCfgQ.limit(1).maybeSingle();
+                    if (waCfg?.elevenlabs_voice_id) {
+                      voiceTts = await synthesizeSpeech(reply, waCfg.elevenlabs_voice_id);
+                    }
+                  } catch (e) {
+                    console.error("[comercial-auto-agent] voice config/TTS falhou — caindo para texto", e);
+                  }
+                }
+
+                if (voiceTts) {
+                  const sentAudio = await zapiSendAudio(conv.contact_phone, voiceTts.dataUri);
+                  const zapiIdAudio = sentAudio.data?.messageId || sentAudio.data?.id || null;
+                  const { data: outMsgAudio } = await supabase
+                    .from("whatsapp_messages")
+                    .insert({
+                      conversation_id,
+                      user_id: conv.user_id,
+                      message_type: "audio",
+                      content: `🎙️ [Resposta por voz] ${reply}`,
+                      is_from_contact: false,
+                      is_ai_response: true,
+                      zapi_message_id: zapiIdAudio,
+                      status: sentAudio.ok ? "sent" : "failed",
+                      channel: "whatsapp",
+                    })
+                    .select("id")
+                    .maybeSingle();
+                  await safeSendLog(supabase, {
+                    phone: conv.contact_phone,
+                    message: reply,
+                    sent: sentAudio,
+                    reason: `agent_reply_voice:${agent.name || agent.id}`,
+                    messageId: outMsgAudio?.id,
+                  });
+                  await supabase
+                    .from("whatsapp_conversations")
+                    .update({
+                      last_message: `🎙️ ${reply.slice(0, 120)}`,
+                      last_message_at: new Date().toISOString(),
+                    })
+                    .eq("id", conversation_id);
+                  action = sentAudio.ok
+                    ? `agent_replied_voice:${agent.name || agent.id}`
+                    : `zapi_send_failed:${sentAudio.status}`;
+                } else {
                 const sent = await zapiSendText(conv.contact_phone, reply);
                 const zapiId = sent.data?.messageId || sent.data?.id || null;
                 const { data: outMsg } = await supabase
