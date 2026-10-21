@@ -167,6 +167,22 @@ function PerfilTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) {
               onChange={e => set("response_delay_seconds", Number(e.target.value))} />
           </Field>
         </CardContent>
+        {cfg.voice_response_enabled && (
+          <CardContent className="pt-0 space-y-3 border-t mt-1 pt-4">
+            <Field label="ID da voz (ElevenLabs)">
+              <Input value={cfg.elevenlabs_voice_id || ""} onChange={e => set("elevenlabs_voice_id", e.target.value)}
+                placeholder="Ex.: EXAVITQu4vr4xnSDxMaL" />
+            </Field>
+            <div className="flex items-center gap-3 flex-wrap">
+              <TestVoiceButton voiceId={cfg.elevenlabs_voice_id || ""} />
+              <p className="text-xs text-muted-foreground flex-1 min-w-[220px]">
+                Para ativar, cadastre a chave de API do ElevenLabs nos segredos do projeto
+                (ELEVENLABS_VOICE_API_KEY). Cliente que mandar áudio receberá resposta em áudio
+                com essa voz; cliente que mandar texto continua recebendo texto.
+              </p>
+            </div>
+          </CardContent>
+        )}
       </Card>
 
       <Card>
