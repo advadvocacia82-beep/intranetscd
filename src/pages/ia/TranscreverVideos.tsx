@@ -263,7 +263,7 @@ export default function TranscreverVideos() {
       if (d > MAX_SECONDS) {
         toast({
           title: "Duração acima do limite",
-          description: `${f.name}: o limite é de 3 horas por arquivo.`,
+          description: `${f.name}: o limite é de 4 horas por arquivo.`,
           variant: "destructive",
         });
         continue;

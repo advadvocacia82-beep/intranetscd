@@ -1,0 +1,1 @@
+ALTER TABLE public.whatsapp_ai_config ADD COLUMN IF NOT EXISTS elevenlabs_voice_id text;

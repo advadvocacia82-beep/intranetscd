@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { paramsModelo } from "../_shared/modelo-params.ts";
+import { synthesizeSpeech } from "../_shared/elevenlabs-tts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -730,6 +731,43 @@ Se o cliente pedir para falar com humano, mostrar reclamação séria, ou aprese
     const { data: convDetails } = await supabase
       .from("whatsapp_conversations").select("contact_phone, contact_lid")
       .eq("id", conversationId).single();
+
+    // ── Resposta por voz (ElevenLabs) ──
+    // Regra: cliente mandou ÁUDIO + "Responder por voz" ligado + voice ID
+    // configurado → responde em áudio com a voz clonada. Texto falado limitado
+    // a ~900 caracteres; acima disso (ou se o TTS falhar) cai para texto.
+    const wantsVoice =
+      isAudioMessage === true &&
+      activeConfig.voice_response_enabled === true &&
+      !!activeConfig.elevenlabs_voice_id &&
+      responseText.length > 0 &&
+      responseText.length <= 900;
+
+    if (wantsVoice) {
+      const tts = await synthesizeSpeech(responseText, activeConfig.elevenlabs_voice_id);
+      if (tts) {
+        await supabase.from("whatsapp_messages").insert({
+          conversation_id: conversationId, user_id: userId, message_type: "audio",
+          content: `🎙️ [Resposta por voz] ${responseText}`, is_from_contact: false,
+          is_ai_response: true, status: "sent", channel: "whatsapp",
+        });
+        const zapiRes = await fetch(`${supabaseUrl}/functions/v1/zapi-send-message`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${serviceRoleKey}` },
+          body: JSON.stringify({
+            phone: convDetails?.contact_phone, lid: convDetails?.contact_lid,
+            content: responseText, messageType: "ptt", fileBase64: tts.dataUri,
+            conversationId, userId, isAiResponse: true,
+          }),
+        });
+        await logAgentAction(supabase, { userId, conversationId, agentId, action: "Enviar áudio Z-API (voz clonada)", status: zapiRes.ok ? "success" : "error", apiName: "zapi-send-message", apiStatusCode: zapiRes.status });
+        await supabase.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conversationId);
+        return new Response(JSON.stringify({ ok: true, voice: true }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      console.warn("[zapi-ai-respond] TTS retornou null — caindo para resposta em texto");
+    }
 
     // Split long messages
     const chunks: string[] = [];

@@ -167,6 +167,22 @@ function PerfilTab({ api }: { api: ReturnType<typeof useWhatsAppAIConfig> }) {
               onChange={e => set("response_delay_seconds", Number(e.target.value))} />
           </Field>
         </CardContent>
+        {cfg.voice_response_enabled && (
+          <CardContent className="pt-0 space-y-3 border-t mt-1 pt-4">
+            <Field label="ID da voz (ElevenLabs)">
+              <Input value={cfg.elevenlabs_voice_id || ""} onChange={e => set("elevenlabs_voice_id", e.target.value)}
+                placeholder="Ex.: EXAVITQu4vr4xnSDxMaL" />
+            </Field>
+            <div className="flex items-center gap-3 flex-wrap">
+              <TestVoiceButton voiceId={cfg.elevenlabs_voice_id || ""} />
+              <p className="text-xs text-muted-foreground flex-1 min-w-[220px]">
+                Para ativar, cadastre a chave de API do ElevenLabs nos segredos do projeto
+                (ELEVENLABS_VOICE_API_KEY). Cliente que mandar áudio receberá resposta em áudio
+                com essa voz; cliente que mandar texto continua recebendo texto.
+              </p>
+            </div>
+          </CardContent>
+        )}
       </Card>
 
       <Card>
@@ -530,5 +546,52 @@ function SwitchRow({ label, v, onChange }: { label: string; v: boolean; onChange
       <Label className="text-sm">{label}</Label>
       <Switch checked={v} onCheckedChange={onChange} />
     </div>
+  );
+}
+
+function TestVoiceButton({ voiceId }: { voiceId: string }) {
+  const [loading, setLoading] = useState(false);
+
+  async function handleTest() {
+    if (!voiceId.trim()) {
+      toast.error("Informe o ID da voz (ElevenLabs) antes de testar.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-test-voice`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ voiceId: voiceId.trim() }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err?.error || "Não foi possível gerar o áudio de teste.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      await audio.play();
+      toast.success("Reproduzindo áudio de teste");
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao testar a voz");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={handleTest} disabled={loading}>
+      {loading ? "Gerando áudio..." : "Testar voz"}
+    </Button>
   );
 }

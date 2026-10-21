@@ -18,6 +18,7 @@ export type WAAIConfig = {
   sign_agent_name: boolean;
   split_long_messages: boolean;
   voice_response_enabled: boolean;
+  elevenlabs_voice_id?: string | null;
   show_typing_indicator: boolean;
   response_delay_seconds: number;
   inactivity_timeout_minutes?: number | null;

@@ -15757,6 +15757,7 @@ export type Database = {
           company_description: string | null
           company_name: string | null
           created_at: string
+          elevenlabs_voice_id: string | null
           id: string
           inactivity_message: string | null
           inactivity_timeout_minutes: number | null
@@ -15784,6 +15785,7 @@ export type Database = {
           company_description?: string | null
           company_name?: string | null
           created_at?: string
+          elevenlabs_voice_id?: string | null
           id?: string
           inactivity_message?: string | null
           inactivity_timeout_minutes?: number | null
@@ -15811,6 +15813,7 @@ export type Database = {
           company_description?: string | null
           company_name?: string | null
           created_at?: string
+          elevenlabs_voice_id?: string | null
           id?: string
           inactivity_message?: string | null
           inactivity_timeout_minutes?: number | null

@@ -64,6 +64,13 @@
       "when": 1791496861319,
       "tag": "0008_form_advbox_cadastros",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792551449256,
+      "tag": "0009_add_elevenlabs_voice_id_whatsapp_ai_config",
+      "breakpoints": true
     }
   ]
 }
