@@ -6,6 +6,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { paramsModelo } from "../_shared/modelo-params.ts";
+import { synthesizeSpeech } from "../_shared/elevenlabs-tts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -461,7 +462,7 @@ serve(async (req) => {
 
     const { data: msg } = await supabase
       .from("whatsapp_messages")
-      .select("id, content, is_from_contact, created_at")
+      .select("id, content, is_from_contact, created_at, message_type")
       .eq("id", message_id)
       .single();
     if (!msg || !msg.is_from_contact) {
