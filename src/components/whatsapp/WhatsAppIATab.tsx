@@ -548,3 +548,50 @@ function SwitchRow({ label, v, onChange }: { label: string; v: boolean; onChange
     </div>
   );
 }
+
+function TestVoiceButton({ voiceId }: { voiceId: string }) {
+  const [loading, setLoading] = useState(false);
+
+  async function handleTest() {
+    if (!voiceId.trim()) {
+      toast.error("Informe o ID da voz (ElevenLabs) antes de testar.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-test-voice`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ voiceId: voiceId.trim() }),
+        },
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err?.error || "Não foi possível gerar o áudio de teste.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      await audio.play();
+      toast.success("Reproduzindo áudio de teste");
+    } catch (e: any) {
+      toast.error(e?.message || "Erro ao testar a voz");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={handleTest} disabled={loading}>
+      {loading ? "Gerando áudio..." : "Testar voz"}
+    </Button>
+  );
+}
