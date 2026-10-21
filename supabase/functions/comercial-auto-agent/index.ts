@@ -885,6 +885,7 @@ serve(async (req) => {
                 action = sent.ok
                   ? `agent_replied:${agent.name || agent.id}`
                   : `zapi_send_failed:${sent.status}`;
+                }
 
               } else {
                 action = "ai_empty_reply";
