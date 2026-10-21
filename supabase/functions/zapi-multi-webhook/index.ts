@@ -970,12 +970,15 @@ serve(async (req) => {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${serviceKey}`,
+            "x-service-role-key": serviceKey,
           },
           body: JSON.stringify({
             conversationId: conv.id,
             userId,
-            phone,
-            message: content,
+            contactPhone: phone,
+            messageContent: content,
+            isAudioMessage: messageTypeDb === "audio",
+            audioUrl: messageTypeDb === "audio" ? mediaUrl : null,
             instanceId,
             sector,
           }),
