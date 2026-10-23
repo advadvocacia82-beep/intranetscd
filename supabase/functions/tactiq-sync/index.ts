@@ -6,7 +6,7 @@ import { adminClient, TactiqMcp, obterAcesso, conteudo, acharLista, acharCursor 
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const DETALHES_POR_RODADA = 20;
+const DETALHES_POR_RODADA = 25;
 const MAX_PAGINAS = 60;
 
 function props(t: any): Record<string, any> { return t?.inputSchema?.properties ?? {}; }
@@ -102,71 +102,81 @@ Deno.serve(async (req) => {
     const mcp = new TactiqMcp(await obterAcesso(db));
     await mcp.iniciar();
     const tools = await mcp.ferramentas();
-    console.log("[tactiq-sync] ferramentas:", tools.map((t: any) => t.name).join(", "));
-    const { listar, detalhe } = escolherFerramentas(tools);
-    if (!listar) throw new Error("O Tactiq não ofereceu ferramenta para listar reuniões");
+    const nomes = new Set(tools.map((t: any) => t.name));
+    if (!nomes.has("search_meetings") || !nomes.has("get_transcript")) {
+      throw new Error("O Tactiq mudou as ferramentas disponíveis; avise o suporte da Intranet.");
+    }
+    const JOB = { job_want: "sincronizar reuniões com a intranet do escritório" };
 
     const { data: existentes } = await db.from("tactiq_meetings").select("tactiq_id");
     const jaTem = new Set((existentes ?? []).map((e: any) => e.tactiq_id));
 
-    // 1) Lista todas as reuniões (paginado)
-    const lp = props(listar);
-    const kCursor = Object.keys(lp).find((k) => /cursor|page_?token|after/i.test(k));
-    const kPagina = !kCursor ? Object.keys(lp).find((k) => /^page$|offset/i.test(k)) : undefined;
-    const kLimite = Object.keys(lp).find((k) => /limit|page_?size|max/i.test(k));
-    let cursor: string | null = null;
-    for (let pag = 0; pag < MAX_PAGINAS; pag++) {
-      const args: Record<string, unknown> = {};
-      if (kLimite) args[kLimite] = 50;
-      if (kCursor && cursor) args[kCursor] = cursor;
-      if (kPagina) args[kPagina] = /offset/i.test(kPagina) ? pag * 50 : pag + 1;
-      if (lp.query && (listar.inputSchema?.required ?? []).includes("query")) args.query = "";
-      const res = conteudo(await mcp.chamar(listar.name, args));
-      const lista = acharLista(res);
+    const gravar = async (lista: any[]) => {
       const linhas = lista.map(normalizarReuniao).filter((m) => m.tactiq_id);
-      for (const m of linhas) {
-        encontradas++;
-        if (jaTem.has(m.tactiq_id)) atualizadas++; else { novas++; jaTem.add(m.tactiq_id); }
+      for (const m of linhas) { encontradas++; if (jaTem.has(m.tactiq_id)) atualizadas++; else { novas++; jaTem.add(m.tactiq_id!); } }
+      if (!linhas.length) return;
+      const { error } = await db.from("tactiq_meetings").upsert(
+        linhas.map((m, i) => ({ ...m, raw: lista[i] ?? null, updated_at: new Date().toISOString() })),
+        { onConflict: "tactiq_id" },
+      );
+      if (error) { erros += linhas.length; console.error("[tactiq-sync] upsert", error.message); }
+    };
+
+    // 1) Histórico completo: busca por janelas de datas (máx. 50 por chamada); divide a janela se lotar.
+    const buscar = async (de: Date, ate: Date, prof = 0): Promise<void> => {
+      const res = conteudo(await mcp.chamar("search_meetings", {
+        ...JOB, dateFrom: de.toISOString().replace(/\.\d+Z$/, "Z"), dateTo: ate.toISOString().replace(/\.\d+Z$/, "Z"), limit: 50,
+      }));
+      const lista = acharLista(res);
+      if (lista.length >= 50 && prof < 8 && ate.getTime() - de.getTime() > 3600_000) {
+        const meio = new Date((de.getTime() + ate.getTime()) / 2);
+        await buscar(de, meio, prof + 1);
+        await buscar(new Date(meio.getTime() + 1000), ate, prof + 1);
+        return;
       }
-      if (linhas.length) {
-        const { error } = await db.from("tactiq_meetings").upsert(
-          linhas.map((m, i) => ({ ...m, raw: lista[i] ?? null, updated_at: new Date().toISOString() })),
-          { onConflict: "tactiq_id" },
-        );
-        if (error) { erros += linhas.length; console.error("[tactiq-sync] upsert", error.message); }
-      }
-      const prox = acharCursor(res);
-      if (kCursor) { if (!prox || prox === cursor) break; cursor = prox; }
-      else if (!kPagina || linhas.length === 0) break;
+      await gravar(lista);
+    };
+    const historicoCompleto = body.completo === true || jaTem.size === 0 || modo === "manual";
+    const agora = new Date();
+    const inicio = historicoCompleto ? new Date("2019-01-01T00:00:00Z") : new Date(agora.getTime() - 3 * 86400_000);
+    for (let d = new Date(inicio); d < agora; ) {
+      const prox = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 3, 1));
+      await buscar(d, prox > agora ? agora : new Date(prox.getTime() - 1000));
+      d = prox;
     }
 
-    // 2) Busca transcrições que ainda faltam (em lotes, para não estourar o tempo)
+    // 2) Transcrições que faltam (paginadas), em lotes
     let semPlano = false;
-    let restantes = 0;
-    if (detalhe) {
-      const kId = argId(detalhe);
-      const { data: faltando, count } = await db.from("tactiq_meetings")
-        .select("id, tactiq_id", { count: "exact" }).eq("tem_transcricao", false)
-        .order("data_reuniao", { ascending: false }).limit(DETALHES_POR_RODADA);
-      restantes = Math.max(0, (count ?? 0) - (faltando?.length ?? 0));
-      for (const f of faltando ?? []) {
-        try {
-          const res = conteudo(await mcp.chamar(detalhe.name, { [kId]: f.tactiq_id }));
-          const texto = textoTranscricao(res).trim();
-          const patch: Record<string, unknown> = { resumo: resumoDe(res), updated_at: new Date().toISOString() };
-          if (texto.length > 20) { patch.transcricao_original = texto; patch.tem_transcricao = true; }
-          const extra = normalizarReuniao(res?.meeting ?? res);
-          if (extra.participantes.length) patch.participantes = extra.participantes;
-          await db.from("tactiq_meetings").update(patch).eq("id", f.id);
-        } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          if (/plan|upgrade|team|permission|forbidden|scope/i.test(msg)) { semPlano = true; break; }
-          erros++;
-          console.error("[tactiq-sync] detalhe", f.tactiq_id, msg);
+    const { data: faltando, count } = await db.from("tactiq_meetings")
+      .select("id, tactiq_id", { count: "exact" }).eq("tem_transcricao", false)
+      .order("data_reuniao", { ascending: false }).limit(DETALHES_POR_RODADA);
+    const restantes = Math.max(0, (count ?? 0) - (faltando?.length ?? 0));
+    for (const f of faltando ?? []) {
+      try {
+        const linhas: string[] = [];
+        const falantes = new Set<string>();
+        for (let page = 1; page <= 40; page++) {
+          const res = conteudo(await mcp.chamar("get_transcript", { ...JOB, meetingId: f.tactiq_id, page }));
+          for (const e of res?.entries ?? []) {
+            const t = String(e.text ?? "").trim();
+            if (!t) continue;
+            const seg = Number(e.startSeconds ?? 0);
+            const hh = `${String(Math.floor(seg / 3600)).padStart(2, "0")}:${String(Math.floor(seg / 60) % 60).padStart(2, "0")}:${String(seg % 60).padStart(2, "0")}`;
+            if (e.speaker) falantes.add(String(e.speaker));
+            linhas.push(`[${hh}] ${e.speaker ? e.speaker + ": " : ""}${t}`);
+          }
+          if (!res?.hasMore) break;
         }
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), tem_transcricao: true,
+          transcricao_original: linhas.join("\n") || "(reunião sem falas transcritas)" };
+        if (falantes.size) patch.participantes = [...falantes];
+        await db.from("tactiq_meetings").update(patch).eq("id", f.id);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/access_required|plan|upgrade/i.test(msg)) { semPlano = true; break; }
+        erros++;
+        console.error("[tactiq-sync] transcrição", f.tactiq_id, msg);
       }
-    } else {
-      semPlano = true;
     }
 
     await db.from("tactiq_connection").update({ plano_transcricao: !semPlano, ultimo_erro: null }).eq("id", "global");
