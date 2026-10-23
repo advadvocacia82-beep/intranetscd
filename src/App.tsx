@@ -299,6 +299,7 @@ const App = () => (
               <Route path="/auth/reset-password" element={<ResetPassword />} />
               <Route path="/auth/google/callback" element={<GoogleCallback />} />
               <Route path="/auth/google/drive/callback" element={<GoogleDriveCallback />} />
+              <Route path="/integracoes/tactiq/callback" element={<TactiqCallback />} />
 
               {/* Protected */}
               <Route
@@ -466,7 +467,6 @@ const App = () => (
                 <Route path="/documentos/rotadoc/editar" element={<EditarPdf />} />
                 <Route path="/documentos/rotadoc/marcar-cliente" element={<MarcarDocumentoCliente />} />
                 <Route path="/documentos/atas-reuniao" element={<AtasReuniao />} />
-                <Route path="/integracoes/tactiq/callback" element={<TactiqCallback />} />
                 <Route path="/configuracoes/identidade-visual" element={<IdentidadeVisual />} />
                 <Route path="/documentos/templates" element={<Templates />} />
                 <Route path="/documentos/biblioteca" element={<Biblioteca />} />
