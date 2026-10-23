@@ -70,6 +70,7 @@ export default function AtasReuniao() {
   const [participantes, setParticipantes] = useState<string[]>([]);
   const [busca, setBusca] = useState("");
   const [visualizando, setVisualizando] = useState<Ata | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
   const [exportando, setExportando] = useState<string | null>(null);
   const [origem, setOrigem] = useState<Origem>("upload");
   const [driveFile, setDriveFile] = useState<{ id: string; name: string } | null>(null);
@@ -184,6 +185,21 @@ export default function AtasReuniao() {
       setDuracao(null);
     },
     onError: (e: any) => toast.error(e.message),
+  });
+
+  const salvarEdicao = useMutation({
+    mutationFn: async ({ id, conteudo }: { id: string; conteudo: string }) => {
+      const { error } = await supabase.from("atas_reuniao").update({ conteudo_markdown: conteudo, updated_at: new Date().toISOString() } as any).eq("id", id);
+      if (error) throw error;
+      return conteudo;
+    },
+    onSuccess: (conteudo) => {
+      toast.success("Ata atualizada");
+      setVisualizando((v) => (v ? { ...v, conteudo_markdown: conteudo } : v));
+      setEditando(null);
+      qc.invalidateQueries({ queryKey: ["atas_reuniao"] });
+    },
+    onError: (e: any) => toast.error(e.message || "Sem permissão para editar esta ata"),
   });
 
   const excluir = useMutation({
@@ -430,7 +446,7 @@ export default function AtasReuniao() {
       </div>
 
 
-      <Dialog open={!!visualizando} onOpenChange={(o) => !o && setVisualizando(null)}>
+      <Dialog open={!!visualizando} onOpenChange={(o) => { if (!o) { setVisualizando(null); setEditando(null); } }}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{visualizando?.titulo}</DialogTitle></DialogHeader>
           {visualizando && (
@@ -442,12 +458,25 @@ export default function AtasReuniao() {
                 <Button size="sm" variant="outline" onClick={() => exportar("pdf", visualizando)}>
                   <FileDown className="h-4 w-4 mr-2" /> Baixar PDF
                 </Button>
+                {editando === null ? (
+                  <Button size="sm" variant="outline" onClick={() => setEditando(visualizando.conteudo_markdown)}>
+                    <FileSignature className="h-4 w-4 mr-2" /> Editar
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => salvarEdicao.mutate({ id: visualizando.id, conteudo: editando })} disabled={salvarEdicao.isPending}>
+                    <Save className="h-4 w-4 mr-2" /> Salvar edição
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" className="text-destructive" onClick={() => excluir.mutate(visualizando.id)}>
                   <Trash2 className="h-4 w-4 mr-2" /> Excluir
                 </Button>
               </div>
               <div className="rounded-xl border p-4 bg-card">
-                <MarkdownRenderer content={visualizando.conteudo_markdown} />
+                {editando !== null ? (
+                  <Textarea rows={20} value={editando} onChange={(e) => setEditando(e.target.value)} className="font-mono text-xs" />
+                ) : (
+                  <MarkdownRenderer content={visualizando.conteudo_markdown} />
+                )}
               </div>
             </div>
           )}
