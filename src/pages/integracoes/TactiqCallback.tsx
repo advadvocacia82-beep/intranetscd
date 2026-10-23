@@ -25,8 +25,6 @@ export default function TactiqCallback() {
         setErro((data as any)?.error || (await getEdgeFunctionErrorMessage(error, "Falha ao concluir a conexão")));
         return;
       }
-      // Primeira importação do histórico logo após conectar
-      supabase.functions.invoke("tactiq-sync", { body: {} }).catch(() => null);
       if (window.opener) {
         window.opener.postMessage({ tipo: "tactiq-conectado" }, window.location.origin);
         setTimeout(() => window.close(), 800);

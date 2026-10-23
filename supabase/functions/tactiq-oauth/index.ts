@@ -112,6 +112,14 @@ Deno.serve(async (req) => {
         scope: t.scope ?? null, connected_by: st.user_id, connected_at: new Date().toISOString(),
         ultimo_erro: null, updated_at: new Date().toISOString(),
       });
+      // Primeira importação do histórico, já no servidor
+      const prim = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/tactiq-sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: Deno.env.get("SUPABASE_ANON_KEY")! },
+        body: JSON.stringify({ cron: true }),
+      }).catch(() => null);
+      // @ts-ignore EdgeRuntime existe no ambiente das funções
+      try { EdgeRuntime.waitUntil(prim); } catch { /* */ }
       return json({ ok: true });
     }
 
