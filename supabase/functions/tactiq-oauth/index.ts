@@ -25,11 +25,15 @@ function redirectValido(uri: string) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  let ctx;
-  try { ctx = await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
   const db = adminClient();
   const body = await req.json().catch(() => ({}));
   const action = String(body.action || "status");
+  // O retorno do Tactiq abre numa janela própria, que pode não ter a sessão da Intranet.
+  // A segurança vem do "state": aleatório, de uso único, válido por 1h e criado por um admin.
+  let ctx: any = null;
+  if (action !== "callback") {
+    try { ctx = await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
+  }
 
   try {
     if (action === "status") {
@@ -46,7 +50,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!ctx.isAdmin) return json({ error: "Somente o administrador pode conectar ou desconectar o Tactiq." }, 403);
+    if (action !== "callback" && !ctx.isAdmin) return json({ error: "Somente o administrador pode conectar ou desconectar o Tactiq." }, 403);
 
     if (action === "start") {
       const redirect_uri = String(body.redirect_uri || "");
@@ -86,7 +90,7 @@ Deno.serve(async (req) => {
     if (action === "callback") {
       const code = String(body.code || ""), state = String(body.state || "");
       const { data: st } = await db.from("tactiq_oauth_states").select("*").eq("state", state).maybeSingle();
-      if (!st || st.user_id !== ctx.userId) return json({ error: "Autorização expirada. Clique em Conectar Tactiq de novo." }, 400);
+      if (!st || Date.now() - new Date(st.created_at).getTime() > 3600_000) return json({ error: "Autorização expirada. Clique em Conectar Tactiq de novo." }, 400);
       await db.from("tactiq_oauth_states").delete().eq("state", state);
       const r = await fetch(`${TACTIQ_BASE}/oauth/token`, {
         method: "POST",
@@ -105,7 +109,7 @@ Deno.serve(async (req) => {
         id: "global", client_id: st.client_id, redirect_uri: st.redirect_uri,
         access_token: t.access_token, refresh_token: t.refresh_token ?? null,
         expires_at: t.expires_in ? new Date(Date.now() + t.expires_in * 1000).toISOString() : null,
-        scope: t.scope ?? null, connected_by: ctx.userId, connected_at: new Date().toISOString(),
+        scope: t.scope ?? null, connected_by: st.user_id, connected_at: new Date().toISOString(),
         ultimo_erro: null, updated_at: new Date().toISOString(),
       });
       return json({ ok: true });
