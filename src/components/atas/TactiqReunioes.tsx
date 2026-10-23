@@ -103,8 +103,18 @@ export default function TactiqReunioes({
 
   const conectar = async () => {
     try {
+      // O Tactiq não abre dentro de molduras (prévia), então usamos uma janela própria.
+      const janela = window.open("about:blank", "tactiq-login", "width=520,height=720");
       const { url } = await oauth("start", { redirect_uri: `${window.location.origin}/integracoes/tactiq/callback` });
-      window.location.href = url;
+      if (janela) janela.location.href = url; else window.open(url, "_blank");
+      const ouvir = (ev: MessageEvent) => {
+        if (ev.origin !== window.location.origin || ev.data?.tipo !== "tactiq-conectado") return;
+        window.removeEventListener("message", ouvir);
+        toast.success("Tactiq conectado. Importando o histórico...");
+        refetchStatus();
+        setTimeout(() => qc.invalidateQueries({ queryKey: ["tactiq"] }), 20000);
+      };
+      window.addEventListener("message", ouvir);
     } catch (e: any) { toast.error(e.message); }
   };
 
