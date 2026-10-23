@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
       const mcp = new TactiqMcp(await obterAcesso(db));
       await mcp.iniciar();
       const tools = await mcp.ferramentas();
-      return json({ tools: tools.map((t: any) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) });
+      return json({ tools: tools.map((t: any) => ({ name: t.name, description: String(t.description ?? "").slice(0, 300), props: Object.keys(t.inputSchema?.properties ?? {}), required: t.inputSchema?.required ?? [] })) });
     }
 
     return json({ error: "Ação desconhecida" }, 400);
