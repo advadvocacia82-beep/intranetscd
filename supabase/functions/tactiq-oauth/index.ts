@@ -142,6 +142,16 @@ Deno.serve(async (req) => {
       return json({ tools: tools.map((t: any) => ({ name: t.name, description: String(t.description ?? "").slice(0, 300), props: Object.keys(t.inputSchema?.properties ?? {}), required: t.inputSchema?.required ?? [] })) });
     }
 
+    if (action === "probe") {
+      const permitidas = ["list_recent_meetings", "search_meetings", "get_meeting", "get_transcript"];
+      const nome = String(body.tool || "");
+      if (!permitidas.includes(nome)) return json({ error: "Ferramenta não permitida" }, 400);
+      const mcp = new TactiqMcp(await obterAcesso(db));
+      await mcp.iniciar();
+      const r = await mcp.chamar(nome, { ...(body.args ?? {}), job_want: "sincronizar reuniões com a intranet" });
+      return json({ structured: r?.structuredContent ?? null, texto: (r?.content ?? []).map((c: any) => c.text).join("\n").slice(0, 3000) });
+    }
+
     return json({ error: "Ação desconhecida" }, 400);
   } catch (e) {
     console.error("[tactiq-oauth]", action, e);
