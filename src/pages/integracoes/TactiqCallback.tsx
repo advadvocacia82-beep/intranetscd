@@ -27,6 +27,12 @@ export default function TactiqCallback() {
       }
       // Primeira importação do histórico logo após conectar
       supabase.functions.invoke("tactiq-sync", { body: {} }).catch(() => null);
+      if (window.opener) {
+        window.opener.postMessage({ tipo: "tactiq-conectado" }, window.location.origin);
+        setTimeout(() => window.close(), 800);
+        setErro(null);
+        return;
+      }
       navigate("/documentos/atas-reuniao?tactiq=conectado", { replace: true });
     })();
   }, [navigate]);
