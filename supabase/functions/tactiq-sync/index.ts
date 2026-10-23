@@ -79,9 +79,9 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   const db = adminClient();
   let userId: string | null = null;
-  const modo = body.cron === true && !req.headers.get("Authorization")?.includes(".") ? "automatico" : "manual";
+  const modo = body.cron === true ? "automatico" : "manual";
 
-  if (modo === "manual" || body.cron !== true) {
+  if (modo === "manual") {
     try { userId = (await requireApprovedUser(req)).userId; } catch (r) { if (r instanceof Response) return r; throw r; }
   }
 
