@@ -49,6 +49,7 @@ import RotaDocFerramentas from "@/pages/documentos/RotaDocFerramentas";
 import EditarPdf from "@/pages/documentos/EditarPdf";
 import RotaDocPage from "@/pages/documentos/RotaDocPage";
 import AtasReuniao from "@/pages/documentos/AtasReuniao";
+import TactiqCallback from "@/pages/integracoes/TactiqCallback";
 import IdentidadeVisual from "@/pages/admin/IdentidadeVisual";
 
 // Automação de Fluxos
@@ -465,6 +466,7 @@ const App = () => (
                 <Route path="/documentos/rotadoc/editar" element={<EditarPdf />} />
                 <Route path="/documentos/rotadoc/marcar-cliente" element={<MarcarDocumentoCliente />} />
                 <Route path="/documentos/atas-reuniao" element={<AtasReuniao />} />
+                <Route path="/integracoes/tactiq/callback" element={<TactiqCallback />} />
                 <Route path="/configuracoes/identidade-visual" element={<IdentidadeVisual />} />
                 <Route path="/documentos/templates" element={<Templates />} />
                 <Route path="/documentos/biblioteca" element={<Biblioteca />} />

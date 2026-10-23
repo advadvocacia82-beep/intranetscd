@@ -17,6 +17,7 @@ import { exportarDocxTimbrado, exportarPdfTimbrado } from "@/lib/papelTimbrado";
 import MarkdownRenderer from "@/components/ia/MarkdownRenderer";
 import DriveMeetTab from "@/components/atas/DriveMeetTab";
 import CentralReunioes from "@/components/atas/CentralReunioes";
+import TactiqReunioes from "@/components/atas/TactiqReunioes";
 
 import GravarReuniaoTab from "@/components/atas/GravarReuniaoTab";
 import { limparLegenda } from "@/lib/transcreverAudio";
@@ -26,13 +27,15 @@ import {
   Save, Search, Users, CalendarDays, Trash2, Eye, CloudDownload, Mic, ClipboardType,
 } from "lucide-react";
 
-type Origem = "upload" | "colado" | "google_drive" | "gravacao";
+type Origem = "upload" | "colado" | "google_drive" | "gravacao" | "tactiq" | "transcricao";
 
 const ORIGEM_META: Record<Origem, { label: string; icon: typeof Upload }> = {
   upload: { label: "Upload", icon: Upload },
   colado: { label: "Texto colado", icon: ClipboardType },
   google_drive: { label: "Google Drive", icon: CloudDownload },
   gravacao: { label: "Gravação ao vivo", icon: Mic },
+  tactiq: { label: "Tactiq", icon: Users },
+  transcricao: { label: "Transcrever Vídeos", icon: Mic },
 };
 
 interface Ata {
@@ -48,6 +51,9 @@ interface Ata {
   google_drive_file_name: string | null;
   audio_url: string | null;
   duracao_segundos: number | null;
+  tactiq_meeting_id?: string | null;
+  cliente_nome?: string | null;
+  processo?: string | null;
 }
 
 export default function AtasReuniao() {
@@ -90,6 +96,9 @@ export default function AtasReuniao() {
       (a) =>
         a.titulo?.toLowerCase().includes(t) ||
         (a.data_reuniao ?? "").includes(t) ||
+        (a.cliente_nome ?? "").toLowerCase().includes(t) ||
+        (a.processo ?? "").toLowerCase().includes(t) ||
+        (a.conteudo_markdown ?? "").toLowerCase().includes(t) ||
         (a.participantes ?? []).some((p) => p.toLowerCase().includes(t)),
     );
   }, [atas, busca]);
@@ -345,12 +354,23 @@ export default function AtasReuniao() {
       }
     >
       <div className="space-y-6">
-        <CentralReunioes atas={(atas ?? []) as any} onVerAta={(a) => setVisualizando(a as any)} />
+        <Tabs defaultValue={new URLSearchParams(window.location.search).get("tactiq") ? "tactiq" : "drive"}>
+          <TabsList>
+            <TabsTrigger value="drive">Google Drive</TabsTrigger>
+            <TabsTrigger value="tactiq">Tactiq</TabsTrigger>
+          </TabsList>
+          <TabsContent value="drive" className="pt-3">
+            <CentralReunioes atas={(atas ?? []) as any} onVerAta={(a) => setVisualizando(a as any)} />
+          </TabsContent>
+          <TabsContent value="tactiq" className="pt-3">
+            <TactiqReunioes atas={(atas ?? []) as any} onVerAta={(a) => setVisualizando(a as any)} />
+          </TabsContent>
+        </Tabs>
 
         <div className="space-y-4">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Buscar por título, data ou participante" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Input className="pl-9" placeholder="Buscar por título, cliente, processo, participante ou texto" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
 
 
