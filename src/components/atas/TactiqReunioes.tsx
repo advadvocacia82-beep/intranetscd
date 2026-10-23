@@ -294,7 +294,7 @@ export default function TactiqReunioes({
                       {r.cliente_nome && <span className="inline-flex items-center gap-1"><UserRound className="h-3.5 w-3.5" /> {r.cliente_nome}{r.processo ? ` · ${r.processo}` : ""}</span>}
                     </div>
                   </div>
-                  {ata ? <Badge>Ata gerada</Badge> : r.tem_transcricao ? <Badge variant="outline">Ata não gerada</Badge> : <Badge variant="secondary">Sem transcrição</Badge>}
+                  {ata ? <Badge>Ata gerada</Badge> : r.tem_transcricao ? <Badge variant="outline">Ata não gerada</Badge> : <Badge variant="secondary">Aguardando transcrição</Badge>}
                   <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="ghost" onClick={() => { setVinculando(r); setTermoCliente(r.cliente_nome ?? ""); }}>
                       <UserRound className="h-3.5 w-3.5 mr-1" /> Cliente
