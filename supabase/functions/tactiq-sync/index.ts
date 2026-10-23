@@ -6,7 +6,8 @@ import { adminClient, TactiqMcp, obterAcesso, conteudo, acharLista, acharCursor 
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-const DETALHES_POR_RODADA = 25;
+// O Tactiq libera no máximo 10 transcrições completas por hora.
+const DETALHES_POR_RODADA = 10;
 const MAX_PAGINAS = 60;
 
 function props(t: any): Record<string, any> { return t?.inputSchema?.properties ?? {}; }
@@ -147,6 +148,7 @@ Deno.serve(async (req) => {
 
     // 2) Transcrições que faltam (paginadas), em lotes
     let semPlano = false;
+    let limiteHora = false;
     const { data: faltando, count } = await db.from("tactiq_meetings")
       .select("id, tactiq_id", { count: "exact" }).eq("tem_transcricao", false)
       .order("data_reuniao", { ascending: false }).limit(DETALHES_POR_RODADA);
@@ -173,6 +175,7 @@ Deno.serve(async (req) => {
         await db.from("tactiq_meetings").update(patch).eq("id", f.id);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
+        if (/per hour|try again in/i.test(msg)) { limiteHora = true; break; }
         if (/access_required|plan|upgrade/i.test(msg)) { semPlano = true; break; }
         erros++;
         console.error("[tactiq-sync] transcrição", f.tactiq_id, msg);
@@ -182,7 +185,7 @@ Deno.serve(async (req) => {
     await db.from("tactiq_connection").update({ plano_transcricao: !semPlano, ultimo_erro: null }).eq("id", "global");
     const mensagem = semPlano
       ? "Reuniões listadas, mas o plano do Tactiq não libera a transcrição completa (precisa do plano Team). Use 'Importar arquivo do Tactiq'."
-      : restantes > 0 ? `Faltam ${restantes} transcrições; continuam na próxima rodada.` : "Sincronização concluída.";
+      : (restantes > 0 || limiteHora) ? `O Tactiq libera 10 transcrições por hora. Faltam ${(count ?? 0)} no total; a Intranet continua sozinha a cada hora (cerca de ${Math.ceil((count ?? 0) / 10)} h).` : restantes > 0 ? `Faltam ${restantes} transcrições; continuam na próxima rodada.` : "Sincronização concluída.";
     await fim({ status: "concluido", encontradas, novas, atualizadas, erros, mensagem });
     return json({ ok: true, encontradas, novas, atualizadas, erros, restantes, sem_plano: semPlano, mensagem });
   } catch (e) {
