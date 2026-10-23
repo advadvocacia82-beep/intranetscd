@@ -7,3 +7,5 @@
 - Documentos automáticos dos Formulários (procuração, hipossuficiência, contrato) usam texto fixo em `documentosKit.ts` com timbre próprio e são versionados em `form_documentos_gerados` (cada edição = nova linha), porque o histórico não pode ser sobrescrito e campos ausentes nunca são inventados.
 
 - Cadastro de cliente no ADVBox pelos Formulários passa pela edge function `advbox-cadastrar-cliente`, que reconsulta o CPF antes de cada POST e registra tudo em `form_advbox_cadastros`, porque a API do ADVBox não permite editar nem desfazer cadastros.
+
+- Tactiq integra pelo servidor MCP remoto via OAuth (DCR + PKCE) em `tactiq-oauth`/`tactiq-sync`, com uma conexão global do escritório guardada só no backend (`tactiq_connection`), porque o Tactiq não tem chave de API e a equipe inteira usa a mesma conta; reuniões vão para `tactiq_meetings` por upsert em `tactiq_id` e o texto original é protegido por trigger.
