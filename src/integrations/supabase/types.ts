@@ -2478,6 +2478,8 @@ export type Database = {
       atas_reuniao: {
         Row: {
           audio_url: string | null
+          cliente_advbox_id: number | null
+          cliente_nome: string | null
           conteudo_html: string | null
           conteudo_markdown: string
           created_at: string
@@ -2489,12 +2491,17 @@ export type Database = {
           id: string
           origem: string
           participantes: Json
+          processo: string | null
+          tactiq_meeting_id: string | null
           titulo: string
+          transcricao_job_id: string | null
           transcricao_original: string | null
           updated_at: string
         }
         Insert: {
           audio_url?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
           conteudo_html?: string | null
           conteudo_markdown?: string
           created_at?: string
@@ -2506,12 +2513,17 @@ export type Database = {
           id?: string
           origem?: string
           participantes?: Json
+          processo?: string | null
+          tactiq_meeting_id?: string | null
           titulo: string
+          transcricao_job_id?: string | null
           transcricao_original?: string | null
           updated_at?: string
         }
         Update: {
           audio_url?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
           conteudo_html?: string | null
           conteudo_markdown?: string
           created_at?: string
@@ -2523,7 +2535,10 @@ export type Database = {
           id?: string
           origem?: string
           participantes?: Json
+          processo?: string | null
+          tactiq_meeting_id?: string | null
           titulo?: string
+          transcricao_job_id?: string | null
           transcricao_original?: string | null
           updated_at?: string
         }
@@ -14248,6 +14263,198 @@ export type Database = {
           updated_at?: string | null
           updated_by?: string | null
           value?: string
+        }
+        Relationships: []
+      }
+      tactiq_clients: {
+        Row: {
+          client_id: string
+          created_at: string
+          redirect_uri: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          redirect_uri: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          redirect_uri?: string
+        }
+        Relationships: []
+      }
+      tactiq_connection: {
+        Row: {
+          access_token: string | null
+          client_id: string
+          connected_at: string | null
+          connected_by: string | null
+          expires_at: string | null
+          id: string
+          plano_transcricao: boolean | null
+          redirect_uri: string
+          refresh_token: string | null
+          scope: string | null
+          ultimo_erro: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          access_token?: string | null
+          client_id: string
+          connected_at?: string | null
+          connected_by?: string | null
+          expires_at?: string | null
+          id?: string
+          plano_transcricao?: boolean | null
+          redirect_uri: string
+          refresh_token?: string | null
+          scope?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          access_token?: string | null
+          client_id?: string
+          connected_at?: string | null
+          connected_by?: string | null
+          expires_at?: string | null
+          id?: string
+          plano_transcricao?: boolean | null
+          redirect_uri?: string
+          refresh_token?: string | null
+          scope?: string | null
+          ultimo_erro?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      tactiq_meetings: {
+        Row: {
+          ata_id: string | null
+          cliente_advbox_id: number | null
+          cliente_nome: string | null
+          data_reuniao: string | null
+          duracao_segundos: number | null
+          id: string
+          imported_at: string
+          link: string | null
+          participantes: Json
+          processo: string | null
+          raw: Json | null
+          resumo: string | null
+          tactiq_id: string
+          tem_transcricao: boolean
+          titulo: string
+          transcricao_original: string | null
+          updated_at: string
+        }
+        Insert: {
+          ata_id?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
+          data_reuniao?: string | null
+          duracao_segundos?: number | null
+          id?: string
+          imported_at?: string
+          link?: string | null
+          participantes?: Json
+          processo?: string | null
+          raw?: Json | null
+          resumo?: string | null
+          tactiq_id: string
+          tem_transcricao?: boolean
+          titulo?: string
+          transcricao_original?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ata_id?: string | null
+          cliente_advbox_id?: number | null
+          cliente_nome?: string | null
+          data_reuniao?: string | null
+          duracao_segundos?: number | null
+          id?: string
+          imported_at?: string
+          link?: string | null
+          participantes?: Json
+          processo?: string | null
+          raw?: Json | null
+          resumo?: string | null
+          tactiq_id?: string
+          tem_transcricao?: boolean
+          titulo?: string
+          transcricao_original?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tactiq_oauth_states: {
+        Row: {
+          client_id: string
+          code_verifier: string
+          created_at: string
+          redirect_uri: string
+          state: string
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          code_verifier: string
+          created_at?: string
+          redirect_uri: string
+          state: string
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          code_verifier?: string
+          created_at?: string
+          redirect_uri?: string
+          state?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      tactiq_sync_runs: {
+        Row: {
+          atualizadas: number
+          encontradas: number
+          erros: number
+          finished_at: string | null
+          id: string
+          iniciado_por: string | null
+          mensagem: string | null
+          modo: string
+          novas: number
+          started_at: string
+          status: string
+        }
+        Insert: {
+          atualizadas?: number
+          encontradas?: number
+          erros?: number
+          finished_at?: string | null
+          id?: string
+          iniciado_por?: string | null
+          mensagem?: string | null
+          modo?: string
+          novas?: number
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          atualizadas?: number
+          encontradas?: number
+          erros?: number
+          finished_at?: string | null
+          id?: string
+          iniciado_por?: string | null
+          mensagem?: string | null
+          modo?: string
+          novas?: number
+          started_at?: string
+          status?: string
         }
         Relationships: []
       }

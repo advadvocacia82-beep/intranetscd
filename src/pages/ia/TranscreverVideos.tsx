@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { criarAtaDeTranscricao } from "@/lib/atasCriar";
 import { exportHumanizadoPdf, exportHumanizadoWord, stampFileName } from "@/lib/humanizador-utils";
 import {
   countWords,
@@ -478,6 +479,29 @@ export default function TranscreverVideos() {
       toast({ title: "Falha no processamento", description: e?.message, variant: "destructive" });
     } finally {
       setPosLoading(false);
+    }
+  };
+
+  const [enviandoAta, setEnviandoAta] = useState(false);
+  const transformarEmAta = async () => {
+    if (!transcricao.trim()) return;
+    setEnviandoAta(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const nome = files[0]?.name?.replace(/\.[^.]+$/, "") || "Reunião transcrita";
+      await criarAtaDeTranscricao({
+        texto: transcricao,
+        titulo: nome,
+        origem: "transcricao",
+        transcricaoJobId: jobId,
+        duracaoSegundos: duracaoTotal ? Math.round(duracaoTotal) : null,
+        userId: user?.id ?? null,
+      });
+      toast({ title: "Ata criada", description: "Ela já está em Documentos → Atas de Reunião." });
+    } catch (e: any) {
+      toast({ title: "Não foi possível criar a ata", description: await getEdgeFunctionErrorMessage(e, e?.message || "Erro"), variant: "destructive" });
+    } finally {
+      setEnviandoAta(false);
     }
   };
 
@@ -1050,6 +1074,10 @@ export default function TranscreverVideos() {
                 )}
                 <Button variant="ghost" size="sm" onClick={copiar} disabled={!transcricao}>
                   <Copy className="w-4 h-4 mr-1.5" /> Copiar
+                </Button>
+                <Button variant="outline" size="sm" onClick={transformarEmAta} disabled={!transcricao || enviandoAta}>
+                  {enviandoAta ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <FileText className="w-4 h-4 mr-1.5" />}
+                  Transformar em ata
                 </Button>
               </div>
             </Card>
