@@ -15,7 +15,10 @@ function b64url(buf: ArrayBuffer | Uint8Array) {
 function redirectValido(uri: string) {
   try {
     const u = new URL(uri);
-    const okHost = u.hostname === "intranetscd.lovable.app" || u.hostname.endsWith(".lovable.app") || u.hostname === "localhost";
+    const h = u.hostname;
+    const okHost = h === "localhost" || h === "lovable.app" ||
+      [".lovable.app", ".lovableproject.com", ".lovable.dev"].some((d) => h.endsWith(d));
+    if (u.protocol !== "https:" && h !== "localhost") return false;
     return okHost && u.pathname === "/integracoes/tactiq/callback";
   } catch { return false; }
 }
