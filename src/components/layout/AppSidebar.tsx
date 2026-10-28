@@ -353,7 +353,7 @@ export default function AppSidebar() {
   // pelo admin em /admin/comercial-access.
   const { hasComercialAccess } = useComercialAccess();
 
-  const baseVisibleSections = navSections.filter((s) => {
+  const baseVisibleSections: NavSection[] = navSections.filter((s) => {
     if (s.adminOnly && !isAdmin) return false;
     if (s.moduleKey === "comercial" && !hasComercialAccess) return false;
     if (
