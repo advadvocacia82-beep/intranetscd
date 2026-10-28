@@ -24,7 +24,8 @@ import { BirthdayAutomationPanel } from "@/components/advbox/BirthdayAutomationP
 import { Activity } from "lucide-react";
 import { maskPhone, unmask } from "@/lib/masks";
 import { addDays } from "date-fns";
-import { ConectarWhatsAppComercial } from "@/components/whatsapp/WhatsAppWorkspace";
+import { ConectarWhatsAppEscritorio } from "@/components/whatsapp/WhatsAppWorkspace";
+import { BIRTHDAY_SECTOR } from "../../../supabase/functions/_shared/birthday-routing";
 
 const meses = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -297,7 +298,7 @@ function TestSendDialog({ defaultTemplate, configuredVideoUrl }: { defaultTempla
         body: JSON.stringify({
           phone: formattedPhone,
           content: message,
-          sector: "comercial",
+          sector: BIRTHDAY_SECTOR,
           messageType: useVideo ? "video" : "text",
           ...(useVideo ? { fileUrl: effectiveVideoUrl } : {}),
         }),
@@ -819,7 +820,7 @@ export default function AdvboxAniversariantes() {
         body: JSON.stringify({
           phone: formattedPhone,
           content: message,
-          sector: "comercial",
+          sector: BIRTHDAY_SECTOR,
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
           birthdayLog: {
@@ -987,7 +988,7 @@ export default function AdvboxAniversariantes() {
             {executingAuto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             Envio Automático
           </Button>
-          <ConectarWhatsAppComercial />
+          <ConectarWhatsAppEscritorio />
           <ExportButtons data={filtered} columns={exportColumns} filename="aniversariantes-advbox" title="Aniversariantes ADVBOX" />
         </div>
       </div>

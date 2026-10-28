@@ -1,11 +1,13 @@
 // Envia parabéns diariamente para todos os aniversariantes do dia.
-// - Usa a instância COMERCIAL (ZAPI_*_COMERCIAL) via zapi-send-message.
+// - Usa exclusivamente a instância ESCRITÓRIO via zapi-send-message.
 // - Envia vídeo primeiro e texto depois quando há template com vídeo.
 // - Dedup por client_id + sent_date.
 // - Registra execução em birthday_daily_runs.
 // - Ao final, envia relatório aos grupos configurados (birthday_report_groups).
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { BIRTHDAY_SECTOR } from "../_shared/birthday-routing.ts";
+import { getZapiCredentials } from "../_shared/zapi-client.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -136,12 +138,10 @@ serve(async (req) => {
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const INSTANCE_ID = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL");
-    const TOKEN = Deno.env.get("ZAPI_TOKEN_COMERCIAL");
-    const CLIENT_TOKEN = Deno.env.get("ZAPI_CLIENT_TOKEN_COMERCIAL");
+    const { instanceId: INSTANCE_ID, token: TOKEN, clientToken: CLIENT_TOKEN } = getZapiCredentials(BIRTHDAY_SECTOR);
 
     if (!INSTANCE_ID || !TOKEN || !CLIENT_TOKEN) {
-      return new Response(JSON.stringify({ error: "Instância Comercial não configurada" }), {
+      return new Response(JSON.stringify({ error: "Instância Escritório não configurada" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -223,10 +223,10 @@ serve(async (req) => {
         status: "failed", finished_at: new Date().toISOString(),
         details: { error: "instance_disconnected", statusData },
       }).eq("id", runId);
-      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp Comercial desconectada",
-        `O cron diário não conseguiu rodar porque a instância Comercial (${INSTANCE_ID}) está desconectada.`);
+      await notifyAdmins(supabase, "🚨 Aniversariantes: instância WhatsApp Escritório desconectada",
+        "O cron diário não conseguiu rodar porque a instância Escritório está desconectada.");
       return new Response(
-        JSON.stringify({ error: "Instância Comercial do WhatsApp está desconectada.", status: statusData }),
+        JSON.stringify({ error: "Instância Escritório do WhatsApp está desconectada.", status: statusData }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -372,7 +372,7 @@ serve(async (req) => {
 
       const invokeRes = await invokeWithRetry({
         phone, content: msg,
-        sector: "comercial",
+        sector: BIRTHDAY_SECTOR,
         messageType: videoUrl ? "video" : "text",
         ...(videoUrl ? { fileUrl: videoUrl } : {}),
         birthdayLog: {

@@ -85,7 +85,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import type { WhatsAppSetorConfig } from "@/config/whatsappSetores";
-import { WA_COMERCIAL } from "@/config/whatsappSetores";
+import { WA_COMERCIAL, WA_ESCRITORIO } from "@/config/whatsappSetores";
 
 /** Configuração da conta em uso (escritório ou comercial). */
 const ConfigCtx = createContext<WhatsAppSetorConfig | null>(null);
@@ -1209,7 +1209,7 @@ function ConectarWhatsAppButton() {
         className="h-8 gap-1.5"
       >
         <Plug className="h-3.5 w-3.5" />
-        <span className="text-xs">Conectar WhatsApp Comercial</span>
+        <span className="text-xs">{cfg.conectarLabel || `Conectar ${cfg.titulo}`}</span>
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -2458,6 +2458,14 @@ export default function WhatsAppWorkspace({
 export function ConectarWhatsAppComercial() {
   return (
     <ConfigCtx.Provider value={WA_COMERCIAL}>
+      <ConectarWhatsAppButton />
+    </ConfigCtx.Provider>
+  );
+}
+
+export function ConectarWhatsAppEscritorio() {
+  return (
+    <ConfigCtx.Provider value={WA_ESCRITORIO}>
       <ConectarWhatsAppButton />
     </ConfigCtx.Provider>
   );
