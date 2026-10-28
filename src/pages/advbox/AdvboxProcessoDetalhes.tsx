@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
+import SentencasVinculadas from "@/components/sentencas/SentencasVinculadas";
 import { ArrowLeft, Scale, FileText, Clock, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -75,6 +76,7 @@ export default function AdvboxProcessoDetalhes() {
       </div>
 
       {/* Info */}
+      {lawsuitId && <SentencasVinculadas processo={lawsuitId} />}
       <Card>
         <CardContent className="p-6">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">

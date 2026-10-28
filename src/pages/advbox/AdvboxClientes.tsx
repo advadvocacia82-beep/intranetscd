@@ -1,4 +1,5 @@
 import { useState } from "react";
+import SentencasVinculadas from "@/components/sentencas/SentencasVinculadas";
 import { Users, Search, Eye, Phone, Mail, MapPin, XCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -141,6 +142,7 @@ export default function AdvboxClientes() {
           {detail ? (
             <div className="space-y-4">
               <h3 className="font-semibold text-lg">{detail.name}</h3>
+              <SentencasVinculadas cliente={detail.id} />
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="flex items-center gap-2 text-muted-foreground"><Mail className="w-4 h-4" />{detail.email || "—"}</div>
                 <div className="flex items-center gap-2 text-muted-foreground"><Phone className="w-4 h-4" />{detail.cellphone || detail.phone || "—"}</div>

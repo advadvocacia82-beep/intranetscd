@@ -57,6 +57,7 @@ import logo from "@/assets/logo-scd.jpeg";
 interface NavChild {
   label: string;
   path: string;
+  moduleKey?: string;
   icon?: React.ElementType;
   /** Grupo dentro da seção (ex.: "CADASTROS") */
   group?: string;
@@ -133,6 +134,7 @@ const navSections: NavSection[] = [
       { group: "ACOMPANHAMENTO", label: "Andamentos", path: "/juridico/andamentos", icon: Activity, synonyms: ["andamento","movimento"] },
       { group: "ACOMPANHAMENTO", label: "Movimentações", path: "/juridico/movimentacoes", icon: Activity, advboxSync: true, synonyms: ["movimentacao","movimentacoes"] },
       { group: "ACOMPANHAMENTO", label: "Prazos", path: "/juridico/prazos", icon: CalendarClock, synonyms: ["prazo","vencimento"] },
+      { group: "ACOMPANHAMENTO", label: "Sentenças", path: "/juridico/sentencas", icon: Gavel, moduleKey: "sentencas", synonyms: ["sentenca","sentença","recurso","cumprimento"] },
       { group: "PRODUÇÃO", label: "Tarefas", path: "/juridico/tarefas", icon: CheckSquare, advboxSync: true, synonyms: ["tarefa","to-do"] },
       { group: "PRODUÇÃO", label: "Indicadores (BI)", path: "/juridico/business-intelligence", icon: BarChart3, advboxSync: true, synonyms: ["bi","indicadores","business"] },
       { group: "PREVIDENCIÁRIO", label: "INSS Administrativo", path: "/juridico/inss-administrativo", icon: Landmark, synonyms: ["inss","previdenciário","previdenciario","administrativo"] },
@@ -362,7 +364,7 @@ export default function AppSidebar() {
       return false;
     if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
     return true;
-  });
+  }).map(s => ({ ...s, children: s.children?.filter(c => !c.moduleKey || enabledModules.has(c.moduleKey)) }));
 
   // Filtro de busca: aplica sobre seções e children (case-insensitive,
   // sem acento). Quando há query, força expansão automática de seções
