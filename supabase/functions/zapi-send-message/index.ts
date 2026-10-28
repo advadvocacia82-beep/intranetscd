@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { birthdayMessageSector } from "../_shared/birthday-routing.ts";
 import {
   applySignature,
   buildSignatureLine,
@@ -44,7 +45,7 @@ serve(async (req) => {
     // ─── Roteamento por sector (FASE 5 v2) ────────────────────────────────────
     const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
     const sector: "atendimento" | "comercial" =
-      sectorRaw === "comercial" ? "comercial" : "atendimento";
+      birthdayMessageSector(body?.birthdayLog, sectorRaw);
 
     const SUFFIX = sector === "comercial" ? "_COMERCIAL" : "";
     const INSTANCE_ID = Deno.env.get(`ZAPI_INSTANCE_ID${SUFFIX}`);

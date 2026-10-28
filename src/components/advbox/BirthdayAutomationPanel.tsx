@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
+import { BIRTHDAY_SECTOR } from "../../../supabase/functions/_shared/birthday-routing";
 import {
   Clock,
   Users,
@@ -142,19 +143,18 @@ export function BirthdayAutomationPanel() {
   const loadGroups = async () => {
     setLoadingGroups(true);
     try {
-      // Os parabéns e o relatório saem pelo WhatsApp Comercial, então os
-      // grupos precisam ser os da instância Comercial.
+      // Grupos da mesma conta que envia os parabéns.
       const { data, error } = await supabase.functions.invoke("zapi-list-groups", {
-        body: { sector: "comercial" },
+        body: { sector: BIRTHDAY_SECTOR },
       });
       if (error) throw error;
       if (!data?.connected) {
         setAvailableGroups([]);
-        toast.error("WhatsApp Comercial desconectado. Conecte pelo QR Code no topo da página e busque os grupos de novo.");
+        toast.error("WhatsApp Escritório desconectado. Conecte pelo QR Code no topo da página e busque os grupos de novo.");
         return;
       }
       setAvailableGroups(data?.groups || []);
-      toast.success(`${data?.groups?.length || 0} grupo(s) do WhatsApp Comercial encontrado(s)`);
+      toast.success(`${data?.groups?.length || 0} grupo(s) do WhatsApp Escritório encontrado(s)`);
     } catch (e: any) {
       toast.error(e.message || "Falha ao listar grupos");
     } finally {

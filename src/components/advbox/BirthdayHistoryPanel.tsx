@@ -13,6 +13,7 @@ import { Search, CheckCircle2, XCircle, Clock, Bot, UserRound, PhoneOff, Refresh
 import { format, parseISO, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "sonner";
+import { BIRTHDAY_SECTOR } from "../../../supabase/functions/_shared/birthday-routing";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; className: string }> = {
   sent: { label: "Enviado", icon: CheckCircle2, className: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
@@ -137,7 +138,7 @@ export default function BirthdayHistoryPanel() {
         body: JSON.stringify({
           phone: log.client_phone,
           content: message,
-          sector: "comercial",
+          sector: BIRTHDAY_SECTOR,
           messageType: videoUrl ? "video" : "text",
           ...(videoUrl ? { fileUrl: videoUrl } : {}),
           birthdayLog: {

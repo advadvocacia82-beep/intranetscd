@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Birthday account routing is shared between UI and edge functions and enforced for birthdayLog sends server-side, so old clients cannot route greetings to a different account.
+
 - Sentenças uses explicit ADVBox numeric client/process references, parent-scoped authorization for records and private files, immutable analysis versions, and atomic origin-keyed links to deadlines/tasks; this prevents identifier collisions, restricted-document leaks and duplicate integrations.
 
 - Form date fields use a shared typed-date/calendar control and persist ISO dates, so both entry methods remain compatible with existing answers and integrations.
