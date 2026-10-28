@@ -1,4 +1,5 @@
-import { createClient, corsHeaders } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { PDFDocument } from 'npm:pdf-lib@1.17.1';
 import { z } from 'npm:zod@3';
 import { createResponsesCall } from './responses.ts';
