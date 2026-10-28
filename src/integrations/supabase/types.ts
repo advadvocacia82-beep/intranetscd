@@ -14285,6 +14285,27 @@ export type Database = {
           },
         ]
       }
+      sentencas_ia_estado: {
+        Row: {
+          bloqueado: boolean
+          id: string
+          motivo: string | null
+          updated_at: string
+        }
+        Insert: {
+          bloqueado?: boolean
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          bloqueado?: boolean
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sentencas_recursos: {
         Row: {
           conferido: boolean
@@ -18468,6 +18489,16 @@ export type Database = {
       precat_consolidar_duplicidades_cnj: {
         Args: { p_run_id?: string }
         Returns: number
+      }
+      sentencas_criar_tarefa: {
+        Args: {
+          p_confirmado: boolean
+          p_prazo: string
+          p_responsavel: string
+          p_sentenca: string
+          p_titulo: string
+        }
+        Returns: string
       }
       sentencas_integrar_recurso: {
         Args: { p_confirmado: boolean; p_recurso: string }
