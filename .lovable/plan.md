@@ -16,6 +16,7 @@ Criar o submenu solicitado, integrado aos cadastros reais da intranet, sem subst
 - Produzir as nove seções de análise solicitadas, com referências aos trechos e páginas disponíveis; declarar quando não for possível extrair ou verificar uma informação.
 - Manter a análise separada do documento original, editável e sujeita à revisão do advogado; salvar versões e permitir impressão/exportação em PDF.
 - Tratar falhas de leitura, indisponibilidade e limites da IA sem deixar a tela presa ou apresentar uma análise inventada.
+- A leitura existente tem limites de páginas e tamanho para OCR; detectar documentos parcialmente lidos e impedir análise apresentada como integral. Ampliar por processamento em partes quando necessário, mantendo indicação das páginas efetivamente analisadas.
 
 ## 3. Prazos, recursos e cumprimento
 - Cadastrar intimação, recurso, prazo aplicável, vencimento conferido, responsável, status, protocolo e comprovante.
@@ -29,6 +30,7 @@ Criar o submenu solicitado, integrado aos cadastros reais da intranet, sem subst
 - Integrar consulta documental sem duplicar arquivos nem tornar documentos restritos visíveis na biblioteca geral.
 - Permitir criar/vincular providências às tarefas existentes, com confirmação e prevenção de duplicidade.
 - Usar notificações internas para análise pendente, prazo próximo/vencido e cumprimento pendente, direcionadas ao responsável autorizado e sem repetição indevida. Não enviar WhatsApp durante testes.
+- Verificar a exibição efetiva das notificações: o verificador de prazos existente não comprova entrega de avisos. Implementar o fluxo necessário somente para Sentenças, sem alterar as automações de outros módulos.
 
 ## 5. Segurança e preservação
 **Ponto identificado:** as permissões atuais de processos e bibliotecas não distinguem adequadamente cada processo restrito. Copiar essas permissões daria acesso mais amplo que o solicitado.
@@ -42,6 +44,7 @@ Criar o submenu solicitado, integrado aos cadastros reais da intranet, sem subst
 ## Detalhes técnicos
 - Reutilizar React, os componentes visuais e controles de data da intranet; consultas com os padrões existentes de cache e tratamento de erros.
 - Referenciar identificadores existentes de clientes/processos ADVBox e processos locais, com origem explícita para não confundir IDs entre sistemas.
+- Os controles atuais de tarefas e prazos referenciam processos locais por UUID; adicionar vínculos opcionais com Sentenças/ADVBox e chave única de origem, sem criar processo local duplicado. Usar operação atômica para registrar a integração e o vínculo.
 - Criar apenas estruturas necessárias para sentenças, anexos, versões de análise, recursos, providências, histórico e autorização. Habilitar RLS e conceder somente os acessos necessários na mesma alteração.
 - Centralizar autorização da sentença no servidor e reutilizá-la em anexos, análise e integrações; não confiar em permissões somente na tela.
 - Reutilizar os serviços de documentos, IA, agenda, tarefas e notificações após validar seus contratos. Novos serviços de IA permanecem no servidor, sem expor chaves.

@@ -1,4 +1,4 @@
-- [ ] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação
+- [x] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação
 - [ ] Sentenças: implementar cadastro, documentos, análise, recursos, cumprimento e integrações após aprovação do plano
 - [ ] Sentenças: validar fluxos reais e permissões sem publicar nem movimentar valores financeiros
 - [x] Criar backup dos fluxos WhatsApp e Comunicação antes das alterações
