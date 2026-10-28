@@ -20,6 +20,8 @@ import Perfil from "@/pages/Perfil";
 
 // Jurídico
 import Prazos from "@/pages/juridico/Prazos";
+import Sentencas from "@/pages/juridico/Sentencas";
+import SentencaDetalhes from "@/pages/juridico/SentencaDetalhes";
 import Tarefas from "@/pages/juridico/Tarefas";
 import Calculadora from "@/pages/juridico/Calculadora";
 // JuridicoAnalytics aposentado: rota /juridico/analytics agora redireciona para Business Intelligence
@@ -319,6 +321,8 @@ const App = () => (
                 <Route path="/juridico/andamentos" element={<Andamentos />} />
                 <Route path="/publicacoes-dje" element={<PublicacoesDJE />} />
                 <Route path="/juridico/prazos" element={<Prazos />} />
+                <Route path="/juridico/sentencas" element={<Sentencas />} />
+                <Route path="/juridico/sentencas/:id" element={<SentencaDetalhes />} />
                 <Route path="/juridico/tarefas" element={<Tarefas />} />
                 <Route path="/juridico/publicacoes" element={<PublicacoesDJEN />} />
                 <Route path="/juridico/movimentacoes" element={<AdvboxMovimentacoes />} />

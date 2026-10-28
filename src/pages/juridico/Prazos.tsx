@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import IntegradosSentencas from "@/components/sentencas/IntegradosSentencas";
 import {
   Clock, Search, AlertTriangle, Filter, Send, RefreshCw, Loader2,
   User, FileText, ChevronDown, ChevronUp, MessageSquare, Download, Printer,
@@ -288,10 +289,12 @@ export default function JuridicoPrazos() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
           <TabsTrigger value="prazos" className="gap-1.5 text-xs"><Clock className="h-3.5 w-3.5" />Prazos</TabsTrigger>
+          <TabsTrigger value="sentencas">Sentenças</TabsTrigger>
           <TabsTrigger value="config" className="gap-1.5 text-xs"><Settings className="h-3.5 w-3.5" />Configurações</TabsTrigger>
         </TabsList>
 
         {/* ── PRAZOS TAB ── */}
+        <TabsContent value="sentencas"><IntegradosSentencas tipo="prazos" /></TabsContent>
         <TabsContent value="prazos" className="space-y-4 mt-3">
           {/* Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

@@ -11,6 +11,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
+import NotificacoesSentencas, { useAvisosSentencas } from "@/components/sentencas/NotificacoesSentencas";
 
 
 interface UnreadConv {
@@ -46,6 +47,7 @@ export default function TopBar() {
   const [unreadConvs, setUnreadConvs] = useState<UnreadConv[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const { total: unreadInternal, perConversation: internalConvs, markAsRead, markAllAsRead } = useUnreadMessages();
+  const avisosSentencas = useAvisosSentencas();
 
   const initials = user?.user_metadata?.full_name
     ? user.user_metadata.full_name
@@ -57,7 +59,7 @@ export default function TopBar() {
     : "U";
 
   const totalWhatsApp = unreadConvs.reduce((sum, c) => sum + c.unread_count, 0);
-  const totalUnread = totalWhatsApp + unreadInternal;
+  const totalUnread = totalWhatsApp + unreadInternal + (avisosSentencas.data?.length || 0);
 
   const fetchUnread = async () => {
     if (!user) return;
@@ -159,7 +161,8 @@ export default function TopBar() {
               </div>
 
               <Tabs defaultValue={unreadInternal > 0 ? "internas" : "whatsapp"} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 rounded-none border-b border-border bg-transparent h-10">
+                <TabsList className="grid w-full grid-cols-3 rounded-none border-b border-border bg-transparent h-10">
+                  <TabsTrigger value="sentencas" className="rounded-none">Sentenças {avisosSentencas.data?.length ? `(${avisosSentencas.data.length})` : ''}</TabsTrigger>
                   <TabsTrigger value="internas" className="data-[state=active]:bg-accent/50 rounded-none">
                     <MessageSquare size={13} className="mr-1.5" />
                     Internas
@@ -179,6 +182,7 @@ export default function TopBar() {
                     )}
                   </TabsTrigger>
                 </TabsList>
+                <TabsContent value="sentencas" className="m-0"><NotificacoesSentencas onClose={() => setOpen(false)} /></TabsContent>
 
                 {/* Aba Internas */}
                 <TabsContent value="internas" className="m-0">

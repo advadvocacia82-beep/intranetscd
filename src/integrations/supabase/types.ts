@@ -890,6 +890,8 @@ export type Database = {
           lembrete: string | null
           local: string | null
           participantes: string[] | null
+          sentenca_id: string | null
+          sentenca_recurso_id: string | null
           titulo: string
           updated_at: string
         }
@@ -904,6 +906,8 @@ export type Database = {
           lembrete?: string | null
           local?: string | null
           participantes?: string[] | null
+          sentenca_id?: string | null
+          sentenca_recurso_id?: string | null
           titulo: string
           updated_at?: string
         }
@@ -918,10 +922,27 @@ export type Database = {
           lembrete?: string | null
           local?: string | null
           participantes?: string[] | null
+          sentenca_id?: string | null
+          sentenca_recurso_id?: string | null
           titulo?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "agenda_eventos_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agenda_eventos_sentenca_recurso_id_fkey"
+            columns: ["sentenca_recurso_id"]
+            isOneToOne: true
+            referencedRelation: "sentencas_recursos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       agendamentos: {
         Row: {
@@ -11652,11 +11673,14 @@ export type Database = {
           data_prazo: string
           descricao: string | null
           id: string
+          lawsuit_advbox_id: number | null
           notificado_3dias: boolean | null
           notificado_7dias: boolean | null
           notificado_vencido: boolean | null
           processo_id: string | null
           responsavel_id: string
+          sentenca_id: string | null
+          sentenca_recurso_id: string | null
           status: string
           tipo_prazo: string
           titulo: string
@@ -11667,11 +11691,14 @@ export type Database = {
           data_prazo: string
           descricao?: string | null
           id?: string
+          lawsuit_advbox_id?: number | null
           notificado_3dias?: boolean | null
           notificado_7dias?: boolean | null
           notificado_vencido?: boolean | null
           processo_id?: string | null
           responsavel_id: string
+          sentenca_id?: string | null
+          sentenca_recurso_id?: string | null
           status?: string
           tipo_prazo?: string
           titulo: string
@@ -11682,11 +11709,14 @@ export type Database = {
           data_prazo?: string
           descricao?: string | null
           id?: string
+          lawsuit_advbox_id?: number | null
           notificado_3dias?: boolean | null
           notificado_7dias?: boolean | null
           notificado_vencido?: boolean | null
           processo_id?: string | null
           responsavel_id?: string
+          sentenca_id?: string | null
+          sentenca_recurso_id?: string | null
           status?: string
           tipo_prazo?: string
           titulo?: string
@@ -11698,6 +11728,20 @@ export type Database = {
             columns: ["processo_id"]
             isOneToOne: false
             referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazos_processuais_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prazos_processuais_sentenca_recurso_id_fkey"
+            columns: ["sentenca_recurso_id"]
+            isOneToOne: true
+            referencedRelation: "sentencas_recursos"
             referencedColumns: ["id"]
           },
         ]
@@ -13885,6 +13929,442 @@ export type Database = {
           },
         ]
       }
+      sentencas: {
+        Row: {
+          area: string
+          cliente_advbox_id: number | null
+          cliente_nome: string
+          comarca: string
+          created_at: string
+          created_by: string
+          cumprimento: Json
+          custas: number
+          data_intimacao: string | null
+          data_publicacao: string | null
+          data_sentenca: string | null
+          honorarios: number
+          id: string
+          lawsuit_advbox_id: number | null
+          magistrado: string
+          numero_processo: string
+          obrigacoes: string
+          observacoes: string
+          parte_contraria: string
+          processo_local_id: string | null
+          responsavel_id: string | null
+          responsavel_nome: string
+          restrita: boolean
+          resultado: string
+          resumo: string
+          tipo_acao: string
+          tipo_decisao: string
+          tribunal: string
+          updated_at: string
+          validacao: boolean
+          valor_condenacao: number
+          vara: string
+        }
+        Insert: {
+          area?: string
+          cliente_advbox_id?: number | null
+          cliente_nome?: string
+          comarca?: string
+          created_at?: string
+          created_by?: string
+          cumprimento?: Json
+          custas?: number
+          data_intimacao?: string | null
+          data_publicacao?: string | null
+          data_sentenca?: string | null
+          honorarios?: number
+          id?: string
+          lawsuit_advbox_id?: number | null
+          magistrado?: string
+          numero_processo?: string
+          obrigacoes?: string
+          observacoes?: string
+          parte_contraria?: string
+          processo_local_id?: string | null
+          responsavel_id?: string | null
+          responsavel_nome?: string
+          restrita?: boolean
+          resultado?: string
+          resumo?: string
+          tipo_acao?: string
+          tipo_decisao?: string
+          tribunal?: string
+          updated_at?: string
+          validacao?: boolean
+          valor_condenacao?: number
+          vara?: string
+        }
+        Update: {
+          area?: string
+          cliente_advbox_id?: number | null
+          cliente_nome?: string
+          comarca?: string
+          created_at?: string
+          created_by?: string
+          cumprimento?: Json
+          custas?: number
+          data_intimacao?: string | null
+          data_publicacao?: string | null
+          data_sentenca?: string | null
+          honorarios?: number
+          id?: string
+          lawsuit_advbox_id?: number | null
+          magistrado?: string
+          numero_processo?: string
+          obrigacoes?: string
+          observacoes?: string
+          parte_contraria?: string
+          processo_local_id?: string | null
+          responsavel_id?: string | null
+          responsavel_nome?: string
+          restrita?: boolean
+          resultado?: string
+          resumo?: string
+          tipo_acao?: string
+          tipo_decisao?: string
+          tribunal?: string
+          updated_at?: string
+          validacao?: boolean
+          valor_condenacao?: number
+          vara?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_clients"
+            referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "sentencas_cliente_advbox_id_fkey"
+            columns: ["cliente_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "v_portal_diagnostico"
+            referencedColumns: ["advbox_client_id"]
+          },
+          {
+            foreignKeyName: "sentencas_lawsuit_advbox_id_fkey"
+            columns: ["lawsuit_advbox_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_lawsuits"
+            referencedColumns: ["advbox_id"]
+          },
+          {
+            foreignKeyName: "sentencas_processo_local_id_fkey"
+            columns: ["processo_local_id"]
+            isOneToOne: false
+            referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_acessos: {
+        Row: {
+          sentenca_id: string
+          user_id: string
+        }
+        Insert: {
+          sentenca_id: string
+          user_id: string
+        }
+        Update: {
+          sentenca_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_acessos_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_alertas: {
+        Row: {
+          chave: string
+          created_at: string
+          sentenca_id: string
+          tipo: string
+          user_id: string
+        }
+        Insert: {
+          chave: string
+          created_at?: string
+          sentenca_id: string
+          tipo: string
+          user_id: string
+        }
+        Update: {
+          chave?: string
+          created_at?: string
+          sentenca_id?: string
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_alertas_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_analises: {
+        Row: {
+          conteudo: string
+          created_at: string
+          created_by: string
+          documento_hash: string | null
+          documento_id: string
+          id: string
+          modelo: string
+          sentenca_id: string
+        }
+        Insert: {
+          conteudo: string
+          created_at?: string
+          created_by?: string
+          documento_hash?: string | null
+          documento_id: string
+          id?: string
+          modelo?: string
+          sentenca_id: string
+        }
+        Update: {
+          conteudo?: string
+          created_at?: string
+          created_by?: string
+          documento_hash?: string | null
+          documento_id?: string
+          id?: string
+          modelo?: string
+          sentenca_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_analises_documento_id_fkey"
+            columns: ["documento_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas_documentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sentencas_analises_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_documentos: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          mime: string
+          nome: string
+          sentenca_id: string
+          storage_path: string
+          tamanho: number
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          mime: string
+          nome: string
+          sentenca_id: string
+          storage_path: string
+          tamanho?: number
+          tipo?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          mime?: string
+          nome?: string
+          sentenca_id?: string
+          storage_path?: string
+          tamanho?: number
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_documentos_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_financeiro: {
+        Row: {
+          created_at: string
+          created_by: string
+          lancamento_id: string
+          sentenca_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          lancamento_id: string
+          sentenca_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          lancamento_id?: string
+          sentenca_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_financeiro_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sentencas_financeiro_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: false
+            referencedRelation: "v_fin_cobrancas_problematicas"
+            referencedColumns: ["lancamento_id"]
+          },
+          {
+            foreignKeyName: "sentencas_financeiro_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_historico: {
+        Row: {
+          acao: string
+          autor_id: string | null
+          created_at: string
+          dados: Json
+          id: string
+          sentenca_id: string
+        }
+        Insert: {
+          acao: string
+          autor_id?: string | null
+          created_at?: string
+          dados?: Json
+          id?: string
+          sentenca_id: string
+        }
+        Update: {
+          acao?: string
+          autor_id?: string | null
+          created_at?: string
+          dados?: Json
+          id?: string
+          sentenca_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_historico_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sentencas_ia_estado: {
+        Row: {
+          bloqueado: boolean
+          id: string
+          motivo: string | null
+          updated_at: string
+        }
+        Insert: {
+          bloqueado?: boolean
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          bloqueado?: boolean
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      sentencas_recursos: {
+        Row: {
+          conferido: boolean
+          created_at: string
+          data_intimacao: string | null
+          data_protocolo: string | null
+          fundamento: string
+          id: string
+          prazo_dias: number | null
+          responsavel_id: string | null
+          sentenca_id: string
+          status: string
+          tipo: string
+          updated_at: string
+          vencimento: string | null
+        }
+        Insert: {
+          conferido?: boolean
+          created_at?: string
+          data_intimacao?: string | null
+          data_protocolo?: string | null
+          fundamento?: string
+          id?: string
+          prazo_dias?: number | null
+          responsavel_id?: string | null
+          sentenca_id: string
+          status?: string
+          tipo?: string
+          updated_at?: string
+          vencimento?: string | null
+        }
+        Update: {
+          conferido?: boolean
+          created_at?: string
+          data_intimacao?: string | null
+          data_protocolo?: string | null
+          fundamento?: string
+          id?: string
+          prazo_dias?: number | null
+          responsavel_id?: string | null
+          sentenca_id?: string
+          status?: string
+          tipo?: string
+          updated_at?: string
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sentencas_recursos_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sgp_config: {
         Row: {
           api_token: string | null
@@ -14586,10 +15066,13 @@ export type Database = {
           data_conclusao: string | null
           descricao: string | null
           id: string
+          lawsuit_advbox_id: number | null
           prazo: string | null
           prioridade: Database["public"]["Enums"]["prioridade_tarefa"]
           processo_id: string | null
           responsavel_id: string
+          sentenca_id: string | null
+          sentenca_origem: string | null
           status: Database["public"]["Enums"]["status_tarefa"]
           tipo_tarefa: string | null
           titulo: string
@@ -14600,10 +15083,13 @@ export type Database = {
           data_conclusao?: string | null
           descricao?: string | null
           id?: string
+          lawsuit_advbox_id?: number | null
           prazo?: string | null
           prioridade?: Database["public"]["Enums"]["prioridade_tarefa"]
           processo_id?: string | null
           responsavel_id: string
+          sentenca_id?: string | null
+          sentenca_origem?: string | null
           status?: Database["public"]["Enums"]["status_tarefa"]
           tipo_tarefa?: string | null
           titulo: string
@@ -14614,10 +15100,13 @@ export type Database = {
           data_conclusao?: string | null
           descricao?: string | null
           id?: string
+          lawsuit_advbox_id?: number | null
           prazo?: string | null
           prioridade?: Database["public"]["Enums"]["prioridade_tarefa"]
           processo_id?: string | null
           responsavel_id?: string
+          sentenca_id?: string | null
+          sentenca_origem?: string | null
           status?: Database["public"]["Enums"]["status_tarefa"]
           tipo_tarefa?: string | null
           titulo?: string
@@ -14629,6 +15118,13 @@ export type Database = {
             columns: ["processo_id"]
             isOneToOne: false
             referencedRelation: "processos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tarefas_processuais_sentenca_id_fkey"
+            columns: ["sentenca_id"]
+            isOneToOne: false
+            referencedRelation: "sentencas"
             referencedColumns: ["id"]
           },
         ]
@@ -17996,6 +18492,32 @@ export type Database = {
       precat_consolidar_duplicidades_cnj: {
         Args: { p_run_id?: string }
         Returns: number
+      }
+      sentencas_alertas_exec: { Args: never; Returns: number }
+      sentencas_criar_tarefa: {
+        Args: {
+          p_confirmado: boolean
+          p_prazo: string
+          p_responsavel: string
+          p_sentenca: string
+          p_titulo: string
+        }
+        Returns: string
+      }
+      sentencas_integrar_recurso: {
+        Args: { p_confirmado: boolean; p_recurso: string }
+        Returns: string
+      }
+      sentencas_notificar: { Args: never; Returns: number }
+      sentencas_pode: { Args: { p_id: string }; Returns: boolean }
+      sentencas_storage_pode: { Args: { p_path: string }; Returns: boolean }
+      sentencas_vincular_recebimento: {
+        Args: {
+          p_confirmado: boolean
+          p_lancamento: string
+          p_sentenca: string
+        }
+        Returns: undefined
       }
       sync_asaas_charge_to_fin_lancamento: {
         Args: { p_charge_id: string }

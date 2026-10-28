@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import IntegradosSentencas from "@/components/sentencas/IntegradosSentencas";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Calendar, Check, CheckSquare, ChevronLeft, ChevronRight,
@@ -1050,10 +1051,12 @@ export default function JuridicoTarefas() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
           <TabsTrigger value="tarefas" className="gap-1.5 text-xs"><CheckSquare className="h-3.5 w-3.5" />Tarefas</TabsTrigger>
+          <TabsTrigger value="sentencas">Sentenças</TabsTrigger>
           <TabsTrigger value="config" className="gap-1.5 text-xs"><Settings className="h-3.5 w-3.5" />Configurações</TabsTrigger>
         </TabsList>
 
         {/* ── TAREFAS ── */}
+        <TabsContent value="sentencas"><IntegradosSentencas tipo="tarefas" /></TabsContent>
         <TabsContent value="tarefas" className="space-y-4 mt-3">
           {/* scope toggle (admin only) + identidade */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">

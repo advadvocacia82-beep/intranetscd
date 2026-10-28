@@ -1,6 +1,8 @@
 - [x] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação
-- [ ] Sentenças: implementar cadastro, documentos, análise, recursos, cumprimento e integrações após aprovação do plano
-- [ ] Sentenças: validar fluxos reais e permissões sem publicar nem movimentar valores financeiros
+- [x] Sentenças: implementar cadastro, documentos, análise, recursos, cumprimento e integrações após aprovação do plano
+- [x] Sentenças: validar cadastro/edição privados, documento real, análise com citações, revisão/PDF, saldo, confirmação, vínculos idempotentes, acesso anônimo e telas sem publicar nem movimentar valores
+- [ ] Sentenças: validar análise e OCR com sentença real — aguarda documento judicial autorizado
+- [ ] Sentenças: validar acesso como responsável e colaborador sem autorização — aguarda escolha e autorização de conta para teste
 - [x] Criar backup dos fluxos WhatsApp e Comunicação antes das alterações
 - [x] Unificar chave oficial de conversa Z-API por instância, chat e setor
 - [x] Reparar grupos reais do Escritório sem apagar mensagens ou conversas

@@ -78,6 +78,48 @@
       "when": 1792763020789,
       "tag": "0010_tactiq_integracao",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793191740776,
+      "tag": "0011_sentencas_gestao_privada",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793191780819,
+      "tag": "0012_sentencas_integracoes_seguras",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793192098555,
+      "tag": "0013_sentencas_validacao_isolada",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793192287684,
+      "tag": "0014_sentencas_insert_returning_autorizado",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793192344251,
+      "tag": "0015_sentencas_historico_identificador",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793192706615,
+      "tag": "0016_sentencas_alertas_sem_validacao",
+      "breakpoints": true
     }
   ]
 }

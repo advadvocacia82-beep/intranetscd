@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Sentenças uses explicit ADVBox numeric client/process references, parent-scoped authorization for records and private files, immutable analysis versions, and atomic origin-keyed links to deadlines/tasks; this prevents identifier collisions, restricted-document leaks and duplicate integrations.
+
 - Form date fields use a shared typed-date/calendar control and persist ISO dates, so both entry methods remain compatible with existing answers and integrations.
 
 - Carnê/2ª via em Transações usam uma única janela `ParcelasCobrancaDialog`, que parte do payment_id e descobre o parcelamento pelo `installment` do Asaas — nunca por descrição ou nome do cliente, porque um cliente pode ter vários carnês.
