@@ -92,6 +92,13 @@
       "when": 1793191780819,
       "tag": "0012_sentencas_integracoes_seguras",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793192098555,
+      "tag": "0013_sentencas_validacao_isolada",
+      "breakpoints": true
     }
   ]
 }

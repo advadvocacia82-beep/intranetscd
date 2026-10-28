@@ -13960,6 +13960,7 @@ export type Database = {
           tipo_decisao: string
           tribunal: string
           updated_at: string
+          validacao: boolean
           valor_condenacao: number
           vara: string
         }
@@ -13993,6 +13994,7 @@ export type Database = {
           tipo_decisao?: string
           tribunal?: string
           updated_at?: string
+          validacao?: boolean
           valor_condenacao?: number
           vara?: string
         }
@@ -14026,6 +14028,7 @@ export type Database = {
           tipo_decisao?: string
           tribunal?: string
           updated_at?: string
+          validacao?: boolean
           valor_condenacao?: number
           vara?: string
         }
@@ -18490,6 +18493,7 @@ export type Database = {
         Args: { p_run_id?: string }
         Returns: number
       }
+      sentencas_alertas_exec: { Args: never; Returns: number }
       sentencas_criar_tarefa: {
         Args: {
           p_confirmado: boolean
