@@ -1,3 +1,4 @@
+- [ ] Aniversariantes: trocar parabéns e conexão para Z-API Escritório e validar sem envio real
 - [x] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação
 - [x] Sentenças: implementar cadastro, documentos, análise, recursos, cumprimento e integrações após aprovação do plano
 - [x] Sentenças: validar cadastro/edição privados, documento real, análise com citações, revisão/PDF, saldo, confirmação, vínculos idempotentes, acesso anônimo e telas sem publicar nem movimentar valores
