@@ -99,6 +99,13 @@
       "when": 1793192098555,
       "tag": "0013_sentencas_validacao_isolada",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793192287684,
+      "tag": "0014_sentencas_insert_returning_autorizado",
+      "breakpoints": true
     }
   ]
 }
