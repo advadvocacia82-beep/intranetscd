@@ -78,6 +78,13 @@
       "when": 1792763020789,
       "tag": "0010_tactiq_integracao",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793191740776,
+      "tag": "0011_sentencas_gestao_privada",
+      "breakpoints": true
     }
   ]
 }
