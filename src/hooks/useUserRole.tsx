@@ -32,6 +32,10 @@ export function useUserRole() {
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
+    // Enquanto estiver "pendente", reconfere sozinho a cada 15s: assim que o
+    // admin aprovar, a pessoa entra sem precisar sair e entrar de novo.
+    refetchInterval: (query) =>
+      query.state.data && !query.state.data.approved && !query.state.data.isAdmin ? 15000 : false,
     retry: 3,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 4000),
   });
