@@ -580,6 +580,37 @@ export const useMessaging = () => {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [user, fetchConversations]);
 
+  // Rede de segurança: se o tempo real cair (Wi‑Fi, aba em segundo plano,
+  // proxy da empresa), buscamos a cada 8s as mensagens novas da conversa aberta
+  // e a cada 30s a lista de conversas, para nada ficar "sumido" para quem recebe.
+  const messagesRef = useRef<Message[]>([]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
+  useEffect(() => {
+    if (!user) return;
+    const convId = activeConversation?.id;
+    const tick = async () => {
+      if (document.visibilityState !== "visible" || !convId) return;
+      const list = messagesRef.current;
+      const last = list.length ? list[list.length - 1].created_at : "1970-01-01T00:00:00Z";
+      const { data, error } = await supabase
+        .from("messages" as any)
+        .select("*")
+        .eq("conversation_id", convId)
+        .gte("created_at", last)
+        .order("created_at", { ascending: true })
+        .limit(200);
+      if (error || !data) return;
+      const novas = (data as any[]).filter((m) => !list.some((x) => x.id === m.id));
+      if (novas.length && activeRef.current?.id === convId) fetchMessages(convId);
+    };
+    const t1 = window.setInterval(tick, 8000);
+    const t2 = window.setInterval(() => {
+      if (document.visibilityState === "visible") fetchConversations();
+    }, 30000);
+    return () => { window.clearInterval(t1); window.clearInterval(t2); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, activeConversation?.id]);
+
   useEffect(() => {
     if (activeConversation?.id) fetchMessages(activeConversation.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
