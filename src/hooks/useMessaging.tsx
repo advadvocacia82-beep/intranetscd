@@ -144,10 +144,10 @@ export const useMessaging = () => {
   }, [user]);
 
   const fetchMessages = useCallback(
-    async (conversationId: string) => {
+    async (conversationId: string, silent = false) => {
       if (!user) return;
       try {
-        setLoadingMessages(true);
+        if (!silent) setLoadingMessages(true);
 
          const msgs: any[] = [];
          for (let from = 0; ; from += 1000) {
@@ -601,7 +601,7 @@ export const useMessaging = () => {
         .limit(200);
       if (error || !data) return;
       const novas = (data as any[]).filter((m) => !list.some((x) => x.id === m.id));
-      if (novas.length && activeRef.current?.id === convId) fetchMessages(convId);
+      if (novas.length && activeRef.current?.id === convId) fetchMessages(convId, true);
     };
     const t1 = window.setInterval(tick, 8000);
     const t2 = window.setInterval(() => {
