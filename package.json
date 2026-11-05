@@ -114,6 +114,7 @@
     "tesseract.js": "^7.0.0",
     "tus-js-client": "4.3.1",
     "unpdf": "^1.6.2",
+    "use-webmcp-tool": "^0.3.0",
     "vaul": "^0.9.9",
     "xlsx": "^0.18.5",
     "zod": "^3.25.76"
