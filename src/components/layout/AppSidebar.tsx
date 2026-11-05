@@ -57,6 +57,7 @@ import logo from "@/assets/logo-scd.jpeg";
 interface NavChild {
   label: string;
   path: string;
+  adminOnly?: boolean;
   moduleKey?: string;
   icon?: React.ElementType;
   /** Grupo dentro da seção (ex.: "CADASTROS") */
@@ -152,6 +153,7 @@ const navSections: NavSection[] = [
       { label: "Agentes de IA", path: "/ia/agentes", synonyms: ["agente","ia","chat","assistente"] },
       { label: "Humanizador de Texto", path: "/ia/humanizador", synonyms: ["humanizador","humanizar","texto","reescrever","revisar","detector"] },
       { label: "Transcrever Vídeos", path: "/ia/transcrever", synonyms: ["transcrever","transcricao","transcrição","video","audio","áudio","whisper"] },
+      { label: "Cadastros semanais", path: "/ia/cadastros-semanais", icon: Users, moduleKey: "cadastros_semanais", adminOnly: true, synonyms: ["clientes novos", "cadastros", "semanal", "secretaria", "relatorio", "advbox"] },
       { label: "Histórico de Uso", path: "/ia/agentes/historico", synonyms: ["historico","histórico","uso","consumo"] },
     ],
   },
@@ -364,7 +366,7 @@ export default function AppSidebar() {
       return false;
     if (s.moduleKey === "financeiro" && !hasFinancialAccess) return false;
     return true;
-  }).map(s => ({ ...s, children: s.children?.filter(c => !c.moduleKey || enabledModules.has(c.moduleKey)) }));
+  }).map(s => ({ ...s, children: s.children?.filter(c => (!c.adminOnly || isAdmin) && (!c.moduleKey || enabledModules.has(c.moduleKey))) }));
 
   // Filtro de busca: aplica sobre seções e children (case-insensitive,
   // sem acento). Quando há query, força expansão automática de seções

@@ -617,6 +617,75 @@ export type Database = {
         }
         Relationships: []
       }
+      advbox_registration_report_config: {
+        Row: {
+          group_id: string | null
+          group_name: string | null
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          group_id?: string | null
+          group_name?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      advbox_registration_report_logs: {
+        Row: {
+          clients_count: number
+          created_at: string
+          created_by: string
+          error_message: string | null
+          group_id: string
+          group_name: string | null
+          id: string
+          message_id: string | null
+          processes_count: number
+          status: string
+          tasks_count: number
+          week_end: string
+          week_start: string
+        }
+        Insert: {
+          clients_count: number
+          created_at?: string
+          created_by?: string
+          error_message?: string | null
+          group_id: string
+          group_name?: string | null
+          id?: string
+          message_id?: string | null
+          processes_count: number
+          status?: string
+          tasks_count: number
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          clients_count?: number
+          created_at?: string
+          created_by?: string
+          error_message?: string | null
+          group_id?: string
+          group_name?: string | null
+          id?: string
+          message_id?: string | null
+          processes_count?: number
+          status?: string
+          tasks_count?: number
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       advbox_settings_sync_log: {
         Row: {
           bank_accounts_count: number | null
@@ -18166,6 +18235,7 @@ export type Database = {
       }
     }
     Functions: {
+      advbox_registration_report_data: { Args: never; Returns: Json }
       claim_queue_items: {
         Args: { _limit?: number }
         Returns: {
