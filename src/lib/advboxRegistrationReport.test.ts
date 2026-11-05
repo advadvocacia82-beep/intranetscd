@@ -11,4 +11,5 @@ describe('Relatório semanal ADVBox',()=>{
  it('vincula tarefas pelos processos de todos os clientes, não apenas o primeiro',()=>{const r=registrationReport(data,'2026-11-05'); expect(r.tasks.map(t=>t.id)).toEqual(['a']); expect(r.completed.length).toBe(1);});
  it('separa processos novos globais dos processos dos novos clientes',()=>{const r=registrationReport(data,'2026-11-05');expect(r.newProcesses.length).toBe(2);expect(r.processes.length).toBe(1);});
  it('envia exclusivamente pelo WhatsApp Escritório',()=>{expect(REGISTRATION_REPORT_SECTOR).toBe('atendimento');});
+ it('conta uma única tarefa e preserva a conclusão mais recente',()=>{const r=registrationReport({...data,tasks:[{...data.tasks[0],status:'pending',syncedAt:'2026-11-01'},...data.tasks]},'2026-11-05');expect(r.tasks.length).toBe(1);expect(r.completed.length).toBe(1);});
 });

@@ -1,4 +1,4 @@
-- [ ] Relatório semanal ADVBox: novos clientes, processos e tarefas; configurar destino WhatsApp Escritório e validar sem envio real nem publicação
+- [x] Relatório semanal ADVBox: novos clientes, processos e tarefas; destino WhatsApp Escritório configurável, seis testes e dados reais conferidos sem envio nem publicação
 - [x] Aniversariantes: trocar parabéns e conexão para Z-API Escritório; três testes aprovados e conexão confirmada no navegador sem envio real
 - [x] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação
 - [x] Sentenças: implementar cadastro, documentos, análise, recursos, cumprimento e integrações após aprovação do plano

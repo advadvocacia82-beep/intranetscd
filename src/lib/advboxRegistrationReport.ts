@@ -32,7 +32,7 @@ export function registrationReport(data: RegistrationData, day: string) {
   const processes = data.processes.filter(p => p.clientIds?.some(id => ids.has(Number(id))));
   const newProcesses = data.processes.filter(p => inside(p.created));
   const processIds = new Set(processes.map(p => p.id));
-  const tasks = [...new Map(data.tasks.filter(t => processIds.has(t.processId)).sort((a,b) => b.syncedAt.localeCompare(a.syncedAt)).map(t => [t.id,t])).values()];
+  const tasks = [...new Map(data.tasks.filter(t => processIds.has(t.processId)).sort((a,b) => a.syncedAt.localeCompare(b.syncedAt)).map(t => [t.id,t])).values()];
   const completed = tasks.filter(t => t.status === 'completed');
   const unknownDates = data.clients.filter(c => !sourceDate(c.created)).length + data.processes.filter(p => !sourceDate(p.created)).length;
   return { ...range, clients, processes, newProcesses, tasks, completed, unknownDates };
