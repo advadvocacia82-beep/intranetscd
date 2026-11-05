@@ -1527,7 +1527,7 @@ function ForwardDialog({ message, onClose }: { message: WMessage | null; onClose
         throw new Error(det?.error || error.message);
       }
       if ((data as any)?.error) throw new Error((data as any).error);
-      toast({ title: "Mensagem encaminhada", description: whatsappDisplayName(c as any) });
+      toast({ title: "Mensagem encaminhada", description: whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group)) });
       qc.invalidateQueries({ queryKey: ["whatsapp_messages", c.id] });
       qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
       onClose();
@@ -1553,9 +1553,9 @@ function ForwardDialog({ message, onClose }: { message: WMessage | null; onClose
                 className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-muted disabled:opacity-50">
                 <Avatar className="h-8 w-8">
                   <AvatarImage src={(c as any).profile_picture_url || undefined} />
-                  <AvatarFallback>{(whatsappDisplayName(c as any) || "?").slice(0, 1)}</AvatarFallback>
+                  <AvatarFallback>{(whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group)) || "?").slice(0, 1)}</AvatarFallback>
                 </Avatar>
-                <span className="flex-1 truncate text-sm">{whatsappDisplayName(c as any)}</span>
+                <span className="flex-1 truncate text-sm">{whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group))}</span>
                 {busyId === c.id && <Loader2 className="h-4 w-4 animate-spin" />}
               </button>
             ))}
