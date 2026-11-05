@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -1642,7 +1642,8 @@ function participantColor(value: string | null | undefined) {
   return palette[seed % palette.length];
 }
 
-function Bubble({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar: boolean; isGroup: boolean; onForward: (m: WMessage) => void }) {
+const Bubble = memo(BubbleInner);
+function BubbleInner({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar: boolean; isGroup: boolean; onForward: (m: WMessage) => void }) {
   const cfg = useCfg();
   const mine = !m.is_from_contact;
   const canForward = Boolean((m as any).zapi_message_id);
@@ -1934,7 +1935,17 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const { data: chatAgents = [] } = useWhatsAppAIPackAgents(cfg.sector);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState("");
+  // Rascunho guardado no navegador: se a tela recarregar ou travar, o texto não se perde.
+  const draftKey = `wa_draft_${cfg.sector}`;
+  const [draft, setDraft] = useState(() => {
+    try { return sessionStorage.getItem(draftKey) || ""; } catch { return ""; }
+  });
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { draft ? sessionStorage.setItem(draftKey, draft) : sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [draft, draftKey]);
   const send = useSendMessage();
   const [forwarding, setForwarding] = useState<WMessage | null>(null);
   // Conversas lidas no celular deixam de aparecer como não lidas aqui.
@@ -2159,31 +2170,54 @@ function Workspace({ extras }: { extras?: ReactNode }) {
       reader.readAsDataURL(blob);
     });
 
+  const MAX_FILES = 30;
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    let files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (!file || !active) return;
-    if (file.size > 16 * 1024 * 1024) {
-      toast({ title: "Arquivo muito grande", description: "Limite 16MB.", variant: "destructive" });
-      return;
+    if (!files.length || !active) return;
+    if (files.length > MAX_FILES) {
+      toast({ title: `Máximo de ${MAX_FILES} arquivos por vez`, description: `Serão enviados os primeiros ${MAX_FILES}.`, variant: "destructive" });
+      files = files.slice(0, MAX_FILES);
     }
-    const base64 = await blobToBase64(file);
-    let messageType: "image" | "video" | "document" = "document";
-    if (file.type.startsWith("image/")) messageType = "image";
-    else if (file.type.startsWith("video/")) messageType = "video";
-    send.mutate(
-      {
-        conversationId: active.id,
-        phone: active.contact_phone,
-        lid: active.contact_lid,
-        content: draft.trim(),
-        messageType,
-        fileBase64: base64,
-        fileName: file.name,
-        sector: cfg.sector,
-      },
-      { onSuccess: () => setDraft("") },
-    );
+    const big = files.filter((f) => f.size > 16 * 1024 * 1024);
+    if (big.length) {
+      toast({ title: "Arquivo muito grande", description: `${big.map((f) => f.name).join(", ")} passa de 16MB e não será enviado.`, variant: "destructive" });
+      files = files.filter((f) => f.size <= 16 * 1024 * 1024);
+    }
+    if (!files.length) return;
+    const caption = draft.trim();
+    let failed = 0;
+    setUploadProgress({ done: 0, total: files.length });
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const base64 = await blobToBase64(file);
+        let messageType: "image" | "video" | "document" = "document";
+        if (file.type.startsWith("image/")) messageType = "image";
+        else if (file.type.startsWith("video/")) messageType = "video";
+        await send.mutateAsync({
+          conversationId: active.id,
+          phone: active.contact_phone,
+          lid: active.contact_lid,
+          content: i === 0 ? caption : "",
+          messageType,
+          fileBase64: base64,
+          fileName: file.name,
+          sector: cfg.sector,
+        });
+        if (i === 0 && caption) setDraft("");
+      } catch {
+        failed++;
+      }
+      setUploadProgress({ done: i + 1, total: files.length });
+    }
+    setUploadProgress(null);
+    if (files.length > 1) {
+      toast(failed
+        ? { title: `${files.length - failed} de ${files.length} arquivos enviados`, description: `${failed} falharam; tente reenviar.`, variant: "destructive" }
+        : { title: `${files.length} arquivos enviados` });
+    }
   };
 
   const startRecording = async () => {
@@ -2545,11 +2579,17 @@ function Workspace({ extras }: { extras?: ReactNode }) {
               )}
 
               {/* Composer — fixed bottom */}
+              {uploadProgress && (
+                <div className="border-t bg-muted/50 px-3 py-1 text-xs text-muted-foreground flex items-center gap-2">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Enviando arquivos {uploadProgress.done}/{uploadProgress.total}...
+                </div>
+              )}
               <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
 
                 <input
                   ref={fileInputRef}
                   type="file"
+                  multiple
                   accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx"
                   className="hidden"
                   onChange={handleFilePick}
