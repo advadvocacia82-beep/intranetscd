@@ -261,6 +261,99 @@ serve(async (req) => {
         : applySignature(originalContent, signatureLine);
     const sentAt = new Date().toISOString();
 
+    // ── Birthday: server-side dedup + instance status check ─────────────
+    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
+      if (birthdayLog.clientId) {
+        const { data: existing } = await supabase
+          .from("birthday_greetings_log")
+          .select("id, status")
+          .eq("client_id", birthdayLog.clientId)
+          .eq("sent_date", todayIso)
+          .eq("status", "sent")
+          .maybeSingle();
+        if (existing) {
+          return new Response(
+            JSON.stringify({
+              error: "Cliente já recebeu mensagem de aniversário hoje.",
+              alreadySent: true,
+            }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      }
+      // Check Z-API instance connection
+      try {
+        const st = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
+        const stData = await st.json();
+        const connected = stData?.connected === true || stData?.status === "connected";
+        if (!connected) {
+          await supabase.from("birthday_greetings_log").insert({
+            client_name: birthdayLog.clientName,
+            client_phone: birthdayLog.clientPhone,
+            client_id: birthdayLog.clientId ?? null,
+            sent_date: todayIso,
+            status: "failed",
+            error_message: `Instância WhatsApp desconectada: ${JSON.stringify(stData).slice(0, 400)}`,
+            sent_by: birthdayLog.sentBy ?? null,
+            sent_type: birthdayLog.sentType ?? "manual",
+          });
+          return new Response(
+            JSON.stringify({
+              error: "Instância oficial do WhatsApp está desconectada. Reconecte antes de enviar.",
+              status: stData,
+            }),
+            { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      } catch (e) {
+        console.error("[zapi-send-message] status check failed", e);
+      }
+    }
+
+    // ── Send helper com retry em 502/503/504 e erros de rede ────────────
+    const sendOne = async (endpoint: string, body: any) => {
+      const started = Date.now();
+      const maxAttempts = 4;
+      let lastStatus = 0;
+      let lastData: any = { error: "network_error" };
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          const res = await fetch(`${BASE_URL}${endpoint}`, {
+            method: "POST",
+            headers: ZAPI_HEADERS,
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timer));
+          const data = await res.json().catch(() => ({}));
+          lastStatus = res.status;
+          lastData = data;
+          const succeeded =
+            res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
+          if (succeeded) {
+            return { ok: true, data, endpoint, body, latency: Date.now() - started, http: res.status };
+          }
+          // Retry apenas em 5xx/429
+          if ([429, 502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+            const wait = 1500 * attempt;
+            console.log(`[zapi] ${endpoint} HTTP ${res.status} tentativa ${attempt}, esperando ${wait}ms`);
+            await new Promise((r) => setTimeout(r, wait));
+            continue;
+          }
+          return { ok: false, data, endpoint, body, latency: Date.now() - started, http: res.status };
+        } catch (e: any) {
+          lastData = { error: String(e?.message || e) };
+          console.error(`[zapi] ${endpoint} erro rede tentativa ${attempt}:`, lastData.error);
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+            continue;
+          }
+        }
+      }
+      return { ok: false, data: lastData, endpoint, body, latency: Date.now() - started, http: lastStatus || 0 };
+    };
+
     const jsonResp = (obj: unknown, status = 200) =>
       new Response(JSON.stringify(obj), {
         status,
@@ -377,99 +470,6 @@ serve(async (req) => {
       return jsonResp({ success: true, messageId: fwdId });
     }
 
-    // ── Birthday: server-side dedup + instance status check ─────────────
-    if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
-      if (birthdayLog.clientId) {
-        const { data: existing } = await supabase
-          .from("birthday_greetings_log")
-          .select("id, status")
-          .eq("client_id", birthdayLog.clientId)
-          .eq("sent_date", todayIso)
-          .eq("status", "sent")
-          .maybeSingle();
-        if (existing) {
-          return new Response(
-            JSON.stringify({
-              error: "Cliente já recebeu mensagem de aniversário hoje.",
-              alreadySent: true,
-            }),
-            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-          );
-        }
-      }
-      // Check Z-API instance connection
-      try {
-        const st = await fetch(`${BASE_URL}/status`, { headers: ZAPI_HEADERS });
-        const stData = await st.json();
-        const connected = stData?.connected === true || stData?.status === "connected";
-        if (!connected) {
-          await supabase.from("birthday_greetings_log").insert({
-            client_name: birthdayLog.clientName,
-            client_phone: birthdayLog.clientPhone,
-            client_id: birthdayLog.clientId ?? null,
-            sent_date: todayIso,
-            status: "failed",
-            error_message: `Instância WhatsApp desconectada: ${JSON.stringify(stData).slice(0, 400)}`,
-            sent_by: birthdayLog.sentBy ?? null,
-            sent_type: birthdayLog.sentType ?? "manual",
-          });
-          return new Response(
-            JSON.stringify({
-              error: "Instância oficial do WhatsApp está desconectada. Reconecte antes de enviar.",
-              status: stData,
-            }),
-            { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-          );
-        }
-      } catch (e) {
-        console.error("[zapi-send-message] status check failed", e);
-      }
-    }
-
-    // ── Send helper com retry em 502/503/504 e erros de rede ────────────
-    const sendOne = async (endpoint: string, body: any) => {
-      const started = Date.now();
-      const maxAttempts = 4;
-      let lastStatus = 0;
-      let lastData: any = { error: "network_error" };
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 30000);
-          const res = await fetch(`${BASE_URL}${endpoint}`, {
-            method: "POST",
-            headers: ZAPI_HEADERS,
-            body: JSON.stringify(body),
-            signal: controller.signal,
-          }).finally(() => clearTimeout(timer));
-          const data = await res.json().catch(() => ({}));
-          lastStatus = res.status;
-          lastData = data;
-          const succeeded =
-            res.ok && !data?.error && Boolean(data?.messageId || data?.id || data?.zaapId);
-          if (succeeded) {
-            return { ok: true, data, endpoint, body, latency: Date.now() - started, http: res.status };
-          }
-          // Retry apenas em 5xx/429
-          if ([429, 502, 503, 504].includes(res.status) && attempt < maxAttempts) {
-            const wait = 1500 * attempt;
-            console.log(`[zapi] ${endpoint} HTTP ${res.status} tentativa ${attempt}, esperando ${wait}ms`);
-            await new Promise((r) => setTimeout(r, wait));
-            continue;
-          }
-          return { ok: false, data, endpoint, body, latency: Date.now() - started, http: res.status };
-        } catch (e: any) {
-          lastData = { error: String(e?.message || e) };
-          console.error(`[zapi] ${endpoint} erro rede tentativa ${attempt}:`, lastData.error);
-          if (attempt < maxAttempts) {
-            await new Promise((r) => setTimeout(r, 1500 * attempt));
-            continue;
-          }
-        }
-      }
-      return { ok: false, data: lastData, endpoint, body, latency: Date.now() - started, http: lastStatus || 0 };
-    };
-
     // ── Birthday two-step (video first, then text) ──────────────────────
     let zapiEndpoint = "";
     let zapiBody: any = {};
@@ -523,6 +523,13 @@ serve(async (req) => {
         zapiBody = fileBase64
           ? { phone: recipient, video: fileBase64, caption: sentContent || "" }
           : { phone: recipient, video: fileUrl, caption: sentContent || "" };
+      } else if (type === "contact") {
+        zapiEndpoint = "/send-contact";
+        zapiBody = {
+          phone: recipient,
+          contactName: String(body?.contactName || "").slice(0, 100),
+          contactPhone: waDigits(body?.contactPhone),
+        };
       } else if (type === "audio" || type === "ptt") {
         zapiEndpoint = "/send-audio";
         zapiBody = { phone: recipient, audio: fileBase64 || fileUrl };
