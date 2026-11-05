@@ -38,16 +38,61 @@ export function registrationReport(data: RegistrationData, day: string) {
   return { ...range, clients, processes, newProcesses, tasks, completed, unknownDates };
 }
 
+const MONTHS = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const pad = (n: number) => String(n).padStart(2, '0');
+const SEP = '━━━━━━━━━━━━━━━━━━━━';
+
+export function periodLabel(start: string, end: string) {
+  const [ys, ms, ds] = start.split('-').map(Number);
+  const [ye, me, de] = end.split('-').map(Number);
+  if (ys === ye && ms === me) return `${pad(ds)} a ${pad(de)} de ${MONTHS[me - 1]} de ${ye}`;
+  if (ys === ye) return `${pad(ds)} de ${MONTHS[ms - 1]} a ${pad(de)} de ${MONTHS[me - 1]} de ${ye}`;
+  return `${pad(ds)} de ${MONTHS[ms - 1]} de ${ys} a ${pad(de)} de ${MONTHS[me - 1]} de ${ye}`;
+}
+
 export function registrationMessage(report: ReturnType<typeof registrationReport>) {
-  const fmt = (s: string) => s.split('-').reverse().join('/');
-  const lines = [`*SCD — Cadastros semanais ADVBox*`, `${fmt(report.start)} a ${fmt(report.end)} (Fortaleza)`, '', `Clientes novos: ${report.clients.length}`, `Processos novos na semana (todos os clientes): ${report.newProcesses.length}`, `Processos vinculados aos clientes novos: ${report.processes.length}`, `Tarefas desses processos: ${report.tasks.length}`, `Concluídas no histórico: ${report.completed.length}`, `Pendentes: ${report.tasks.length - report.completed.length}`, '', '*Clientes novos e acompanhamento*'];
-  for (const c of report.clients) {
-    lines.push(`\n• ${c.name || 'Nome não informado'} (ADVBox ${c.id})`);
-    for (const p of report.processes.filter(p => p.clientIds.some(id => Number(id) === c.id))) {
-      lines.push(`  Processo ${p.number || `ADVBox ${p.id}`} — ${p.name || 'Tipo não informado'}`);
-      for (const t of report.tasks.filter(t => t.processId === p.id)) lines.push(`  ${t.status === 'completed' ? '✓' : '○'} ${t.title} — ${t.responsible || 'Responsável não informado'}`);
+  const short = (s: string) => s.split('-').reverse().join('/');
+  const done = report.completed.length;
+  const pending = report.tasks.length - done;
+  const linkedClients = report.clients.filter(c => report.processes.some(p => p.clientIds.some(id => Number(id) === c.id)));
+  const unlinked = report.clients.filter(c => !linkedClients.includes(c));
+  const L: string[] = [
+    '*SCD ADVOCACIA*', '*RELATÓRIO SEMANAL | ADVBOX*', '',
+    `📅 *Período: ${periodLabel(report.start, report.end)}*`, '',
+    '*📊 MOVIMENTAÇÃO DA SEMANA*', '',
+    `👤 *${pad(report.clients.length)}* novos clientes cadastrados`, '',
+    `📂 *${pad(report.newProcesses.length)}* novos processos cadastrados no total`, '',
+    `🔗 *${pad(report.processes.length)}* processos vinculados aos novos clientes`, '',
+    `📋 *${pad(report.tasks.length)}* tarefas cadastradas nesses processos`, '',
+    `✅ *${pad(done)}* tarefas concluídas`, '',
+    `⏳ *${pad(pending)}* tarefas pendentes`, '', SEP, '',
+    '*📁 RELAÇÃO DE NOVOS CLIENTES*',
+  ];
+  if (!report.clients.length) L.push('', 'Nenhum cadastro novo no período.');
+  report.clients.forEach((c, i) => {
+    L.push('', `*${pad(i + 1)} | ${(c.name || 'Nome não informado').toUpperCase()}*`, `Cliente: \`${c.id}\``);
+    const procs = report.processes.filter(p => p.clientIds.some(id => Number(id) === c.id));
+    if (!procs.length) L.push('Processo: Sem vínculo identificado na semana');
+    for (const p of procs) {
+      L.push(`Processo: \`${p.id}\``);
+      if (p.name) L.push(`Ação: ${p.name}`);
+      for (const t of report.tasks.filter(t => t.processId === p.id)) L.push(`${t.status === 'completed' ? '✅' : '⏳'} ${t.title}${t.responsible ? ` — ${t.responsible}` : ''}`);
     }
-  }
-  if (!report.clients.length) lines.push('Nenhum cadastro novo no período.');
-  return lines.join('\n');
+  });
+  const n = linkedClients.length;
+  L.push('', SEP, '', '*🔎 ANÁLISE E CONTROLE*', '',
+    `*Cadastros:* ${report.clients.length} clientes ingressaram na base do escritório, sendo que ${n} possuem processos vinculados no período.`, '',
+    `*Processos:* Foram registrados ${report.newProcesses.length} novos processos no ADVBox, considerando toda a carteira de clientes.`, '',
+    report.tasks.length
+      ? `*Tarefas:* Foram identificadas ${report.tasks.length} tarefas nos ${report.processes.length} processos dos novos clientes (${done} concluídas e ${pending} pendentes).`
+      : `*Tarefas:* Não foram identificadas tarefas cadastradas nos ${report.processes.length} processos dos novos clientes.`, '',
+    '*Acompanhamento:* Necessário verificar se todos os processos possuem responsáveis e atividades definidas.', '',
+    SEP, '', '*⚠️ PENDÊNCIAS PARA VERIFICAÇÃO*', '');
+  for (const c of unlinked) L.push(`☐ Conferir a situação do cadastro de ${c.name || `cliente ${c.id}`}.`, '');
+  if (!report.tasks.length && report.processes.length) L.push(`☐ Verificar a necessidade de cadastrar tarefas nos ${report.processes.length} processos.`, '');
+  if (pending) L.push(`☐ Acompanhar as ${pending} tarefas pendentes.`, '');
+  L.push('☐ Confirmar os responsáveis por cada processo.', '', '☐ Conferir se os cadastros estão completos e atualizados.', '',
+    SEP, '', '*SCD ADVOCACIA*', '_Controle semanal de cadastros e acompanhamento processual._', '',
+    `*Fonte:* ADVBox | Período de referência: ${short(report.start).slice(0, 5)} a ${short(report.end)}`);
+  return L.join('\n');
 }
