@@ -1,0 +1,17 @@
+import { defineTool } from '@lovable.dev/mcp-js';
+import { z } from 'zod';
+import { audited,textResult } from '../access';
+import { financialProposal } from '../schemas';
+export default defineTool({
+ name:'request_financial_operation',title:'Solicitar autorização financeira',description:'Prepara criação de boleto/PIX de lançamento existente ou alteração/cancelamento/exclusão lógica de cobrança. NÃO executa. Sueli deve revisar e confirmar pessoalmente na intranet. Use a mesma request_key ao retentar.',
+ inputSchema:{request_key:z.string().uuid(),proposal:financialProposal},
+ annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:true},
+ handler:(args,ctx)=>audited(ctx,'request_financial_operation',async db=>{
+ const {data:role,error:roleError}=await db.rpc('get_financial_role',{_user_id:ctx.getUserId()}); if(roleError || !['operator','manager'].includes(String(role))) throw new Error('Write permission required');
+ const p=args.proposal;
+ if(p.operation==='create_charge') { const {data,error}=await db.from('fin_lancamentos').select('id,status,tipo,cliente_advbox_id').eq('id',p.payload.lancamento_id).is('deleted_at',null).single(); if(error || !data || data.tipo!=='receita' || ['recebido','pago'].includes(data.status) || !data.cliente_advbox_id) throw new Error('Unpaid linked revenue required'); }
+ else { const {data,error}=await db.from('asaas_charges').select('asaas_id,status').eq('asaas_id',p.payload.asaas_id).single(); if(error || !data || ['RECEIVED','CONFIRMED','RECEIVED_IN_CASH','REFUNDED','DELETED'].includes(data.status)) throw new Error('Active unpaid charge required'); }
+ const {data,error}=await db.rpc('mcp_request_operation',{p_operation:p.operation,p_payload:p.payload,p_request_key:args.request_key}); if(error) throw error;
+ return textResult({request_id:data,status:'awaiting_human_confirmation',review_url:'https://intranetscd.lovable.app/integracoes/mcp',message:'Nenhuma operação financeira foi executada. Sueli deve confirmar pessoalmente na intranet.'});
+ },true)
+});
