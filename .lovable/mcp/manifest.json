@@ -1,0 +1,549 @@
+{
+  "version": 1,
+  "sdk_version": "3.4.0",
+  "path": "/functions/v1/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://txopfbocqaznnirfvbvh.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "scd-connect",
+      "version": "1.0.0",
+      "title": "ScD Connect"
+    },
+    "tools": [
+      {
+        "name": "list_clients",
+        "title": "Consultar clientes ADVBox",
+        "description": "Consultar clientes ADVBox com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_processes",
+        "title": "Consultar processos ADVBox",
+        "description": "Consultar processos ADVBox com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_tasks",
+        "title": "Consultar tarefas ADVBox",
+        "description": "Consultar tarefas ADVBox com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_contracts",
+        "title": "Consultar contratos",
+        "description": "Consultar contratos com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_transactions",
+        "title": "Consultar receitas e despesas",
+        "description": "Consultar receitas e despesas com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "receita",
+                "despesa"
+              ]
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "to": {
+              "$ref": "#/properties/from"
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_charges",
+        "title": "Consultar cobranças Asaas sincronizadas",
+        "description": "Consultar cobranças Asaas sincronizadas com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_financial_clients",
+        "title": "Consultar clientes financeiros",
+        "description": "Consultar clientes financeiros com paginação, campos selecionados e permissões atuais. Dados locais; datas de sincronização são informadas.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "consult_asaas",
+        "title": "Consultar Asaas ao vivo",
+        "description": "Consulta saldo, clientes, pagamentos, cobranças, boleto ou PIX existentes ao vivo. Nunca cria ou cancela cobranças.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "resource": {
+              "type": "string",
+              "enum": [
+                "balance",
+                "customers",
+                "payments",
+                "payment",
+                "boleto",
+                "pix"
+              ]
+            },
+            "payment_id": {
+              "type": "string",
+              "pattern": "^pay_[a-zA-Z0-9]+$",
+              "maxLength": 60
+            },
+            "customer_id": {
+              "type": "string",
+              "pattern": "^cus_[a-zA-Z0-9]+$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "OVERDUE",
+                "RECEIVED",
+                "CONFIRMED",
+                "RECEIVED_IN_CASH",
+                "REFUNDED"
+              ]
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "to": {
+              "$ref": "#/properties/from"
+            },
+            "date_field": {
+              "type": "string",
+              "enum": [
+                "paymentDate",
+                "dueDate"
+              ],
+              "default": "paymentDate"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          "required": [
+            "resource"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "request_financial_operation",
+        "title": "Solicitar autorização financeira",
+        "description": "Prepara criação de boleto/PIX de lançamento existente ou alteração/cancelamento/exclusão lógica de cobrança. NÃO executa. Sueli deve revisar e confirmar pessoalmente na intranet. Use a mesma request_key ao retentar.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "request_key": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "proposal": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "create_charge"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "lancamento_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "billing_type": {
+                          "type": "string",
+                          "enum": [
+                            "BOLETO",
+                            "PIX"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "lancamento_id",
+                        "billing_type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "payload"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "cancel_charge"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "asaas_id": {
+                          "type": "string",
+                          "pattern": "^pay_[a-zA-Z0-9]+$",
+                          "maxLength": 60
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "minLength": 5,
+                          "maxLength": 300
+                        }
+                      },
+                      "required": [
+                        "asaas_id",
+                        "motivo"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "payload"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "delete_charge"
+                    },
+                    "payload": {
+                      "$ref": "#/properties/proposal/anyOf/1/properties/payload"
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "payload"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "type": "string",
+                      "const": "update_charge"
+                    },
+                    "payload": {
+                      "type": "object",
+                      "properties": {
+                        "asaas_id": {
+                          "$ref": "#/properties/proposal/anyOf/1/properties/payload/properties/asaas_id"
+                        },
+                        "value": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "due_date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "required": [
+                        "asaas_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "payload"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "request_key",
+            "proposal"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_operation_status",
+        "title": "Consultar autorização",
+        "description": "Consulta resultado da solicitação; não aprova nem executa operações.",
+        "annotations": {
+          "readOnlyHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "request_id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "financial_report",
+        "title": "Relatório financeiro por período",
+        "description": "Totais de receitas e despesas recebidas/pagas e pendentes por vencimento no período, com RLS e fonte local. Não substitui conciliação bancária.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": true
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "to": {
+              "$ref": "#/properties/from"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
