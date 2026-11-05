@@ -258,6 +258,9 @@ serve(async (req) => {
     const sentContent =
       type === "audio" || type === "ptt"
         ? originalContent
+        // Documento sem texto: não envia assinatura como legenda; fica o nome do arquivo.
+        : type === "document" && !originalContent.trim()
+        ? ""
         : applySignature(originalContent, signatureLine);
     const sentAt = new Date().toISOString();
 
