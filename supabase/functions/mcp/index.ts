@@ -268,8 +268,9 @@ var request_financial_operation_default = defineTool9({
       if (ce || !c?.name || ![11, 14].includes(cpf.length)) throw new Error("Verified client required");
       payload = { ...p.payload, customer_name: c.name, customer_cpf_cnpj: cpf, customer_email: c.email, customer_phone: c.phone, value: Number(data2.valor), due_date: data2.data_vencimento, description: data2.descricao };
     } else {
-      const { data: data2, error: error2 } = await db.from("asaas_charges").select("asaas_id,status").eq("asaas_id", p.payload.asaas_id).single();
+      const { data: data2, error: error2 } = await db.from("asaas_charges").select("asaas_id,status,customer_name,value,due_date").eq("asaas_id", p.payload.asaas_id).single();
       if (error2 || !data2 || ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "REFUNDED", "DELETED"].includes(data2.status)) throw new Error("Active unpaid charge required");
+      payload = { ...p.payload, review_snapshot: { customer_name: data2.customer_name, value: Number(data2.value), due_date: data2.due_date } };
     }
     const { data, error } = await db.rpc("mcp_request_operation", { p_operation: p.operation, p_payload: payload, p_request_key: args.request_key });
     if (error) throw error;
