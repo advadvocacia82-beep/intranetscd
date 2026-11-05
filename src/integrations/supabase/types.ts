@@ -18585,6 +18585,10 @@ export type Database = {
         Args: { p_approve: boolean; p_id: string }
         Returns: Json
       }
+      mcp_financial_report: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       mcp_request_operation: {
         Args: { p_operation: string; p_payload: Json; p_request_key: string }
         Returns: string
