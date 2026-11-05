@@ -2,14 +2,15 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { publicAppUrl } from "@/config/publicAppUrl";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  signUp: (email: string, password: string, fullName: string, extraData?: Record<string, string>) => Promise<{ error: Error | null; needsEmailConfirmation: boolean }>;
+  signUp: (email: string, password: string, fullName: string, extraData?: Record<string, string>, next?: string) => Promise<{ error: Error | null; needsEmailConfirmation: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  resendConfirmation: (email: string) => Promise<{ error: Error | null }>;
+  resendConfirmation: (email: string, next?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -40,13 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
-  const signUp = async (email: string, password: string, fullName: string, extraData?: Record<string, string>) => {
+  const signUp = async (email: string, password: string, fullName: string, extraData?: Record<string, string>, next?: string) => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { full_name: fullName, ...extraData },
-        emailRedirectTo: `${publicAppUrl()}/auth`,
+        emailRedirectTo: `${publicAppUrl()}/auth?next=${encodeURIComponent(oauthReturnPath(next))}`,
       },
     });
     return { error: error as Error | null, needsEmailConfirmation: !data.session };
@@ -62,11 +63,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error as Error | null };
   };
 
-  const resendConfirmation = async (email: string) => {
+  const resendConfirmation = async (email: string, next?: string) => {
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: email.trim().toLowerCase(),
-      options: { emailRedirectTo: `${publicAppUrl()}/auth` },
+      options: { emailRedirectTo: `${publicAppUrl()}/auth?next=${encodeURIComponent(oauthReturnPath(next))}` },
     });
     return { error: error as Error | null };
   };

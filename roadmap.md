@@ -1,3 +1,6 @@
+- [ ] MCP: OAuth, consultas protegidas e integração com APIs existentes
+- [ ] MCP: solicitações financeiras com autorização humana, logs e testes sem operações reais
+- [ ] MCP: documentação Claude Code e validação; publicação depende de autorização
 - [x] Relatório semanal ADVBox: novos clientes, processos e tarefas; destino WhatsApp Escritório configurável, seis testes e dados reais conferidos sem envio nem publicação
 - [x] Aniversariantes: trocar parabéns e conexão para Z-API Escritório; três testes aprovados e conexão confirmada no navegador sem envio real
 - [x] Sentenças: analisar integrações e apresentar plano para aprovação antes da implementação

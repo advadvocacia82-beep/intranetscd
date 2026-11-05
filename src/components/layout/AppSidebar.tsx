@@ -291,6 +291,7 @@ const navSections: NavSection[] = [
     moduleKey: "integracoes",
     children: [
       { label: "Central", path: "/integracoes" },
+      { label: "Autorizações MCP", path: "/integracoes/mcp", adminOnly: true },
       { label: "Tribunais (PJe/e-SAJ)", path: "/integracoes/tribunais" },
       { label: "Google Workspace", path: "/integracoes/google" },
       { label: "Contabilidade", path: "/integracoes/contabilidade" },

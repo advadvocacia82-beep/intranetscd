@@ -1,5 +1,7 @@
 # Architecture rules
 
+- App MCP uses the Supabase-stack SDK and caller-scoped OAuth/RLS; financial tools only create immutable expiring requests, and a separate browser-session-only master-admin decision claims each request atomically before invoking existing Asaas functions, preventing assistant self-approval and blind retries.
+
 - Weekly ADVBox registration reports use original source creation dates in Fortaleza, all numeric customer/process relationships and deduplicated task IDs; admin-only data RPCs exclude private raw payloads, and per-week destination locks prevent duplicate manual sends.
 
 - Birthday account routing is shared between UI and edge functions and enforced for birthdayLog sends server-side, so old clients cannot route greetings to a different account.

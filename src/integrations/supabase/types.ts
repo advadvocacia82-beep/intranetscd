@@ -9921,6 +9921,78 @@ export type Database = {
         }
         Relationships: []
       }
+      mcp_audit_logs: {
+        Row: {
+          client_id: string | null
+          created_at: string
+          id: string
+          outcome: string
+          tool: string
+          user_id: string
+        }
+        Insert: {
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          outcome: string
+          tool: string
+          user_id: string
+        }
+        Update: {
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          outcome?: string
+          tool?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      mcp_operation_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          expires_at: string
+          id: string
+          oauth_client_id: string
+          operation: string
+          payload: Json
+          request_key: string
+          requested_by: string
+          result: Json | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          expires_at?: string
+          id?: string
+          oauth_client_id: string
+          operation: string
+          payload: Json
+          request_key: string
+          requested_by: string
+          result?: Json | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          expires_at?: string
+          id?: string
+          oauth_client_id?: string
+          operation?: string
+          payload?: Json
+          request_key?: string
+          requested_by?: string
+          result?: Json | null
+          status?: string
+        }
+        Relationships: []
+      }
       message_deliveries: {
         Row: {
           delivered_at: string
@@ -18508,6 +18580,18 @@ export type Database = {
       is_conversation_participant: {
         Args: { _conversation_id: string; _user_id: string }
         Returns: boolean
+      }
+      mcp_decide_operation: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: Json
+      }
+      mcp_financial_report: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      mcp_request_operation: {
+        Args: { p_operation: string; p_payload: Json; p_request_key: string }
+        Returns: string
       }
       merge_duplicate_conversations: {
         Args: { _user_id: string }
