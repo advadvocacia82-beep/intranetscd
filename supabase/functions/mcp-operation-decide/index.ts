@@ -5,8 +5,9 @@ import { asaasLer } from '../_shared/asaas-leitura.ts';
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
 const pay=z.string().regex(/^pay_[a-zA-Z0-9]+$/);const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const create=z.object({lancamento_id:z.string().uuid(),billing_type:z.enum(['BOLETO','PIX']),customer_name:z.string(),customer_cpf_cnpj:z.string(),customer_email:z.string().nullable(),customer_phone:z.string().nullable(),value:z.number().positive(),due_date:date,description:z.string().nullable()}).strict();
-const cancel=z.object({asaas_id:pay,motivo:z.string().trim().min(5).max(300)}).strict();
-const update=z.object({asaas_id:pay,value:z.number().positive().optional(),due_date:date.optional(),description:z.string().max(500).optional()}).strict();
+const snapshot=z.object({customer_name:z.string().nullable(),value:z.number(),due_date:date});
+const cancel=z.object({asaas_id:pay,motivo:z.string().trim().min(5).max(300),review_snapshot:snapshot}).strict();
+const update=z.object({asaas_id:pay,value:z.number().positive().optional(),due_date:date.optional(),description:z.string().max(500).optional(),review_snapshot:snapshot}).strict();
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{headers:corsHeaders});if(req.method!=='POST')return json({error:'Method not allowed'},405);
  let requestId:string|undefined;let claimed=false;
@@ -33,8 +34,9 @@ Deno.serve(async req=>{
  } else {
  const p=decision.operation==='update_charge'?update.parse(decision.payload):cancel.parse(decision.payload);
  const {data:charge,error:ce}=await user.from('asaas_charges').select('asaas_id').eq('asaas_id',p.asaas_id).single();if(ce || !charge)throw new Error('Charge unavailable');
- const live=await asaasLer(`/payments/${p.asaas_id}`);if(!live.ok || !['PENDING','OVERDUE'].includes(String(live.data.status)))throw new Error('Active unpaid charge required');
- payload=p;fn=decision.operation==='update_charge'?'asaas-update-charge':'asaas-delete-charge';
+ const live=await asaasLer(`/payments/${p.asaas_id}`);if(!live.ok || !['PENDING','OVERDUE'].includes(String(live.data.status)) || Number(live.data.value)!==p.review_snapshot.value || live.data.dueDate!==p.review_snapshot.due_date)throw new Error('Charge changed; new review required');
+ const {review_snapshot,...operationPayload}=p;
+ payload=operationPayload;fn=decision.operation==='update_charge'?'asaas-update-charge':'asaas-delete-charge';
  }
  const {data,error:upstreamError}=await user.functions.invoke(fn,{body:payload});
  if(upstreamError || data?.error || data?.ok!==true)throw new Error('Upstream result uncertain');
