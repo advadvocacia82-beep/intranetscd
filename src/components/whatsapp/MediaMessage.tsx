@@ -100,7 +100,13 @@ export function MediaMessage({ type, url, mime, caption, mine }: Props) {
     );
   }
 
-  // Document / fallback
+  // Document / fallback — mostra o nome do arquivo, nunca a assinatura "*Fulano disse:*".
+  const cleanCaption = (caption || "").replace(/^\s*\*[^*\n]+ disse:\*\s*/i, "").trim();
+  let urlName = "";
+  try {
+    urlName = url ? decodeURIComponent(new URL(url).pathname.split("/").pop() || "") : "";
+  } catch { /* ignore */ }
+  const docName = cleanCaption || urlName || "documento";
   return (
     <a
       href={url}
@@ -112,7 +118,7 @@ export function MediaMessage({ type, url, mime, caption, mine }: Props) {
       }`}
     >
       <FileText className="h-4 w-4 shrink-0" />
-      <span className="truncate max-w-[200px]">{caption || "documento"}</span>
+      <span className="truncate max-w-[200px]" title={docName}>{docName}</span>
       <Download className="h-3.5 w-3.5 shrink-0 opacity-70" />
     </a>
   );
