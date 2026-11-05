@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,9 +39,11 @@ export default function AuthPage() {
   const [resending, setResending] = useState(false);
   const { signIn, signUp, resendConfirmation, user } = useAuth();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  const next = oauthReturnPath(searchParams.get('next'));
 
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={next} replace />;
   }
 
   const handleCepBlur = async () => {
@@ -63,7 +66,7 @@ export default function AuthPage() {
     setLoading(true);
     try {
       const { error } = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+        redirect_uri: new URL(next === '/' ? '/' : '/auth?next='+encodeURIComponent(next), window.location.origin).href,
       });
       if (error) {
         toast({ variant: "destructive", title: "Erro", description: error.message });
@@ -76,7 +79,7 @@ export default function AuthPage() {
   const handleResendConfirmation = async () => {
     if (!confirmationEmail) return;
     setResending(true);
-    const { error } = await resendConfirmation(confirmationEmail);
+    const { error } = await resendConfirmation(confirmationEmail, next);
     toast(error
       ? { variant: "destructive", title: "Não foi possível reenviar", description: error.message }
       : { title: "E-mail reenviado", description: "Confira também a caixa de spam." });
@@ -149,7 +152,7 @@ export default function AuthPage() {
         neighborhood,
         city,
         state,
-      });
+      }, next);
       if (error) {
         toast({ variant: "destructive", title: "Erro ao cadastrar", description: error.message });
       } else {

@@ -4,7 +4,7 @@ import { z } from 'npm:zod@3.25.76';
 import { asaasLer } from '../_shared/asaas-leitura.ts';
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
 const pay=z.string().regex(/^pay_[a-zA-Z0-9]+$/);const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const create=z.object({lancamento_id:z.string().uuid(),billing_type:z.enum(['BOLETO','PIX'])}).strict();
+const create=z.object({lancamento_id:z.string().uuid(),billing_type:z.enum(['BOLETO','PIX']),customer_name:z.string(),customer_cpf_cnpj:z.string(),customer_email:z.string().nullable(),customer_phone:z.string().nullable(),value:z.number().positive(),due_date:date,description:z.string().nullable()}).strict();
 const cancel=z.object({asaas_id:pay,motivo:z.string().trim().min(5).max(300)}).strict();
 const update=z.object({asaas_id:pay,value:z.number().positive().optional(),due_date:date.optional(),description:z.string().max(500).optional()}).strict();
 Deno.serve(async req=>{
@@ -28,7 +28,8 @@ Deno.serve(async req=>{
  if(error || !l || l.tipo!=='receita' || ['recebido','pago'].includes(l.status) || (l.sigilo && !(await service.rpc('has_role',{_user_id:decision.requested_by,_role:'admin'})).data))throw new Error('Unavailable revenue');
  const {data:c,error:ce}=await requester.from('advbox_clients').select('name,cpf,cnpj,document,email,phone').eq('advbox_id',l.cliente_advbox_id).single();
  const cpf=String(c?.cpf || c?.cnpj || c?.document || '').replace(/\D/g,'');if(ce || !c?.name || ![11,14].includes(cpf.length) || !(Number(l.valor)>0) || !l.data_vencimento)throw new Error('Incomplete client');
- payload={lancamento_id:l.id,customer_name:c.name,customer_cpf_cnpj:cpf,customer_email:c.email,customer_phone:c.phone,value:l.valor,due_date:l.data_vencimento,description:l.descricao,billing_type:p.billing_type};fn='asaas-create-charge';
+ if(c.name!==p.customer_name || cpf!==p.customer_cpf_cnpj || Number(l.valor)!==p.value || l.data_vencimento!==p.due_date || l.descricao!==p.description || c.email!==p.customer_email || c.phone!==p.customer_phone)throw new Error('Data changed; new review required');
+ payload=p;fn='asaas-create-charge';
  } else {
  const p=decision.operation==='update_charge'?update.parse(decision.payload):cancel.parse(decision.payload);
  const {data:charge,error:ce}=await user.from('asaas_charges').select('asaas_id').eq('asaas_id',p.asaas_id).single();if(ce || !charge)throw new Error('Charge unavailable');

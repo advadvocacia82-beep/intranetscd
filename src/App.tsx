@@ -12,6 +12,8 @@ import MarcarDocumentoCliente from "@/pages/documentos/MarcarDocumentoCliente";
 import FinancialProtectedRoute from "@/components/auth/FinancialProtectedRoute";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
+import OAuthConsent from "@/pages/OAuthConsent";
+import McpOperations from "@/pages/integracoes/McpOperations";
 import ResetPassword from "@/pages/ResetPassword";
 import Dashboard from "@/pages/Dashboard";
 import NotFound from "@/pages/NotFound";
@@ -298,6 +300,7 @@ const App = () => (
             <Routes>
               {/* Public */}
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
               <Route path="/verificar/:codigo" element={<VerificarDocumento />} />
               <Route path="/auth/reset-password" element={<ResetPassword />} />
               <Route path="/auth/google/callback" element={<GoogleCallback />} />
@@ -567,6 +570,7 @@ const App = () => (
                 <Route path="/utilidades/agenda" element={<AgendaCalendario />} />
                 <Route path="/utilidades/sobre" element={<SobreEscritorio />} />
                 <Route path="/integracoes" element={<CentralIntegracoes />} />
+                <Route path="/integracoes/mcp" element={<McpOperations />} />
                 <Route path="/integracoes/social" element={<RedesSociais />} />
                 <Route path="/integracoes/email" element={<EmailMarketing />} />
                 <Route path="/integracoes/assinaturas" element={<AssinaturaEletronica />} />
