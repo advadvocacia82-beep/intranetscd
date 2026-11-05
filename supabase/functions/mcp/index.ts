@@ -259,14 +259,19 @@ var request_financial_operation_default = defineTool9({
     const { data: role, error: roleError } = await db.rpc("get_financial_role", { _user_id: ctx.getUserId() });
     if (roleError || !["operator", "manager"].includes(String(role))) throw new Error("Write permission required");
     const p = args.proposal;
+    let payload = p.payload;
     if (p.operation === "create_charge") {
-      const { data: data2, error: error2 } = await db.from("fin_lancamentos").select("id,status,tipo,cliente_advbox_id").eq("id", p.payload.lancamento_id).is("deleted_at", null).single();
+      const { data: data2, error: error2 } = await db.from("fin_lancamentos").select("id,status,tipo,cliente_advbox_id,valor,data_vencimento,descricao").eq("id", p.payload.lancamento_id).is("deleted_at", null).single();
       if (error2 || !data2 || data2.tipo !== "receita" || ["recebido", "pago"].includes(data2.status) || !data2.cliente_advbox_id) throw new Error("Unpaid linked revenue required");
+      const { data: c, error: ce } = await db.from("advbox_clients").select("name,cpf,cnpj,document,email,phone").eq("advbox_id", data2.cliente_advbox_id).single();
+      const cpf = String(c?.cpf || c?.cnpj || c?.document || "").replace(/\D/g, "");
+      if (ce || !c?.name || ![11, 14].includes(cpf.length)) throw new Error("Verified client required");
+      payload = { ...p.payload, customer_name: c.name, customer_cpf_cnpj: cpf, customer_email: c.email, customer_phone: c.phone, value: Number(data2.valor), due_date: data2.data_vencimento, description: data2.descricao };
     } else {
       const { data: data2, error: error2 } = await db.from("asaas_charges").select("asaas_id,status").eq("asaas_id", p.payload.asaas_id).single();
       if (error2 || !data2 || ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "REFUNDED", "DELETED"].includes(data2.status)) throw new Error("Active unpaid charge required");
     }
-    const { data, error } = await db.rpc("mcp_request_operation", { p_operation: p.operation, p_payload: p.payload, p_request_key: args.request_key });
+    const { data, error } = await db.rpc("mcp_request_operation", { p_operation: p.operation, p_payload: payload, p_request_key: args.request_key });
     if (error) throw error;
     return textResult({ request_id: data, status: "awaiting_human_confirmation", review_url: "https://intranetscd.lovable.app/integracoes/mcp", message: "Nenhuma opera\xE7\xE3o financeira foi executada. Sueli deve confirmar pessoalmente na intranet." });
   }, true)
