@@ -26,6 +26,8 @@ Every financial write only creates an immutable request expiring after 30 minute
 
 Requests with unconfirmed outcomes become `uncertain`; never automatically retry. Check Asaas and local synchronization before submitting a different request. A request stuck `executing` after a function timeout also requires reconciliation; no automatic replay.
 
+Existing asymmetric signing is already active; no signing migration was needed. Existing managed backend and user authentication were already present; only OAuth server/DCR were newly activated. Auxiliary Asaas functions and MCP hosting remain un-deployed pending explicit authorization.
+
 ## Security boundaries and exclusions
 Caller JWT validated against canonical issuer, authenticated audience and OAuth client claim. RLS stays unchanged, no service-role clients in MCP source. Financial tools check live financial permissions. Audit rows store actor, client, tool, outcome and time, not arguments/results/secrets. Operation payloads are private and read only by requester or admin. No SQL arbitrary tools, credential exports, HR/private messages, arbitrary API calls, transfers, refunds, recurring/subscription deletion, or generic CRUD are exposed. "All intranet functionality" is NOT enabled: each additional capability needs a permission/security review before inclusion. Existing Asaas handlers remain untouched; new boundary performs stricter permission checks before reuse.
 
