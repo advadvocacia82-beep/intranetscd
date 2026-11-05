@@ -2277,6 +2277,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
+      <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
       {/* Header premium — compacto, apenas título + status + Sincronizar + ⋮ */}
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b bg-card shrink-0">
         <div className="flex items-center gap-3 min-w-0">
