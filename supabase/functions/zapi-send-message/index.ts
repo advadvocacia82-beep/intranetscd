@@ -210,7 +210,7 @@ serve(async (req) => {
       // A Z-API aceita o envio e devolve messageId mesmo para número sem
       // WhatsApp — daí o "enviado no sistema e não chega ao cliente".
       // Confirmamos a existência antes de gastar o envio.
-      try {
+      if (!action || action === "forward") try {
         const check = await fetch(`${BASE_URL}/phone-exists/${recipient}`, {
           headers: ZAPI_HEADERS,
         });
@@ -260,6 +260,122 @@ serve(async (req) => {
         ? originalContent
         : applySignature(originalContent, signatureLine);
     const sentAt = new Date().toISOString();
+
+    const jsonResp = (obj: unknown, status = 200) =>
+      new Response(JSON.stringify(obj), {
+        status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+
+    // ── Marcar como lida no WhatsApp (intranet → celular) ───────────────
+    if (action === "read") {
+      const r = await fetch(`${BASE_URL}/modify-chat`, {
+        method: "POST",
+        headers: ZAPI_HEADERS,
+        body: JSON.stringify({ phone: recipient, action: "read" }),
+      });
+      const d = await r.json().catch(() => ({}));
+      return jsonResp({ ok: r.ok, data: d }, r.ok ? 200 : 502);
+    }
+
+    // ── Editar mensagem enviada (também no WhatsApp) ────────────────────
+    if (action === "edit") {
+      const { messageDbId } = body;
+      const { data: msg } = await supabase
+        .from("whatsapp_messages")
+        .select("id, conversation_id, zapi_message_id, is_from_contact, message_type")
+        .eq("id", messageDbId)
+        .maybeSingle();
+      if (!msg || msg.is_from_contact || !msg.zapi_message_id) {
+        return jsonResp({ error: "Só é possível editar mensagens de texto enviadas pelo escritório e confirmadas no WhatsApp." }, 400);
+      }
+      if (msg.message_type && msg.message_type !== "text") {
+        return jsonResp({ error: "O WhatsApp só permite editar mensagens de texto." }, 400);
+      }
+      const r = await sendOne("/send-text", {
+        phone: recipient,
+        message: sentContent,
+        editMessageId: msg.zapi_message_id,
+      });
+      if (!r.ok) {
+        return jsonResp({
+          error: "O WhatsApp recusou a edição (ele só aceita editar até 15 minutos após o envio).",
+          details: r.data,
+        }, 502);
+      }
+      await supabase.from("whatsapp_messages").update({
+        content: sentContent,
+        original_content: originalContent,
+        sent_content: sentContent,
+        edited_at: sentAt,
+      } as any).eq("id", msg.id);
+      return jsonResp({ success: true });
+    }
+
+    // ── Encaminhar mensagem/contato para outra conversa ─────────────────
+    if (action === "forward") {
+      const { sourceMessageId } = body;
+      const { data: src } = await supabase
+        .from("whatsapp_messages")
+        .select("id, conversation_id, zapi_message_id, message_type, content, media_url, media_mime")
+        .eq("id", sourceMessageId)
+        .maybeSingle();
+      if (!src?.zapi_message_id) {
+        return jsonResp({ error: "Esta mensagem não tem identificador do WhatsApp e não pode ser encaminhada." }, 400);
+      }
+      const { data: srcConv } = await supabase
+        .from("whatsapp_conversations")
+        .select("contact_phone, contact_lid, is_group, group_id, zapi_instance_id")
+        .eq("id", src.conversation_id)
+        .maybeSingle();
+      if (srcConv?.zapi_instance_id && srcConv.zapi_instance_id !== INSTANCE_ID) {
+        return jsonResp({ error: "Só é possível encaminhar entre conversas do mesmo WhatsApp." }, 400);
+      }
+      let messagePhone = srcConv?.is_group && srcConv.group_id
+        ? String(srcConv.group_id).replace(/@g\.us$/i, "")
+        : sendablePhone(srcConv?.contact_phone) || "";
+      if (!messagePhone && srcConv?.contact_lid) {
+        const link = await lookupLid(supabase, sector, waDigits(srcConv.contact_lid));
+        messagePhone = sendablePhone(link?.phone) || "";
+      }
+      if (!messagePhone) return jsonResp({ error: "Telefone da conversa de origem não identificado." }, 400);
+      const r = await sendOne("/forward-message", {
+        phone: recipient,
+        messageId: src.zapi_message_id,
+        messagePhone,
+      });
+      const fwdId = r.data?.messageId || r.data?.id || r.data?.zaapId || null;
+      if (!r.ok || !fwdId) {
+        return jsonResp({ error: "O WhatsApp não confirmou o encaminhamento.", details: r.data }, 502);
+      }
+      if (conversationId && userId) {
+        await supabase.from("whatsapp_messages").insert({
+          conversation_id: conversationId,
+          user_id: userId,
+          message_type: src.message_type || "text",
+          content: src.content || "",
+          original_content: src.content || "",
+          sender_user_id: userId,
+          sender_name: senderProfile.full_name,
+          sender_cargo: senderProfile.cargo,
+          sent_at: sentAt,
+          media_url: src.media_url,
+          media_mime: src.media_mime,
+          is_from_contact: false,
+          zapi_message_id: fwdId,
+          status: "sent",
+          channel: "whatsapp",
+          sector,
+          zapi_instance_id: INSTANCE_ID,
+          persisted_at: sentAt,
+        } as any);
+        await supabase.from("whatsapp_conversations").update({
+          last_message: `↪ ${src.content || "Mensagem encaminhada"}`.slice(0, 500),
+          last_message_at: sentAt,
+        }).eq("id", conversationId);
+      }
+      return jsonResp({ success: true, messageId: fwdId });
+    }
 
     // ── Birthday: server-side dedup + instance status check ─────────────
     if (birthdayLog?.clientName && birthdayLog?.clientPhone) {
