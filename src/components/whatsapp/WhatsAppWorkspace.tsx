@@ -58,6 +58,8 @@ import {
   Square,
   MoreVertical,
   ChevronLeft,
+  Forward,
+  Contact,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -1472,6 +1474,166 @@ function ConvRow({
   );
 }
 
+// ─── Contato compartilhado ────
+function ContactCard({ text, mine }: { text: string | null; mine: boolean }) {
+  const [nome, ...fones] = String(text || "").replace(/^👤\s*/, "").split("\n");
+  return (
+    <div className="flex items-center gap-2 min-w-[180px]">
+      <div className={`flex h-9 w-9 items-center justify-center rounded-full ${mine ? "bg-white/20" : "bg-muted"}`}>
+        <Contact className="h-4 w-4" />
+      </div>
+      <div className="min-w-0">
+        <div className="font-semibold truncate">{nome || "Contato"}</div>
+        {fones.filter(Boolean).map((f) => (
+          <div key={f} className="text-xs opacity-80">{f}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Encaminhar ────
+function ForwardDialog({ message, onClose }: { message: WMessage | null; onClose: () => void }) {
+  const cfg = useCfg();
+  const qc = useQueryClient();
+  const { data: convs = [] } = useConversations(cfg.sector);
+  const [q, setQ] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const lista = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (convs as WConversation[])
+      .filter((c) => c.id !== message?.conversation_id)
+      .filter((c) => !t || `${c.contact_name || ""} ${c.contact_phone || ""}`.toLowerCase().includes(t))
+      .slice(0, 60);
+  }, [convs, q, message]);
+  const enviar = async (c: WConversation) => {
+    if (!message) return;
+    setBusyId(c.id);
+    try {
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: {
+          action: "forward",
+          sourceMessageId: message.id,
+          conversationId: c.id,
+          phone: c.is_group ? (c as any).group_id : c.contact_phone,
+          lid: (c as any).contact_lid,
+          userId: (await supabase.auth.getUser()).data.user?.id,
+          sector: cfg.sector,
+        },
+      });
+      if (error) {
+        const ctx: any = (error as any).context;
+        const det = ctx?.json ? await ctx.json().catch(() => null) : null;
+        throw new Error(det?.error || error.message);
+      }
+      if ((data as any)?.error) throw new Error((data as any).error);
+      toast({ title: "Mensagem encaminhada", description: whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group)) });
+      qc.invalidateQueries({ queryKey: ["whatsapp_messages", c.id] });
+      qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+      onClose();
+    } catch (e: any) {
+      toast({ title: "Falha ao encaminhar", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+  return (
+    <Dialog open={Boolean(message)} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Encaminhar mensagem</DialogTitle>
+          <DialogDescription>Escolha a conversa que vai receber.</DialogDescription>
+        </DialogHeader>
+        <Input placeholder="Buscar nome ou telefone" value={q} onChange={(e) => setQ(e.target.value)} />
+        <ScrollArea className="h-80">
+          <div className="space-y-1 pr-2">
+            {lista.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">Nenhuma conversa encontrada.</div>}
+            {lista.map((c) => (
+              <button key={c.id} type="button" disabled={Boolean(busyId)} onClick={() => enviar(c)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-muted disabled:opacity-50">
+                <Avatar className="h-8 w-8">
+                  <AvatarImage src={(c as any).profile_picture_url || undefined} />
+                  <AvatarFallback>{(whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group)) || "?").slice(0, 1)}</AvatarFallback>
+                </Avatar>
+                <span className="flex-1 truncate text-sm">{whatsappDisplayName(c.contact_name, c.contact_phone, Boolean(c.is_group))}</span>
+                {busyId === c.id && <Loader2 className="h-4 w-4 animate-spin" />}
+              </button>
+            ))}
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Enviar contato ────
+function SendContactButton({ conversation, disabled }: { conversation: WConversation; disabled?: boolean }) {
+  const cfg = useCfg();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [nome, setNome] = useState("");
+  const [fone, setFone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const digitos = fone.replace(/\D/g, "");
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      const telefone = digitos.length <= 11 ? `55${digitos}` : digitos;
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: {
+          conversationId: conversation.id,
+          phone: conversation.is_group ? (conversation as any).group_id : conversation.contact_phone,
+          lid: (conversation as any).contact_lid,
+          messageType: "contact",
+          contactName: nome.trim(),
+          contactPhone: telefone,
+          content: `👤 ${nome.trim()}\n${telefone}`,
+          userId: (await supabase.auth.getUser()).data.user?.id,
+          sector: cfg.sector,
+        },
+      });
+      if (error) {
+        const ctx: any = (error as any).context;
+        const det = ctx?.json ? await ctx.json().catch(() => null) : null;
+        throw new Error(det?.error || error.message);
+      }
+      if ((data as any)?.error) throw new Error((data as any).error);
+      toast({ title: "Contato enviado" });
+      qc.invalidateQueries({ queryKey: ["whatsapp_messages", conversation.id] });
+      setOpen(false); setNome(""); setFone("");
+    } catch (e: any) {
+      toast({ title: "Falha ao enviar contato", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" disabled={disabled}
+        onClick={() => setOpen(true)} title="Enviar contato">
+        <Contact className="h-4 w-4" />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Enviar contato</DialogTitle>
+            <DialogDescription>O cliente recebe um cartão de contato no WhatsApp.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div><Label>Nome</Label><Input value={nome} onChange={(e) => setNome(e.target.value)} /></div>
+            <div><Label>Telefone com DDD</Label><Input value={fone} placeholder="(98) 99999-9999" onChange={(e) => setFone(e.target.value)} /></div>
+          </div>
+          <DialogFooter>
+            <Button onClick={enviar} disabled={busy || !nome.trim() || digitos.length < 10}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 // ─── Bubble ────────────────────────────────────────────────────────────────
 function participantColor(value: string | null | undefined) {
   const palette = ["text-primary", "text-emerald-600", "text-amber-700", "text-sky-700", "text-rose-700"];
@@ -1479,8 +1641,10 @@ function participantColor(value: string | null | undefined) {
   return palette[seed % palette.length];
 }
 
-function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; isGroup: boolean }) {
+function Bubble({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar: boolean; isGroup: boolean; onForward: (m: WMessage) => void }) {
+  const cfg = useCfg();
   const mine = !m.is_from_contact;
+  const canForward = Boolean((m as any).zapi_message_id);
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content || "");
@@ -1496,13 +1660,24 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
     }
     setBusy(true);
     try {
-      const { error } = await supabase
-        .from("whatsapp_messages")
-        .update({ content: next, edited_at: new Date().toISOString() } as any)
-        .eq("id", m.id);
-      if (error) throw error;
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: {
+          action: "edit",
+          messageDbId: m.id,
+          conversationId: m.conversation_id,
+          content: next,
+          userId: (await supabase.auth.getUser()).data.user?.id,
+          sector: cfg.sector,
+        },
+      });
+      if (error) {
+        const ctx: any = (error as any).context;
+        const det = ctx?.json ? await ctx.json().catch(() => null) : null;
+        throw new Error(det?.error || error.message);
+      }
+      if ((data as any)?.error) throw new Error((data as any).error);
       qc.invalidateQueries({ queryKey: ["whatsapp_messages", m.conversation_id] });
-      toast({ title: "Mensagem editada" });
+      toast({ title: "Mensagem editada no WhatsApp" });
       setEditing(false);
     } catch (e: any) {
       toast({ title: "Falha ao editar", description: e?.message || String(e), variant: "destructive" });
@@ -1530,7 +1705,13 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
     <div className={`group flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}>
       {mine && (
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
-          {isText && (
+          {canForward && (
+            <Button type="button" variant="ghost" size="icon" className="h-6 w-6" disabled={busy}
+              onClick={() => onForward(m)} title="Encaminhar">
+              <Forward className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {isText && Boolean((m as any).zapi_message_id) && (
             <Button
               type="button"
               variant="ghost"
@@ -1592,6 +1773,8 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
               </Button>
             </div>
           </div>
+        ) : m.message_type === "contact" ? (
+          <ContactCard text={m.content} mine={mine} />
         ) : m.message_type && m.message_type !== "text" ? (
           <MediaMessage
             type={m.message_type}
@@ -1622,6 +1805,12 @@ function Bubble({ m, showAvatar, isGroup }: { m: WMessage; showAvatar: boolean; 
       </div>
       {!mine && (
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
+          {canForward && (
+            <Button type="button" variant="ghost" size="icon" className="h-6 w-6" disabled={busy}
+              onClick={() => onForward(m)} title="Encaminhar">
+              <Forward className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -1772,6 +1961,21 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const send = useSendMessage();
+  const [forwarding, setForwarding] = useState<WMessage | null>(null);
+  // Conversas lidas no celular deixam de aparecer como não lidas aqui.
+  useEffect(() => {
+    const run = () =>
+      supabase.functions
+        .invoke("zapi-send-message", { body: { action: "sync-unread", sector: cfg.sector } })
+        .then((r) => {
+          if ((r.data as any)?.cleared > 0)
+            qc.invalidateQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+        })
+        .catch(() => null);
+    run();
+    const t = setInterval(run, 60_000);
+    return () => clearInterval(t);
+  }, [cfg.sector]);
   const { signature: mySignature } = useMySignature(cfg.sector);
   const markAsRead = useMarkAsRead();
   const toggleAi = useToggleAiDisabled();
@@ -1839,6 +2043,21 @@ function Workspace({ extras }: { extras?: ReactNode }) {
     if (lastOpenedConversationRef.current === activeId) return;
     lastOpenedConversationRef.current = activeId;
     markAsRead.mutate(activeId);
+    // Reflete a leitura também no celular (WhatsApp).
+    const opened = allConvs.find((c) => c.id === activeId);
+    if (opened) {
+      supabase.functions
+        .invoke("zapi-send-message", {
+          body: {
+            action: "read",
+            conversationId: activeId,
+            phone: opened.is_group ? (opened as any).group_id : opened.contact_phone,
+            lid: (opened as any).contact_lid,
+            sector: cfg.sector,
+          },
+        })
+        .catch(() => null);
+    }
 
     if (cfg.syncProfileFn) {
       supabase.functions
@@ -2058,6 +2277,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
+      <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
       {/* Header premium — compacto, apenas título + status + Sincronizar + ⋮ */}
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b bg-card shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -2330,6 +2550,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                       key={m.id}
                       m={m}
                       isGroup={Boolean(active.is_group)}
+                      onForward={setForwarding}
                       showAvatar={
                         i === 0 ||
                         messages[i - 1].is_from_contact !== m.is_from_contact
@@ -2369,6 +2590,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 >
                   <Paperclip className="h-4 w-4" />
                 </Button>
+                <SendContactButton conversation={active} disabled={send.isPending || recording} />
                 <textarea
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}

@@ -161,6 +161,7 @@ function detectEventType(payload: any): string {
     payload.video ||
     payload.document ||
     payload.sticker ||
+    payload.contact ||
     payload.ptt
   );
   if (
@@ -177,6 +178,7 @@ function detectEventType(payload: any): string {
     payload.video ||
     payload.document ||
     payload.sticker ||
+    payload.contact ||
     payload.ptt
   ) {
     if (!payload.type || payload.type === "chat" || payload.type === "text")
@@ -415,12 +417,23 @@ serve(async (req) => {
         payload.document?.mimeType ||
         payload.sticker?.mimeType ||
         null;
-      let messageTypeDb: "text" | "image" | "audio" | "video" | "document" | "sticker" = "text";
+      let messageTypeDb: "text" | "image" | "audio" | "video" | "document" | "sticker" | "contact" = "text";
       if (payload.image) messageTypeDb = "image";
       else if (payload.audio || payload.ptt) messageTypeDb = "audio";
       else if (payload.video) messageTypeDb = "video";
       else if (payload.document) messageTypeDb = "document";
       else if (payload.sticker) messageTypeDb = "sticker";
+      else if (payload.contact) messageTypeDb = "contact";
+      // Contato compartilhado: nome + telefones do vCard.
+      const contactCard = payload.contact
+        ? (() => {
+            const c = payload.contact;
+            const fones: string[] = Array.isArray(c.phones) && c.phones.length
+              ? c.phones.map((p: unknown) => String(p))
+              : (String(c.vCard || "").match(/waid=(\d+)/gi) || []).map((x) => x.replace(/\D/g, ""));
+            return `👤 ${c.displayName || "Contato"}${fones.length ? "\n" + fones.join("\n") : ""}`;
+          })()
+        : "";
       const mediaType =
         messageTypeDb === "image"
           ? "imagem"
@@ -437,6 +450,7 @@ serve(async (req) => {
         payload.text?.message ||
         payload.body ||
         payload.message ||
+        contactCard ||
         mediaCaption ||
         (mediaType ? `[${mediaType} recebido]` : "");
       const messageId = payload.messageId || payload.id || null;
