@@ -27,6 +27,15 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     this.state = { hasError: false, tentativa: 0 };
   }
 
+  componentDidUpdate(_: unknown, prev: State) {
+    // Tradutor do navegador / extensões mexem na página e derrubam a tela
+    // (removeChild/insertBefore). Recupera sozinho uma vez, sem o usuário ver erro.
+    const m = String(this.state.error?.message || "");
+    if (this.state.hasError && !prev.hasError && /removeChild|insertBefore|not a child of this node/i.test(m) && this.state.tentativa < 2) {
+      setTimeout(() => this.handleRetry(), 50);
+    }
+  }
+
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error };
   }
