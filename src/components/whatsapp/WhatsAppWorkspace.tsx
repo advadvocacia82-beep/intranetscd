@@ -84,6 +84,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 
 import type { WhatsAppSetorConfig } from "@/config/whatsappSetores";
@@ -1649,6 +1650,7 @@ function Bubble({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.content || "");
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const isText = !m.message_type || m.message_type === "text";
   const isEdited = Boolean((m as any).edited_at);
 
@@ -1701,43 +1703,36 @@ function Bubble({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar
     }
   };
 
+  const actions = (
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" disabled={busy} title="Opções da mensagem"
+          className="h-7 w-7 shrink-0 self-center opacity-60 md:opacity-0 md:group-hover:opacity-100 data-[state=open]:opacity-100 transition-opacity">
+          <MoreVertical className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={mine ? "end" : "start"} className="w-44">
+        <DropdownMenuItem disabled={!canForward} onSelect={() => onForward(m)}>
+          <Forward className="h-4 w-4 mr-2" /> Encaminhar
+        </DropdownMenuItem>
+        {mine && isText && canForward && (
+          <DropdownMenuItem onSelect={() => { setDraft(m.content || ""); setEditing(true); }}>
+            <Pencil className="h-4 w-4 mr-2" /> Editar
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={remove}>
+          <XCircle className="h-4 w-4 mr-2" /> Apagar
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
     <div className={`group flex gap-2 ${mine ? "justify-end" : "justify-start"} mb-1`}>
-      {mine && (
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
-          {canForward && (
-            <Button type="button" variant="ghost" size="icon" className="h-6 w-6" disabled={busy}
-              onClick={() => onForward(m)} title="Encaminhar">
-              <Forward className="h-3.5 w-3.5" />
-            </Button>
-          )}
-          {isText && Boolean((m as any).zapi_message_id) && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6"
-              disabled={busy}
-              onClick={() => { setDraft(m.content || ""); setEditing(true); }}
-              title="Editar"
-            >
-              <Pencil className="h-3 w-3" />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-destructive"
-            disabled={busy}
-            onClick={remove}
-            title="Excluir"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
+      {mine && actions}
       <div
+        onDoubleClick={() => !editing && setMenuOpen(true)}
         className={`max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm ${
           mine ? "bg-[hsl(142,71%,45%)] text-white" : "bg-card border"
         }`}
@@ -1803,27 +1798,7 @@ function Bubble({ m, showAvatar, isGroup, onForward }: { m: WMessage; showAvatar
             ))}
         </div>
       </div>
-      {!mine && (
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity self-center">
-          {canForward && (
-            <Button type="button" variant="ghost" size="icon" className="h-6 w-6" disabled={busy}
-              onClick={() => onForward(m)} title="Encaminhar">
-              <Forward className="h-3.5 w-3.5" />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-destructive"
-            disabled={busy}
-            onClick={remove}
-            title="Excluir"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
+      {!mine && actions}
     </div>
   );
 }
@@ -2592,8 +2567,18 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 </Button>
                 <SendContactButton conversation={active} disabled={send.isPending || recording} />
                 <textarea
+                  ref={(el) => {
+                    if (!el) return;
+                    el.style.height = "auto";
+                    el.style.height = Math.min(el.scrollHeight, 200) + "px";
+                  }}
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    const el = e.currentTarget;
+                    el.style.height = "auto";
+                    el.style.height = Math.min(el.scrollHeight, 200) + "px";
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -2624,7 +2609,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
                   rows={1}
                   disabled={recording}
-                  className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring max-h-32"
+                  className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring min-h-9 max-h-[200px] overflow-y-auto leading-5 whitespace-pre-wrap break-words"
                 />
 
                 {draft.trim() ? (
