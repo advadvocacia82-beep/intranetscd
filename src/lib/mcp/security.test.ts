@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs';
 vi.mock('./supabase',()=>({supabaseForUser:vi.fn()}));
 import { supabaseForUser } from './supabase';
 import type { ToolContext } from '@lovable.dev/mcp-js';
-const context=(client:string|undefined='claude')=>({isAuthenticated:()=>true,getUserId:()=> 'user',getClientId:()=>client}) as unknown as ToolContext;
+const context=(client:string|null='claude')=>({isAuthenticated:()=>true,getUserId:()=> 'user',getClientId:()=>client??undefined}) as unknown as ToolContext;
 describe('MCP authorization and financial safety',()=>{
  it('preserves consent return and rejects external redirects',()=>{expect(oauthReturnPath('/.lovable/oauth/consent?authorization_id=123#confirm')).toBe('/.lovable/oauth/consent?authorization_id=123#confirm');for(const path of ['//evil.test','/\\evil.test','/\nother','https://evil.test'])expect(oauthReturnPath(path)).toBe('/');});
- it('rejects copied browser sessions without OAuth client',async()=>{await expect(access(context(undefined))).rejects.toThrow();});
+ it('rejects copied browser sessions without OAuth client',async()=>{await expect(access(context(null))).rejects.toThrow('OAuth sign-in required');});
  it('denies unapproved accounts',async()=>{vi.mocked(supabaseForUser).mockReturnValue({rpc:async()=>({data:false,error:null})} as unknown as ReturnType<typeof supabaseForUser>);await expect(access(context())).rejects.toThrow('approval');});
  it('denies financial access to none and viewer cancellation',async()=>{for(const role of ['none','viewer','operator']){vi.mocked(supabaseForUser).mockReturnValue({rpc:async(name:string)=>({data:name==='is_approved'?true:role,error:null})} as unknown as ReturnType<typeof supabaseForUser>);await expect(access(context(),true,true)).rejects.toThrow('Financial');}});
  it('allows only boleto or PIX creation from existing revenue ID',()=>{const base={operation:'create_charge',payload:{lancamento_id:'11111111-1111-4111-8111-111111111111',billing_type:'BOLETO'}};expect(financialProposal.safeParse(base).success).toBe(true);expect(financialProposal.safeParse({...base,payload:{...base.payload,billing_type:'PIX'}}).success).toBe(true);expect(financialProposal.safeParse({...base,payload:{...base.payload,billing_type:'CREDIT_CARD'}}).success).toBe(false);expect(financialProposal.safeParse({...base,payload:{customer_name:'invented',value:1,billing_type:'PIX'}}).success).toBe(false);});
