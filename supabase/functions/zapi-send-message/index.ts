@@ -114,6 +114,45 @@ serve(async (req) => {
       });
     }
 
+    // ── Leitura WhatsApp → intranet ─────────────────────────────────────
+    // Conversas abertas no celular zeram o "não lidas" da Z-API; trazemos esse
+    // estado para cá (só zera — nunca cria não lidas que o webhook não viu).
+    if (action === "sync-unread") {
+      let cleared = 0;
+      const lidas = new Set<string>();
+      for (let page = 1; page <= 5; page++) {
+        const r = await fetch(`${BASE_URL}/chats?page=${page}&pageSize=100`, { headers: ZAPI_HEADERS });
+        if (!r.ok) break;
+        const chats: any[] = await r.json().catch(() => []);
+        if (!Array.isArray(chats) || chats.length === 0) break;
+        for (const c of chats) {
+          if (c?.unread !== undefined && Number(c.unread) === 0) {
+            const id = String(c.phone || "");
+            if (id) lidas.add(id.replace(/@.*$/, ""));
+          }
+        }
+        if (chats.length < 100) break;
+      }
+      const { data: pend } = await supabase
+        .from("whatsapp_conversations")
+        .select("id, contact_phone, group_id, is_group")
+        .eq("zapi_instance_id", INSTANCE_ID)
+        .gt("unread_count", 0)
+        .limit(500);
+      const now = new Date().toISOString();
+      for (const c of pend || []) {
+        const key = c.is_group ? String(c.group_id || "").replace(/@.*$/, "") : waDigits(c.contact_phone);
+        if (!key || !lidas.has(key)) continue;
+        await supabase.from("whatsapp_conversations").update({ unread_count: 0 }).eq("id", c.id);
+        await supabase.from("whatsapp_messages").update({ read_at: now })
+          .eq("conversation_id", c.id).eq("is_from_contact", true).is("read_at", null);
+        cleared++;
+      }
+      return new Response(JSON.stringify({ ok: true, cleared }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // ── Destinatário ────────────────────────────────────────────────────
     // A Z-API só entrega quando "phone" é o telefone real em dígitos com DDI 55.
     // O LID é identificador interno e nunca pode ir no envio: quando só temos o
