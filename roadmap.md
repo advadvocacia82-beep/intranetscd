@@ -1,7 +1,7 @@
 - [x] MCP: OAuth ativado e 11 ferramentas protegidas geradas; APIs existentes preservadas
 - [x] MCP: solicitações financeiras com autorização humana exclusiva de Sueli, logs e nove testes sem operações reais
 - [x] MCP: documentação Claude Code, retorno de login e telas verificados na prévia
-- [ ] MCP: implantar funções auxiliares e publicar servidor — aguarda autorização explícita de Sueli
+- [x] MCP: funções auxiliares implantadas e publicação solicitada em 05/11
 - [ ] MCP: validar conexão Claude Code, consentimento válido aprovar/recusar e consulta Asaas ao vivo — depende da implantação/publicação autorizada
 - [ ] MCP: ampliar demais funcionalidades da intranet — depende de revisão específica de permissões; não expor proxy irrestrito
 - [x] Relatório semanal ADVBox: novos clientes, processos e tarefas; destino WhatsApp Escritório configurável, seis testes e dados reais conferidos sem envio nem publicação
