@@ -141,6 +141,13 @@
       "when": 1793913741152,
       "tag": "0019_mcp_financial_report",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793981365325,
+      "tag": "0020_fin_contratos",
+      "breakpoints": true
     }
   ]
 }

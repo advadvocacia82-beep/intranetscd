@@ -7120,6 +7120,97 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_contrato_lancamentos: {
+        Row: {
+          contrato_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          lancamento_id: string
+        }
+        Insert: {
+          contrato_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lancamento_id: string
+        }
+        Update: {
+          contrato_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          lancamento_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_contrato_lancamentos_contrato_id_fkey"
+            columns: ["contrato_id"]
+            isOneToOne: false
+            referencedRelation: "fin_contratos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_contrato_lancamentos_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: true
+            referencedRelation: "fin_lancamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fin_contrato_lancamentos_lancamento_id_fkey"
+            columns: ["lancamento_id"]
+            isOneToOne: true
+            referencedRelation: "v_fin_cobrancas_problematicas"
+            referencedColumns: ["lancamento_id"]
+          },
+        ]
+      }
+      fin_contratos: {
+        Row: {
+          cliente_advbox_id: number | null
+          cliente_nome: string
+          created_at: string
+          created_by: string | null
+          data_contrato: string
+          deleted_at: string | null
+          descricao: string | null
+          id: string
+          observacoes: string | null
+          status: string
+          updated_at: string
+          valor_total: number
+        }
+        Insert: {
+          cliente_advbox_id?: number | null
+          cliente_nome: string
+          created_at?: string
+          created_by?: string | null
+          data_contrato?: string
+          deleted_at?: string | null
+          descricao?: string | null
+          id?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_total: number
+        }
+        Update: {
+          cliente_advbox_id?: number | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string | null
+          data_contrato?: string
+          deleted_at?: string | null
+          descricao?: string | null
+          id?: string
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          valor_total?: number
+        }
+        Relationships: []
+      }
       fin_import_audit_2026_04: {
         Row: {
           acao: string

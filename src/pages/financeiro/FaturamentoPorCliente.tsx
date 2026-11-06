@@ -10,6 +10,7 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { aggregateComContratos, fetchContratosEVinculos } from "@/lib/faturamentoContratos";
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +32,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  aggregateByCliente, calcKPIs, computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
+  computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
   fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
 } from "@/lib/faturamentoCliente";
 
@@ -73,7 +74,14 @@ export default function FaturamentoPorCliente() {
   const { data, isLoading } = useQuery({
     queryKey: ["faturamento-cliente"],
     queryFn: fetchUnifiedAll,
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const { data: contratosData, isLoading: loadingContratos } = useQuery({
+    queryKey: ["fin-contratos"],
+    queryFn: fetchContratosEVinculos,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const { start, end } = useMemo(
@@ -81,13 +89,18 @@ export default function FaturamentoPorCliente() {
     [periodo, customRange]
   );
 
-  const linhas = useMemo(() => {
-    if (!data) return [];
-    return aggregateByCliente(data.rows, data.centrosMap, { start, end, search: busca });
-  }, [data, start, end, busca]);
+  const fatContratos = useMemo(() => {
+    if (!data || !contratosData) return null;
+    return aggregateComContratos(data.rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start, end, search: busca });
+  }, [data, contratosData, start, end, busca]);
+  const linhas = fatContratos?.linhas ?? [];
 
   const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
-  const kpis = useMemo(() => calcKPIs(linhas, projecao), [linhas, projecao]);
+  const kpisC = fatContratos?.kpis ?? { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 };
+  const kpis = useMemo(() => ({
+    contratadoTotal: kpisC.contratado, recebidoTotal: kpisC.recebido,
+    aReceber6m: kpisC.saldo, emAtrasoTotal: kpisC.emAtraso,
+  }), [kpisC]);
   const dre = useMemo(() => (data ? computeDRE(data.rows, { start, end }) : null), [data, start, end]);
 
   const periodoLabel = `${PERIODO_LABEL[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
@@ -200,7 +213,7 @@ export default function FaturamentoPorCliente() {
         </CardContent>
       </Card>
 
-      {isLoading ? (
+      {isLoading || loadingContratos ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
           <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
         </div>
@@ -208,11 +221,14 @@ export default function FaturamentoPorCliente() {
         <>
           {/* KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-            <KpiCard icon={Receipt} label="Faturamento Contratado" value={fmtBRL(kpis.contratadoTotal)} tone="info" />
-            <KpiCard icon={TrendingUp} label="Total Recebido" value={fmtBRL(kpis.recebidoTotal)} tone="positive" />
-            <KpiCard icon={Wallet} label="A Receber (próx. 6 meses)" value={fmtBRL(kpis.aReceber6m)} tone="warning" />
-            <KpiCard icon={AlertTriangle} label="Em Atraso" value={fmtBRL(kpis.emAtrasoTotal)} tone="negative" />
+            <KpiCard icon={Receipt} label="Total contratado" value={fmtBRL(kpisC.contratado)} tone="info" />
+            <KpiCard icon={TrendingUp} label="Total recebido" value={fmtBRL(kpisC.recebido)} tone="positive" />
+            <KpiCard icon={Wallet} label="Saldo a receber" value={fmtBRL(kpisC.saldo)} tone="warning" />
+            <KpiCard icon={AlertTriangle} label="Valores em atraso" value={fmtBRL(kpisC.emAtraso)} tone="negative" />
           </div>
+          <p className="text-xs text-muted-foreground -mt-2 mb-4">
+            Contratado = contratos cadastrados + receitas avulsas sem contrato.
+          </p>
 
           {/* DRE Consolidado */}
           {dre && (
@@ -277,7 +293,7 @@ export default function FaturamentoPorCliente() {
                         <TableHead className="text-xs">Cliente</TableHead>
                         <TableHead className="text-xs text-right">Contratado</TableHead>
                         <TableHead className="text-xs text-right">Recebido</TableHead>
-                        <TableHead className="text-xs text-right">A Receber</TableHead>
+                        <TableHead className="text-xs text-right">Saldo a receber</TableHead>
                         <TableHead className="text-xs text-right">Em Atraso</TableHead>
                         <TableHead className="text-xs text-right">Despesas Alocadas</TableHead>
                         <TableHead className="text-xs text-right">Lucro</TableHead>
