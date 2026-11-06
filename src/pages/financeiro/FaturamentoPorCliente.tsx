@@ -213,7 +213,7 @@ export default function FaturamentoPorCliente() {
         </CardContent>
       </Card>
 
-      {isLoading ? (
+      {isLoading || loadingContratos ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground py-12 justify-center">
           <Loader2 className="w-4 h-4 animate-spin" /> Carregando dados financeiros...
         </div>
