@@ -191,6 +191,7 @@ const navSections: NavSection[] = [
       { label: "Relatório Gerencial", path: "/financeiro/relatorio-gerencial" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
+      { label: "Contratos", path: "/financeiro/contratos" },
       { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
     ],
