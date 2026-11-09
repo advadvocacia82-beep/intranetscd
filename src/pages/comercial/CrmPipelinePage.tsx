@@ -569,6 +569,7 @@ export default function CrmPipelinePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("funil");
+  const [periodo, setPeriodo] = useState<"todos" | "dia" | "semana" | "mes">("todos");
   const [reportConfigOpen, setReportConfigOpen] = useState(false);
   const [stagesManagerOpen, setStagesManagerOpen] = useState(false);
   const [historyLead, setHistoryLead] = useState<Lead | null>(null);
@@ -761,15 +762,37 @@ export default function CrmPipelinePage() {
   }, []);
 
 
+  const filteredLeads = useMemo(() => {
+    if (periodo === "todos") return leads;
+    const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(d);
+    const now = new Date();
+    const today = fmt(now);
+    let start = today;
+    if (periodo === "semana") {
+      const [y, m, d] = today.split("-").map(Number);
+      const base = new Date(Date.UTC(y, m - 1, d));
+      const dow = (base.getUTCDay() + 6) % 7; // segunda = 0
+      base.setUTCDate(base.getUTCDate() - dow);
+      start = base.toISOString().slice(0, 10);
+    } else if (periodo === "mes") {
+      start = today.slice(0, 8) + "01";
+    }
+    return leads.filter((l) => {
+      if (!l.created_at) return false;
+      const day = fmt(new Date(l.created_at));
+      return day >= start && day <= today;
+    });
+  }, [leads, periodo]);
+
   const byStage = useMemo(() => {
     const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
-    for (const l of leads) {
+    for (const l of filteredLeads) {
       const key = l.etapa && map[l.etapa] ? l.etapa : firstStageId;
       if (!map[key]) map[key] = [];
       map[key].push(l);
     }
     return map;
-  }, [leads, stages, firstStageId]);
+  }, [filteredLeads, stages, firstStageId]);
 
   const activeLead = useMemo(() => leads.find((l) => l.id === activeId) || null, [activeId, leads]);
   const activeStage = useMemo(
@@ -777,9 +800,9 @@ export default function CrmPipelinePage() {
     [activeLead, stages],
   );
 
-  const total = leads.length;
-  const ativos = leads.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
-  const fechados = leads.filter((l) => l.etapa === "cliente_fechado").length;
+  const total = filteredLeads.length;
+  const ativos = filteredLeads.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
+  const fechados = filteredLeads.filter((l) => l.etapa === "cliente_fechado").length;
 
   function onDragStart(e: DragStartEvent) {
     setActiveId(String(e.active.id));
@@ -967,6 +990,24 @@ export default function CrmPipelinePage() {
         </div>
       </motion.div>
 
+      {/* Filtro de período (data de entrada do lead) */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Leads de:</span>
+        <div className="inline-flex items-center rounded-xl border border-border/60 bg-card p-1 shadow-sm">
+          {([["dia", "Hoje"], ["semana", "Esta semana"], ["mes", "Este mês"], ["todos", "Todos"]] as const).map(([v, label]) => (
+            <Button
+              key={v}
+              variant="ghost"
+              size="sm"
+              onClick={() => setPeriodo(v)}
+              className={`h-8 px-3 rounded-lg ${periodo === v ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
       {/* Conteúdo */}
       <AnimatePresence mode="wait">
         {tab === "dashboard" ? (
@@ -977,7 +1018,7 @@ export default function CrmPipelinePage() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25 }}
           >
-            <CrmAnalyticsDashboard leads={leads} loading={loading} />
+            <CrmAnalyticsDashboard leads={filteredLeads} loading={loading} />
           </motion.div>
         ) : (
           <motion.div
