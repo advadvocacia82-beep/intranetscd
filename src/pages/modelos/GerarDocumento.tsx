@@ -350,7 +350,10 @@ function GeradorInterno({
       // Colar do Word/Docs mantendo formatação, sem o lixo `mso-*`.
       transformPastedHTML: (html) => limparHtmlColado(html),
     },
-    onUpdate: () => setSujo(true),
+    onUpdate: () => {
+      setSujo(true);
+      setHtmlPrevia(null);
+    },
   });
 
   /** Joga o resultado do motor no editor. Sobrescreve o texto — é o ponto onde
@@ -359,6 +362,7 @@ function GeradorInterno({
     (html: string) => {
       if (!editor || editor.isDestroyed) return;
       editor.commands.setContent(preenchidoParaEditor(html), { emitUpdate: false });
+      setHtmlPrevia(null);
       setSujo(false);
     },
     [editor]
@@ -379,14 +383,16 @@ function GeradorInterno({
 
   /** Troca de cadastro com texto editado à mão: avisa antes de perder. */
   const trocarComAviso = (acao: () => void) => {
-    if (sujo) {
+    if (sujo || htmlPrevia !== null) {
       setConfirmacao(() => () => {
         htmlAplicado.current = "";
+        setHtmlPrevia(null);
         setSujo(false);
         acao();
       });
       return;
     }
+    setHtmlPrevia(null);
     acao();
   };
 

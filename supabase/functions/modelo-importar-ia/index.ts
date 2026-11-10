@@ -105,6 +105,9 @@ REGRAS ABSOLUTAS
    do documento (ex.: "Idade: [[Idade]]"). O rótulo continua escrito antes.
    Em lista de documentos, "Requerente" só vira dado do cliente quando o
    documento indicar que o requerente é o cliente; na dúvida use [[Requerente]].
+   A mesma regra vale para pessoa a ser curatelada, curador, responsável e idade:
+   campos vazios de pessoas diferentes NÃO comprovam quem é o cliente.
+   Use [[Pessoa a ser curatelada]] e [[Idade]] quando essa relação não for explícita.
 12. Imagens chegam como src="__IMG_0__": mantenha essas referências intactas.
 
 FORMATO DE RESPOSTA: JSON puro, sem cercas de código:
