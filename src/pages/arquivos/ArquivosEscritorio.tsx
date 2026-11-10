@@ -113,7 +113,8 @@ export default function ArquivosEscritorio() {
   const list = useDriveList(currentFolder.id, mimeKey, "", connected && currentFolder.id !== "__oficial__");
   const recent = useDriveRecent(connected);
   const trash = useDriveTrash(connected);
-  const searched = useDriveSearch(searchActive, mimeKey, connected, official.data?.folderId);
+  const searched = useDriveSearch(searchActive, mimeKey, connected,
+    stack[0]?.id === PASTA_MODELOS_INICIAIS.id ? PASTA_MODELOS_INICIAIS.id : official.data?.folderId);
   const trashMut = useTrashFile();
   const deleteMut = useDeleteForever();
   const emptyMut = useEmptyTrash();
@@ -317,7 +318,8 @@ export default function ArquivosEscritorio() {
           </div>
         </button>
 
-        <button
+        <Button
+          variant="ghost"
           type="button"
           onClick={() => {
             setView("files");
@@ -326,7 +328,7 @@ export default function ArquivosEscritorio() {
             setStack([PASTA_MODELOS_INICIAIS]);
           }}
           className={cn(
-            "w-full rounded-2xl border border-primary/25 bg-primary/5 p-3.5 text-left transition-all hover:bg-primary/10",
+            "h-auto w-full justify-start whitespace-normal rounded-2xl border border-primary/25 bg-primary/5 p-3.5 text-left transition-all hover:bg-primary/10",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             view === "files" && stack[0]?.id === PASTA_MODELOS_INICIAIS.id && "ring-2 ring-primary/30",
           )}
@@ -337,10 +339,10 @@ export default function ArquivosEscritorio() {
             </span>
             <div className="min-w-0">
               <div className="text-sm font-semibold leading-tight text-primary">Modelos Iniciais</div>
-              <div className="truncate text-[11px] text-muted-foreground">pasta separada</div>
+              <div className="truncate text-[11px] text-muted-foreground">MODELOS INICIAIS</div>
             </div>
           </div>
-        </button>
+        </Button>
 
         {/* Navegação minimalista */}
         <nav className="mt-1 flex flex-col gap-0.5">
