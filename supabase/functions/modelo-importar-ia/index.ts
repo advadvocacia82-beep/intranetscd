@@ -8,6 +8,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
+import { marcadoresDoHtml, protegerImagens, restaurarImagens } from "../_shared/modelo-html.ts";
 
 const MAX_HTML = 90_000;
 
@@ -30,10 +31,11 @@ async function catalogoVariaveis() {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
-  const [{ data: vars }, { data: aliases }] = await Promise.all([
+  const [{ data: vars, error: e1 }, { data: aliases, error: e2 }] = await Promise.all([
     admin.from("doc_variaveis").select("id, grupo, chave, rotulo"),
     admin.from("doc_variavel_aliases").select("variavel_id, rotulo"),
   ]);
+  if (e1 || e2 || !vars?.length) throw new Error("Catálogo de variáveis indisponível.");
   const porId = new Map<string, { chave: string; grupo: string; rotulo: string; apelidos: string[] }>();
   for (const v of vars ?? []) {
     porId.set(v.id as string, {
@@ -96,9 +98,20 @@ REGRAS ABSOLUTAS
    ADVOCACIA", CNPJ 58.386.869/0001-04, OAB/MA 6.834, endereço, telefone, e-mail
    ou site do escritório, nem para a parte identificada como CONTRATADA/
    OUTORGADA. Esse texto deve sair EXATAMENTE igual ao original.
+11. CAMPOS EM BRANCO: linha ou trecho com rótulo seguido de espaço para preencher
+   (ex.: "Parentesco: ______", "Idade: ____") é um parâmetro. Se houver variável
+   equivalente no catálogo, troque os traços por {{variavel}}. Se NÃO houver
+   equivalente exato, troque os traços por [[Rótulo]] usando o próprio rótulo
+   do documento (ex.: "Idade: [[Idade]]"). O rótulo continua escrito antes.
+   Em lista de documentos, "Requerente" só vira dado do cliente quando o
+   documento indicar que o requerente é o cliente; na dúvida use [[Requerente]].
+   A mesma regra vale para pessoa a ser curatelada, curador, responsável e idade:
+   campos vazios de pessoas diferentes NÃO comprovam quem é o cliente.
+   Use [[Pessoa a ser curatelada]] e [[Idade]] quando essa relação não for explícita.
+12. Imagens chegam como src="__IMG_0__": mantenha essas referências intactas.
 
 FORMATO DE RESPOSTA: JSON puro, sem cercas de código:
-{"html":"<html do modelo>","variaveis":["cliente.nome","cliente.cpf"],"resumo":"o que foi feito, 1-3 frases"}`;
+{"html":"<html do modelo>","variaveis":["cliente.nome","Idade"],"resumo":"o que foi feito, 1-3 frases"}`;
 
 
 function extrairJson(txt: string): { html?: string; variaveis?: string[]; resumo?: string } | null {
@@ -214,8 +227,10 @@ Deno.serve(async (req) => {
     return json({ error: "Corpo inválido." }, 400);
   }
 
-  const html = (corpo.html ?? "").trim();
-  if (!html) return json({ error: "Envie o conteúdo do documento." }, 400);
+  const htmlOriginal = (corpo.html ?? "").trim();
+  if (!htmlOriginal) return json({ error: "Envie o conteúdo do documento." }, 400);
+  // Logos e imagens embutidas não vão para a IA: só ocupam espaço e podiam ser corrompidos.
+  const { html, imagens } = protegerImagens(htmlOriginal);
   if (html.length > MAX_HTML) {
     return json(
       { error: `Documento muito grande (${html.length} caracteres). Divida o arquivo e importe por partes.` },
@@ -223,7 +238,13 @@ Deno.serve(async (req) => {
     );
   }
 
-  const { lista, permitidas } = await catalogoVariaveis();
+  let catalogo: Awaited<ReturnType<typeof catalogoVariaveis>>;
+  try {
+    catalogo = await catalogoVariaveis();
+  } catch (e) {
+    return json({ error: (e as Error).message }, 503);
+  }
+  const { lista, permitidas } = catalogo;
   const instrucao = (corpo.instrucao ?? "").trim();
   const tarefa =
     corpo.modo === "conversar" && instrucao
@@ -256,17 +277,14 @@ Deno.serve(async (req) => {
     return json({ error: "A IA não devolveu o documento transformado. Tente novamente." }, 502);
   }
 
-  const detectadas = Array.from(
-    new Set(
-      [...String(parsed.html).matchAll(/\{\{\s*([^{}\n]{1,80}?)\s*\}\}/g)].map((m) => m[1].trim()),
-    ),
-  );
+  const htmlFinal = restaurarImagens(String(parsed.html), imagens);
+  const { catalogo: detectadas, manuais } = marcadoresDoHtml(htmlFinal);
   const validas = detectadas.filter((v) => permitidas.has(v));
   const desconhecidas = detectadas.filter((v) => !permitidas.has(v));
 
   return json({
-    html: parsed.html,
-    variaveis: validas,
+    html: htmlFinal,
+    variaveis: [...validas, ...manuais],
     desconhecidas,
     resumo: parsed.resumo ?? "Documento processado.",
     provedor,

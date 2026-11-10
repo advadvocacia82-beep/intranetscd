@@ -350,7 +350,10 @@ function GeradorInterno({
       // Colar do Word/Docs mantendo formatação, sem o lixo `mso-*`.
       transformPastedHTML: (html) => limparHtmlColado(html),
     },
-    onUpdate: () => setSujo(true),
+    onUpdate: () => {
+      setSujo(true);
+      setHtmlPrevia(null);
+    },
   });
 
   /** Joga o resultado do motor no editor. Sobrescreve o texto — é o ponto onde
@@ -359,12 +362,17 @@ function GeradorInterno({
     (html: string) => {
       if (!editor || editor.isDestroyed) return;
       editor.commands.setContent(preenchidoParaEditor(html), { emitUpdate: false });
+      setHtmlPrevia(null);
       setSujo(false);
     },
     [editor]
   );
 
   const htmlAplicado = useRef(resultado.html);
+  // Uma prévia editada vale só para o preenchimento em que foi feita.
+  useEffect(() => {
+    setHtmlPrevia(null);
+  }, [resultado.html]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (resultado.html === htmlAplicado.current) return;
@@ -375,18 +383,21 @@ function GeradorInterno({
 
   /** Troca de cadastro com texto editado à mão: avisa antes de perder. */
   const trocarComAviso = (acao: () => void) => {
-    if (sujo) {
+    if (sujo || htmlPrevia !== null) {
       setConfirmacao(() => () => {
         htmlAplicado.current = "";
+        setHtmlPrevia(null);
         setSujo(false);
         acao();
       });
       return;
     }
+    setHtmlPrevia(null);
     acao();
   };
 
   const reaplicar = () => {
+    setHtmlPrevia(null);
     htmlAplicado.current = resultado.html;
     aplicar(resultado.html);
     toast.success("Preenchimento reaplicado a partir do modelo.");

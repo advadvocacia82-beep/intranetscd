@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Modelos normalizes split inline markers before extraction and filling; imported originals must upload successfully before template creation, and preview edits expire when the filling context changes, preventing missing archives and cross-client output.
+
 - App MCP uses the Supabase-stack SDK and caller-scoped OAuth/RLS; financial tools only create immutable expiring requests, and a separate browser-session-only master-admin decision claims each request atomically before invoking existing Asaas functions, preventing assistant self-approval and blind retries.
 
 - Weekly ADVBox registration reports use original source creation dates in Fortaleza, all numeric customer/process relationships and deduplicated task IDs; admin-only data RPCs exclude private raw payloads, and per-week destination locks prevent duplicate manual sends.

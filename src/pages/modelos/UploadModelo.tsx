@@ -145,16 +145,20 @@ export default function UploadModelo() {
   };
 
   const salvar = async (abrirEditor: boolean) => {
-    if (!html.trim()) return;
+    if (!html.trim() || processando || salvando) return;
     setSalvando(true);
     try {
+      if (!user) throw new Error("Sessão expirada. Entre novamente antes de salvar.");
       let arquivoUrl: string | null = null;
       if (arquivo && user) {
         const caminho = `${user.id}/${Date.now()}-${arquivo.name.replace(/[^\w.-]+/g, "_")}`;
         const { error: erroUpload } = await supabase.storage
           .from("modelos-originais")
           .upload(caminho, arquivo, { upsert: false });
-        if (!erroUpload) arquivoUrl = caminho;
+        if (erroUpload) {
+          throw new Error(`Não foi possível guardar o arquivo original: ${erroUpload.message}`);
+        }
+        arquivoUrl = caminho;
       }
 
       const titulo = nome.trim() || "Modelo importado";
@@ -175,12 +179,16 @@ export default function UploadModelo() {
         })
         .select("id")
         .single();
-      if (error) throw error;
+      if (error) {
+        if (arquivoUrl) await supabase.storage.from("modelos-originais").remove([arquivoUrl]);
+        throw error;
+      }
 
       toast.success("Modelo salvo em Meus modelos.");
       navigate(abrirEditor ? `/modelos/editor/${data.id}` : "/modelos");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o modelo.");
+      const mensagem = e && typeof e === "object" && "message" in e ? String(e.message) : "Não foi possível salvar o modelo.";
+      toast.error(mensagem);
     } finally {
       setSalvando(false);
     }
@@ -317,7 +325,7 @@ export default function UploadModelo() {
               size="sm"
               variant="outline"
               className="h-8"
-              disabled={salvando}
+              disabled={salvando || processando}
               onClick={() => void salvar(false)}
             >
               {salvando ? (
@@ -331,7 +339,7 @@ export default function UploadModelo() {
               size="sm"
               variant="ghost"
               className="h-8 px-2"
-              disabled={salvando}
+              disabled={salvando || processando}
               onClick={() => void salvar(true)}
               title="Salvar e abrir no editor"
             >
