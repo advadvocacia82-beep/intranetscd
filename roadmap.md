@@ -1,5 +1,5 @@
-- [ ] Modelos: reproduzir cadastro e geração de parâmetros, corrigir causas e testar lista de curatela
-- [ ] Modelos: cadastrar exemplo autorizado e entregar relatório sem publicar
+- [x] Modelos: reproduzir cadastro e geração de parâmetros, corrigir causas e testar lista de curatela
+- [x] Modelos: cadastrar exemplo autorizado e entregar relatório sem publicar
 - [x] MCP: OAuth ativado e 11 ferramentas protegidas geradas; APIs existentes preservadas
 - [x] MCP: solicitações financeiras com autorização humana exclusiva de Sueli, logs e nove testes sem operações reais
 - [x] MCP: documentação Claude Code, retorno de login e telas verificados na prévia
