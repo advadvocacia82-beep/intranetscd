@@ -5,6 +5,8 @@
  * formatação (negrito, itálico, sublinhado, alinhamento, listas, tabelas e
  * imagens embutidas como data URI). Nada de texto puro.
  */
+import mammoth from "mammoth/mammoth.browser";
+import JSZip from "jszip";
 
 export interface ArquivoImportado {
   html: string;
@@ -43,7 +45,6 @@ function escaparHtml(txt: string): string {
 
 /** Alinhamento/recuo vêm no atributo style do docx original quando possível. */
 async function importarDocx(file: File): Promise<{ html: string; temCabecalhoRodape: boolean }> {
-  const mammoth: any = await import("mammoth/mammoth.browser");
   const arrayBuffer = await file.arrayBuffer();
 
   const resultado = await mammoth.convertToHtml(
@@ -51,7 +52,7 @@ async function importarDocx(file: File): Promise<{ html: string; temCabecalhoRod
     {
       styleMap: MAPA_ESTILOS,
       includeDefaultStyleMap: true,
-      convertImage: mammoth.images.imgElement(async (image: any) => {
+      convertImage: mammoth.images.imgElement(async (image) => {
         const base64 = await image.read("base64");
         return { src: `data:${image.contentType};base64,${base64}` };
       }),
@@ -61,7 +62,6 @@ async function importarDocx(file: File): Promise<{ html: string; temCabecalhoRod
   // Cabeçalho/rodapé não são convertidos pelo mammoth; detectamos no pacote.
   let temCabecalhoRodape = false;
   try {
-    const JSZip = (await import("jszip")).default;
     const zip = await JSZip.loadAsync(arrayBuffer);
     temCabecalhoRodape = Object.keys(zip.files).some((n) =>
       /word\/(header|footer)\d*\.xml$/i.test(n)

@@ -70,6 +70,7 @@ export default function UploadModelo() {
   const [arrastando, setArrastando] = useState(false);
 
   const receberArquivo = useCallback(async (file: File) => {
+    if (lendo || processando || salvando) return;
     setLendo(true);
     setProgresso(null);
     try {
@@ -94,7 +95,7 @@ export default function UploadModelo() {
       setLendo(false);
       setProgresso(null);
     }
-  }, []);
+  }, [lendo, processando, salvando]);
 
 
   const limpar = () => {
@@ -145,7 +146,7 @@ export default function UploadModelo() {
   };
 
   const salvar = async (abrirEditor: boolean) => {
-    if (!html.trim() || processando || salvando) return;
+    if (!html.trim() || lendo || processando || salvando) return;
     setSalvando(true);
     try {
       if (!user) throw new Error("Sessão expirada. Entre novamente antes de salvar.");
@@ -230,7 +231,7 @@ export default function UploadModelo() {
             const f = e.dataTransfer.files?.[0];
             if (f) void receberArquivo(f);
           }}
-          onClick={() => inputRef.current?.click()}
+          onClick={() => { if (!lendo) inputRef.current?.click(); }}
           className={cn(
             "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-14 text-center transition-colors",
             arrastando ? "border-primary bg-primary/5" : "hover:bg-muted/40"
@@ -266,6 +267,7 @@ export default function UploadModelo() {
           <input
             ref={inputRef}
             type="file"
+            disabled={lendo}
             accept=".docx,.pdf,.txt"
             className="hidden"
             onChange={(e) => {
@@ -306,7 +308,7 @@ export default function UploadModelo() {
             <Button
               size="sm"
               className="h-8"
-              disabled={processando}
+              disabled={processando || salvando || lendo}
               onClick={() =>
                 void chamarIa(
                   "Troque apenas os dados variáveis pelos marcadores do catálogo, sem alterar o texto nem a formatação.",
@@ -351,6 +353,7 @@ export default function UploadModelo() {
               className="size-8"
               onClick={limpar}
               title="Trocar arquivo"
+              disabled={salvando || processando || lendo}
             >
               <X size={15} />
             </Button>
