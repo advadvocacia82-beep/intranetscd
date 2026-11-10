@@ -48,6 +48,8 @@ import {
 type View = "files" | "recent" | "trash";
 type ViewMode = "grid" | "list";
 
+const PASTA_MODELOS_INICIAIS = { id: "1uFMTHqONzcTrEwlQN8ReA-hVj4ga00wU", name: "MODELOS INICIAIS" };
+
 
 function fileIcon(mime: string) {
   if (mime === FOLDER_MIME) return Folder;
@@ -142,7 +144,8 @@ export default function ArquivosEscritorio() {
   const [openSubpasta, setOpenSubpasta] = useState(false);
   const [openSubpastasIA, setOpenSubpastasIA] = useState(false);
   // Pasta de cliente = qualquer pasta aberta dentro da pasta oficial do escritório.
-  const ehPastaDeCliente = stack.length >= 2 && currentFolder.id !== "root" && currentFolder.id !== "__oficial__";
+  const ehPastaDeCliente = stack.length >= 2 && stack[0]?.id !== PASTA_MODELOS_INICIAIS.id &&
+    currentFolder.id !== "root" && currentFolder.id !== "__oficial__";
   const [openUpload, setOpenUpload] = useState(false);
   const [renameTarget, setRenameTarget] = useState<DriveFile | null>(null);
   const [moveTarget, setMoveTarget] = useState<DriveFile | null>(null);
@@ -310,6 +313,31 @@ export default function ArquivosEscritorio() {
                   ? official.data.folderName
                   : "clique para localizar"}
               </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setView("files");
+            setSearchActive("");
+            setSearch("");
+            setStack([PASTA_MODELOS_INICIAIS]);
+          }}
+          className={cn(
+            "w-full rounded-2xl border border-primary/25 bg-primary/5 p-3.5 text-left transition-all hover:bg-primary/10",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            view === "files" && stack[0]?.id === PASTA_MODELOS_INICIAIS.id && "ring-2 ring-primary/30",
+          )}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FolderOpen className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight text-primary">Modelos Iniciais</div>
+              <div className="truncate text-[11px] text-muted-foreground">pasta separada</div>
             </div>
           </div>
         </button>
