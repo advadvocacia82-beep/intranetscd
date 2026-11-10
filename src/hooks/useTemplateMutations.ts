@@ -57,7 +57,9 @@ export function useTemplateMutations() {
     mutationFn: async (id: string) => {
       const { data: original, error: erroLeitura } = await supabase
         .from("doc_templates")
-        .select("nome, conteudo, tipo_id, area_id, margens, marca_dagua, orientacao, papel_timbrado")
+        .select(
+          "nome, conteudo, tipo_id, area_id, margens, marca_dagua, orientacao, papel_timbrado, usar_config_global, cabecalho_html, rodape_html, fonte_padrao, tamanho_fonte, numerar_paginas, variaveis_detectadas"
+        )
         .eq("id", id)
         .single();
       if (erroLeitura) throw erroLeitura;
@@ -75,6 +77,13 @@ export function useTemplateMutations() {
           marca_dagua: original.marca_dagua,
           orientacao: original.orientacao,
           papel_timbrado: original.papel_timbrado,
+          usar_config_global: original.usar_config_global,
+          cabecalho_html: original.cabecalho_html,
+          rodape_html: original.rodape_html,
+          fonte_padrao: original.fonte_padrao,
+          tamanho_fonte: original.tamanho_fonte,
+          numerar_paginas: original.numerar_paginas,
+          variaveis_detectadas: original.variaveis_detectadas,
           publico: false,
           created_by: user?.id ?? null,
           updated_by: user?.id ?? null,

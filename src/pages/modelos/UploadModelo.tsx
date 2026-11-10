@@ -154,7 +154,10 @@ export default function UploadModelo() {
         const { error: erroUpload } = await supabase.storage
           .from("modelos-originais")
           .upload(caminho, arquivo, { upsert: false });
-        if (!erroUpload) arquivoUrl = caminho;
+        if (erroUpload) {
+          throw new Error(`Não foi possível guardar o arquivo original: ${erroUpload.message}`);
+        }
+        arquivoUrl = caminho;
       }
 
       const titulo = nome.trim() || "Modelo importado";
@@ -175,7 +178,10 @@ export default function UploadModelo() {
         })
         .select("id")
         .single();
-      if (error) throw error;
+      if (error) {
+        if (arquivoUrl) await supabase.storage.from("modelos-originais").remove([arquivoUrl]);
+        throw error;
+      }
 
       toast.success("Modelo salvo em Meus modelos.");
       navigate(abrirEditor ? `/modelos/editor/${data.id}` : "/modelos");

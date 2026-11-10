@@ -365,6 +365,10 @@ function GeradorInterno({
   );
 
   const htmlAplicado = useRef(resultado.html);
+  // Uma prévia editada vale só para o preenchimento em que foi feita.
+  useEffect(() => {
+    setHtmlPrevia(null);
+  }, [resultado.html]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (resultado.html === htmlAplicado.current) return;
@@ -387,6 +391,7 @@ function GeradorInterno({
   };
 
   const reaplicar = () => {
+    setHtmlPrevia(null);
     htmlAplicado.current = resultado.html;
     aplicar(resultado.html);
     toast.success("Preenchimento reaplicado a partir do modelo.");
