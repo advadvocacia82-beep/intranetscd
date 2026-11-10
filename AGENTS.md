@@ -3,6 +3,7 @@
 - WhatsApp image downloads save original bytes as a local Blob with signature-validated image MIME and extension, avoiding remote Content-Disposition filenames and PDF conversion.
 
 - Modelos normalizes split inline markers before extraction and filling; imported originals must upload successfully before template creation, and preview edits expire when the filling context changes, preventing missing archives and cross-client output.
+- Modelos bundles the browser Word reader and ZIP inspector synchronously with its import flow, avoiding an on-demand reader chunk that can disappear after publication.
 
 - App MCP uses the Supabase-stack SDK and caller-scoped OAuth/RLS; financial tools only create immutable expiring requests, and a separate browser-session-only master-admin decision claims each request atomically before invoking existing Asaas functions, preventing assistant self-approval and blind retries.
 
