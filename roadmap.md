@@ -1,4 +1,4 @@
-- [ ] Modelos: corrigir leitor Word indisponível, testar importação e salvamento sem publicar
+- [x] Modelos: corrigir leitor Word indisponível; 41 testes e importação/parâmetros/salvamento autenticado validados sem publicar
 - [x] Modelos: reproduzir cadastro e geração de parâmetros, corrigir causas e testar lista de curatela
 - [x] Modelos: cadastrar exemplo autorizado e entregar relatório sem publicar
 - [x] MCP: OAuth ativado e 11 ferramentas protegidas geradas; APIs existentes preservadas
