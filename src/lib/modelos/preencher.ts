@@ -1,4 +1,4 @@
-import { PADRAO_VARIAVEL } from "./extrair";
+import { normalizarMarcadores, PADRAO_VARIAVEL } from "./extrair";
 import { aplicarCaixa, escaparHtml, formatarValor } from "./formatar";
 import { normalizarRotulo } from "./normalizar";
 import { resolverDetalhado } from "./resolver";
@@ -223,7 +223,7 @@ export function preencher(
   }
 
   const doc = new DOMParser().parseFromString(
-    `<div id="doc-raiz">${html ?? ""}</div>`,
+    `<div id="doc-raiz">${normalizarMarcadores(html ?? "")}</div>`,
     "text/html"
   );
   const raiz = doc.getElementById("doc-raiz");
