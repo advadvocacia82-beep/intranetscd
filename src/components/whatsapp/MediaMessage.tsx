@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Play, Pause, Download, FileText, ZoomIn, X } from "lucide-react";
+import { downloadWhatsAppImage } from "@/lib/whatsapp-image-download";
+import { toast } from "sonner";
 
 interface Props {
   type: string;
@@ -17,6 +19,19 @@ interface Props {
  */
 export function MediaMessage({ type, url, mime, caption, mine }: Props) {
   const [lightbox, setLightbox] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  async function baixarImagem() {
+    if (!url || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadWhatsAppImage(url);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível baixar a imagem.");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   if (!url) {
     return caption ? (
@@ -53,11 +68,9 @@ export function MediaMessage({ type, url, mime, caption, mine }: Props) {
         <Dialog open={lightbox} onOpenChange={setLightbox}>
           <DialogContent className="max-w-[95vw] max-h-[95vh] w-auto p-2 flex flex-col items-center bg-black/95 border-0">
             <div className="flex items-center justify-end w-full gap-2 mb-1">
-              <a href={url} target="_blank" rel="noreferrer" download>
-                <Button size="icon" variant="ghost" className="h-8 w-8 text-white hover:bg-white/10">
+                <Button size="icon" variant="ghost" aria-label="Baixar imagem original" title="Baixar imagem original" disabled={downloading} onClick={baixarImagem} className="h-8 w-8 text-primary-foreground hover:bg-primary/10">
                   <Download className="h-4 w-4" />
                 </Button>
-              </a>
               <Button
                 size="icon"
                 variant="ghost"
