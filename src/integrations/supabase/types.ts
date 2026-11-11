@@ -2753,6 +2753,7 @@ export type Database = {
           descricao: string | null
           id: string
           publicado: boolean
+          slug: string | null
           titulo: string
           token_publico: string
           updated_at: string
@@ -2765,6 +2766,7 @@ export type Database = {
           descricao?: string | null
           id?: string
           publicado?: boolean
+          slug?: string | null
           titulo: string
           token_publico?: string
           updated_at?: string
@@ -2777,6 +2779,7 @@ export type Database = {
           descricao?: string | null
           id?: string
           publicado?: boolean
+          slug?: string | null
           titulo?: string
           token_publico?: string
           updated_at?: string
