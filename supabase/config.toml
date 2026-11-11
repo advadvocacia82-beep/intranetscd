@@ -198,6 +198,9 @@ verify_jwt = false
 [functions.formulario-publico]
 verify_jwt = false
 
+[functions.avaliacao-publica]
+verify_jwt = false
+
 [functions.zapi-diagnostico]
 verify_jwt = true
 
