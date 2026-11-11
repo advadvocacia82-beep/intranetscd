@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Star, Loader2, CheckCircle2, ExternalLink } from "lucide-react";
+import { Star, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
@@ -153,15 +153,6 @@ export default function AvaliacaoPublica() {
     }
   }
 
-  function abrirGoogle() {
-    if (!dados?.config.google_review_url) return;
-    fetch(FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ acao: "evento", tipo: "google_click", token }),
-    }).catch(() => undefined);
-    window.open(dados.config.google_review_url, "_blank", "noopener,noreferrer");
-  }
 
   if (carregando) {
     return (
