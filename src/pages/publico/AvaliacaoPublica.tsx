@@ -221,6 +221,20 @@ export default function AvaliacaoPublica() {
           </div>
 
           <div className="mt-6 space-y-7">
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-slate-800">
+                Seu nome completo <span className="ml-1 text-red-500">*</span>
+              </p>
+              <Input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Ex.: Maria da Silva Santos"
+                maxLength={120}
+                autoComplete="name"
+                className="h-12 text-base"
+              />
+            </div>
+
             {dados.perguntas.map((p, i) => (
               <div key={p.id} className="space-y-3">
                 <p className="text-sm font-semibold text-slate-800">
@@ -308,7 +322,7 @@ export default function AvaliacaoPublica() {
           </Button>
 
           <p className="mt-4 text-center text-xs text-slate-400">
-            Suas respostas são anônimas e usadas apenas para melhorar nossos serviços (LGPD).
+            Suas respostas são usadas apenas para melhorar nossos serviços (LGPD).
           </p>
         </div>
       </div>
