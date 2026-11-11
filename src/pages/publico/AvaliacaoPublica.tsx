@@ -76,6 +76,7 @@ export default function AvaliacaoPublica() {
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [respostas, setRespostas] = useState<Record<string, string | number>>({});
+  const [nome, setNome] = useState("");
 
   useEffect(() => {
     let vivo = true;
@@ -113,6 +114,10 @@ export default function AvaliacaoPublica() {
 
   async function enviar() {
     if (!dados) return;
+    if (nome.trim().length < 3) {
+      setErro("Informe seu nome completo.");
+      return;
+    }
     for (const p of dados.perguntas) {
       const v = respostas[p.id];
       if (p.obrigatoria && (v === undefined || v === "")) {
@@ -126,7 +131,7 @@ export default function AvaliacaoPublica() {
       const res = await fetch(FUNCTION_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acao: "responder", token, respostas }),
+        body: JSON.stringify({ acao: "responder", token, nome: nome.trim(), respostas }),
       });
       const body = await res.json();
       if (!res.ok) {
