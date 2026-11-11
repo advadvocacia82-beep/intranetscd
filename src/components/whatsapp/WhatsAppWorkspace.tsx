@@ -1690,13 +1690,27 @@ function BubbleInner({ m, showAvatar, isGroup, onForward }: { m: WMessage; showA
   };
 
   const remove = async () => {
-    if (!confirm("Excluir esta mensagem? A ação não pode ser desfeita.")) return;
+    if (!confirm("Apagar esta mensagem para todos no WhatsApp? A ação não pode ser desfeita.")) return;
     setBusy(true);
     try {
-      const { error } = await supabase.from("whatsapp_messages").delete().eq("id", m.id);
-      if (error) throw error;
+      const { data, error } = await supabase.functions.invoke("zapi-send-message", {
+        body: {
+          action: "delete",
+          messageDbId: m.id,
+          conversationId: m.conversation_id,
+          content: "",
+          userId: (await supabase.auth.getUser()).data.user?.id,
+          sector: cfg.sector,
+        },
+      });
+      if (error) {
+        const ctx: any = (error as any).context;
+        const det = ctx?.json ? await ctx.json().catch(() => null) : null;
+        throw new Error(det?.error || error.message);
+      }
+      if ((data as any)?.error) throw new Error((data as any).error);
       qc.invalidateQueries({ queryKey: ["whatsapp_messages", m.conversation_id] });
-      toast({ title: "Mensagem excluída" });
+      toast({ title: "Mensagem apagada no WhatsApp" });
     } catch (e: any) {
       toast({ title: "Falha ao excluir", description: e?.message || String(e), variant: "destructive" });
     } finally {
