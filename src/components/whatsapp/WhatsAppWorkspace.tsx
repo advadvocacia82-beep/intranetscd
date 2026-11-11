@@ -1731,9 +1731,15 @@ function BubbleInner({ m, showAvatar, isGroup, onForward }: { m: WMessage; showA
           <Forward className="h-4 w-4 mr-2" /> Encaminhar
         </DropdownMenuItem>
         {mine && isText && canForward && (
-          <DropdownMenuItem onSelect={() => { setDraft(m.content || ""); setEditing(true); }}>
-            <Pencil className="h-4 w-4 mr-2" /> Editar
-          </DropdownMenuItem>
+          (Date.now() - new Date(m.created_at).getTime() <= 14 * 60 * 1000) ? (
+            <DropdownMenuItem onSelect={() => { setDraft(m.content || ""); setEditing(true); }}>
+              <Pencil className="h-4 w-4 mr-2" /> Editar
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem disabled title="O WhatsApp só permite editar até 15 minutos após o envio">
+              <Pencil className="h-4 w-4 mr-2" /> Editar (só até 15 min)
+            </DropdownMenuItem>
+          )
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={remove}>

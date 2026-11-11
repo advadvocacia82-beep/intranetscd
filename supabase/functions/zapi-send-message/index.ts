@@ -379,7 +379,7 @@ serve(async (req) => {
       const { messageDbId } = body;
       const { data: msg } = await supabase
         .from("whatsapp_messages")
-        .select("id, conversation_id, zapi_message_id, is_from_contact, message_type")
+        .select("id, conversation_id, zapi_message_id, is_from_contact, message_type, created_at")
         .eq("id", messageDbId)
         .maybeSingle();
       if (!msg || msg.is_from_contact || !msg.zapi_message_id) {
@@ -387,6 +387,11 @@ serve(async (req) => {
       }
       if (msg.message_type && msg.message_type !== "text") {
         return jsonResp({ error: "O WhatsApp só permite editar mensagens de texto." }, 400);
+      }
+      // WhatsApp só aceita edição até 15 min; depois disso a Z-API envia
+      // como mensagem NOVA. Bloqueia antes para não duplicar.
+      if (msg.created_at && Date.now() - new Date(msg.created_at).getTime() > 15 * 60 * 1000) {
+        return jsonResp({ error: "O WhatsApp só permite editar mensagens até 15 minutos após o envio. Essa mensagem já passou do prazo." }, 400);
       }
       const r = await sendOne("/send-text", {
         phone: recipient,
