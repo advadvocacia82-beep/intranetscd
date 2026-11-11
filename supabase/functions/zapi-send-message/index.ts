@@ -408,6 +408,38 @@ serve(async (req) => {
       return jsonResp({ success: true });
     }
 
+    // ── Apagar mensagem para todos (também no WhatsApp) ─────────────────
+    // Z-API: DELETE /messages?messageId=&phone=&owner=true
+    if (action === "delete") {
+      const { messageDbId } = body;
+      const { data: msg } = await supabase
+        .from("whatsapp_messages")
+        .select("id, conversation_id, zapi_message_id, is_from_contact")
+        .eq("id", messageDbId)
+        .maybeSingle();
+      if (!msg) return jsonResp({ error: "Mensagem não encontrada." }, 404);
+      if (msg.zapi_message_id) {
+        const qs = new URLSearchParams({
+          messageId: String(msg.zapi_message_id),
+          phone: String(recipient),
+          owner: msg.is_from_contact ? "false" : "true",
+        });
+        const r = await fetch(`${BASE_URL}/messages?${qs}`, { method: "DELETE", headers: ZAPI_HEADERS });
+        const d = await r.json().catch(() => ({}));
+        console.log("[zapi-send-message] delete", r.status, JSON.stringify(d).slice(0, 300));
+        if (!r.ok || d?.error) {
+          return jsonResp({
+            error: msg.is_from_contact
+              ? "O WhatsApp não permite apagar para todos uma mensagem enviada pelo cliente."
+              : "O WhatsApp recusou apagar a mensagem (só é possível apagar para todos até cerca de 2 dias após o envio).",
+            details: d,
+          }, 502);
+        }
+      }
+      await supabase.from("whatsapp_messages").delete().eq("id", msg.id);
+      return jsonResp({ success: true });
+    }
+
     // ── Encaminhar mensagem/contato para outra conversa ─────────────────
     if (action === "forward") {
       const { sourceMessageId } = body;
