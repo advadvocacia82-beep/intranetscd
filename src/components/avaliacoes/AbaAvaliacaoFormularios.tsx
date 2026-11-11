@@ -13,6 +13,7 @@ import QrCodeAvaliacaoDialog from "./QrCodeAvaliacaoDialog";
 export type AvaliacaoFormulario = {
   id: string;
   token_publico: string;
+  slug?: string | null;
   titulo: string;
   descricao: string | null;
   cor_primaria: string;
@@ -22,7 +23,7 @@ export type AvaliacaoFormulario = {
 };
 
 export function linkPublico(token: string) {
-  return `${window.location.origin}/avaliacao/${token}`;
+  return `https://intranetscd.lovable.app/avaliacao/${token}`;
 }
 
 export default function AbaAvaliacaoFormularios() {
@@ -70,13 +71,13 @@ export default function AbaAvaliacaoFormularios() {
   });
 
   function copiarLink(f: AvaliacaoFormulario) {
-    navigator.clipboard.writeText(linkPublico(f.token_publico));
+    navigator.clipboard.writeText(linkPublico(f.slug ?? f.token_publico));
     toast.success("Link copiado.");
   }
 
   function compartilharWhatsApp(f: AvaliacaoFormulario) {
     const texto = encodeURIComponent(
-      `${f.titulo}\nSua opinião é muito importante para nós. Responda rapidinho:\n${linkPublico(f.token_publico)}`,
+      `${f.titulo}\nSua opinião é muito importante para nós. Responda rapidinho:\n${linkPublico(f.slug ?? f.token_publico)}`,
     );
     window.open(`https://wa.me/?text=${texto}`, "_blank", "noopener,noreferrer");
   }

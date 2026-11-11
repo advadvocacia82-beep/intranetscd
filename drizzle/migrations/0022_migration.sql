@@ -1,0 +1,2 @@
+ALTER TABLE public.avaliacao_formularios ADD COLUMN IF NOT EXISTS slug text UNIQUE CHECK (slug ~ '^[a-z0-9-]{3,40}$');
+UPDATE public.avaliacao_formularios SET slug='atendimento' WHERE token_publico='6a206e871c05d256cd26af992beec20fa9e7bc280f3e159f';
