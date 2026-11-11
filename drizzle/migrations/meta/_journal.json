@@ -148,6 +148,13 @@
       "when": 1793981365325,
       "tag": "0020_fin_contratos",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794405694245,
+      "tag": "0021_avaliacoes_clientes",
+      "breakpoints": true
     }
   ]
 }
