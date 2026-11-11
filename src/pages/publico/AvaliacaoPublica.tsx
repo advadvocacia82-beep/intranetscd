@@ -67,7 +67,8 @@ function Estrelas({
 }
 
 export default function AvaliacaoPublica() {
-  const { token } = useParams<{ token: string }>();
+  const { token: tokenBruto } = useParams<{ token: string }>();
+  const token = (tokenBruto ?? "").toLowerCase().replace(/[^a-f0-9]/g, "");
   const [dados, setDados] = useState<Payload | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
