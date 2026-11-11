@@ -31,7 +31,7 @@ export default function QrCodeAvaliacaoDialog({
         </DialogHeader>
         <div ref={ref} className="flex justify-center py-4">
           {formulario && (
-            <QRCodeCanvas value={linkPublico(formulario.token_publico)} size={220} includeMargin level="M" />
+            <QRCodeCanvas value={linkPublico(formulario.slug ?? formulario.token_publico)} size={220} includeMargin level="M" />
           )}
         </div>
         <Button onClick={baixar} className="w-full">
