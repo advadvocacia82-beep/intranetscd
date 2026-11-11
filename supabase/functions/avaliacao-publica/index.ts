@@ -39,11 +39,14 @@ type Pergunta = {
 };
 
 async function carregarFormulario(sb: ReturnType<typeof admin>, token: string) {
-  if (!token || token.length < 20 || !/^[a-f0-9]+$/i.test(token)) return null;
+  const t = token.toLowerCase();
+  const ehToken = t.length >= 20 && /^[a-f0-9]+$/.test(t);
+  const ehSlug = /^[a-z0-9-]{3,40}$/.test(t);
+  if (!ehToken && !ehSlug) return null;
   const { data } = await sb
     .from("avaliacao_formularios")
     .select("id, titulo, descricao, cor_primaria, ativo, publicado")
-    .eq("token_publico", token)
+    .eq(ehToken ? "token_publico" : "slug", t)
     .maybeSingle();
   if (!data || !data.ativo || !data.publicado) return null;
   return data;
