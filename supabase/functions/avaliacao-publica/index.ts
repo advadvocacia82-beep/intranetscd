@@ -193,11 +193,17 @@ Deno.serve(async (req) => {
           return json({ erro: "Respostas acima do tamanho permitido." }, 400);
         }
 
+        const nome = String(body.nome ?? "").trim().replace(/\s+/g, " ");
+        if (nome.length < 3 || nome.length > 120) {
+          return json({ erro: "Informe seu nome completo (entre 3 e 120 caracteres)." }, 400);
+        }
+
         const resultado = validarRespostas(perguntas, respostas);
         if ("erro" in resultado) return json({ erro: resultado.erro }, 400);
 
         const { error } = await sb.from("avaliacao_respostas").insert({
           formulario_id: form.id,
+          nome_cliente: nome,
           nota_media: resultado.notaMedia,
           respostas: resultado.limpas,
         });
