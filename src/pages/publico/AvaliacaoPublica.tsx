@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Star, Loader2, CheckCircle2, ExternalLink } from "lucide-react";
+import { Star, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
@@ -134,6 +134,17 @@ export default function AvaliacaoPublica() {
       }
       if (body?.config) setDados((d) => (d ? { ...d, config: body.config } : d));
       setEnviado(true);
+      const urlGoogle = body?.config?.google_review_url ?? dados?.config.google_review_url;
+      if (urlGoogle) {
+        fetch(FUNCTION_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ acao: "evento", tipo: "google_click", token }),
+          keepalive: true,
+        }).catch(() => undefined);
+        window.location.assign(urlGoogle);
+        return;
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setErro("Falha de conexão. Tente novamente.");
@@ -142,15 +153,6 @@ export default function AvaliacaoPublica() {
     }
   }
 
-  function abrirGoogle() {
-    if (!dados?.config.google_review_url) return;
-    fetch(FUNCTION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ acao: "evento", tipo: "google_click", token }),
-    }).catch(() => undefined);
-    window.open(dados.config.google_review_url, "_blank", "noopener,noreferrer");
-  }
 
   if (carregando) {
     return (
@@ -184,19 +186,9 @@ export default function AvaliacaoPublica() {
           <h1 className="mt-4 text-xl font-bold text-slate-900">Obrigado por compartilhar sua experiência!</h1>
           <p className="mt-2 text-sm text-slate-600">{dados.config.mensagem_agradecimento}</p>
           {dados.config.google_review_url && (
-            <div className="mt-6 rounded-xl border border-slate-200 p-4">
-              <p className="text-sm font-medium text-slate-700">
-                Gostaria de compartilhar sua experiência também no Google?
-              </p>
-              <Button
-                className="mt-3 h-12 w-full text-base"
-                style={{ backgroundColor: cor }}
-                onClick={abrirGoogle}
-              >
-                <ExternalLink className="mr-2 h-5 w-5" />
-                Avaliar no Google
-              </Button>
-            </div>
+            <p className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" /> Abrindo o Google...
+            </p>
           )}
         </div>
       </div>
