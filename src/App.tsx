@@ -234,6 +234,8 @@ import GoogleCallback from "@/pages/auth/GoogleCallback";
 import GoogleDriveCallback from "@/pages/auth/GoogleDriveCallback";
 import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
 import Formularios from "@/pages/documentos/Formularios";
+import Avaliacoes from "@/pages/documentos/Avaliacoes";
+import AvaliacaoPublica from "@/pages/publico/AvaliacaoPublica";
 import FormularioPublico from "@/pages/publico/FormularioPublico";
 
 // ADVBOX
@@ -507,8 +509,11 @@ const App = () => (
                 <Route path="/documentos/arquivos-escritorio" element={<ArquivosEscritorio />} />
                 <Route path="/arquivos-escritorio" element={<Navigate to="/documentos/arquivos-escritorio" replace />} />
 
-                {/* Formulários de captação */}
+                 {/* Formulários de captação */}
                 <Route path="/documentos/formularios" element={<Formularios />} />
+
+                {/* Avaliações de clientes */}
+                <Route path="/documentos/avaliacoes" element={<Avaliacoes />} />
 
                 {/* Admin */}
                 <Route path="/admin/usuarios" element={<AdminUsers />} />
@@ -595,6 +600,9 @@ const App = () => (
 
               {/* Formulário público de captação (link/QR Code) */}
               <Route path="/f/:token" element={<FormularioPublico />} />
+
+              {/* Avaliação pública de satisfação (link/QR Code, sem login) */}
+              <Route path="/avaliacao/:token" element={<AvaliacaoPublica />} />
 
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />
