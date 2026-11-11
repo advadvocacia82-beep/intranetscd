@@ -37,6 +37,7 @@ import {
   ScrollText,
   FileCheck,
   ClipboardList,
+  Star,
   FileSignature,
   FileStack,
   Library,
@@ -166,6 +167,7 @@ const navSections: NavSection[] = [
       { label: "Atas de Reunião", path: "/documentos/atas-reuniao", icon: FileSignature, synonyms: ["ata","atas","reunião","reuniao","meet","transcrição"] },
       { label: "Documentos dos Clientes", path: "/documentos/arquivos-escritorio", icon: HardDrive, synonyms: ["drive","google drive","arquivos","pasta","pastas","arquivos do escritório","nuvem","documentos dos clientes","pasta oficial"] },
       { label: "Formulários", path: "/documentos/formularios", icon: ClipboardList, synonyms: ["formulario","formulários","captação","captacao","cliente novo","atendimento","link","qr code","ficha"] },
+      { label: "Avaliações", path: "/documentos/avaliacoes", icon: Star, moduleKey: "avaliacoes_clientes", synonyms: ["avaliacao","avaliações","satisfação","satisfacao","estrelas","google","feedback","qr code","cliente"] },
     ],
   },
   {

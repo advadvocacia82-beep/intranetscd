@@ -2685,6 +2685,104 @@ export type Database = {
         }
         Relationships: []
       }
+      avaliacao_config: {
+        Row: {
+          google_review_url: string | null
+          id: boolean
+          logo_url: string | null
+          mensagem_agradecimento: string
+          nome_empresa: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          google_review_url?: string | null
+          id?: boolean
+          logo_url?: string | null
+          mensagem_agradecimento?: string
+          nome_empresa?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          google_review_url?: string | null
+          id?: boolean
+          logo_url?: string | null
+          mensagem_agradecimento?: string
+          nome_empresa?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      avaliacao_eventos: {
+        Row: {
+          created_at: string
+          formulario_id: string
+          id: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          formulario_id: string
+          id?: string
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          formulario_id?: string
+          id?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacao_eventos_formulario_id_fkey"
+            columns: ["formulario_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacao_formularios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avaliacao_formularios: {
+        Row: {
+          ativo: boolean
+          cor_primaria: string
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          id: string
+          publicado: boolean
+          titulo: string
+          token_publico: string
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          cor_primaria?: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          publicado?: boolean
+          titulo: string
+          token_publico?: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cor_primaria?: string
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          id?: string
+          publicado?: boolean
+          titulo?: string
+          token_publico?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       avaliacao_participantes: {
         Row: {
           ciclo_id: string
@@ -2757,6 +2855,79 @@ export type Database = {
             columns: ["avaliacao_id"]
             isOneToOne: false
             referencedRelation: "avaliacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avaliacao_perguntas: {
+        Row: {
+          created_at: string
+          formulario_id: string
+          id: string
+          obrigatoria: boolean
+          opcoes: Json
+          ordem: number
+          tipo: string
+          titulo: string
+        }
+        Insert: {
+          created_at?: string
+          formulario_id: string
+          id?: string
+          obrigatoria?: boolean
+          opcoes?: Json
+          ordem?: number
+          tipo?: string
+          titulo: string
+        }
+        Update: {
+          created_at?: string
+          formulario_id?: string
+          id?: string
+          obrigatoria?: boolean
+          opcoes?: Json
+          ordem?: number
+          tipo?: string
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacao_perguntas_formulario_id_fkey"
+            columns: ["formulario_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacao_formularios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avaliacao_respostas: {
+        Row: {
+          created_at: string
+          formulario_id: string
+          id: string
+          nota_media: number | null
+          respostas: Json
+        }
+        Insert: {
+          created_at?: string
+          formulario_id: string
+          id?: string
+          nota_media?: number | null
+          respostas?: Json
+        }
+        Update: {
+          created_at?: string
+          formulario_id?: string
+          id?: string
+          nota_media?: number | null
+          respostas?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avaliacao_respostas_formulario_id_fkey"
+            columns: ["formulario_id"]
+            isOneToOne: false
+            referencedRelation: "avaliacao_formularios"
             referencedColumns: ["id"]
           },
         ]
