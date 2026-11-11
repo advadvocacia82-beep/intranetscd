@@ -2908,6 +2908,7 @@ export type Database = {
           created_at: string
           formulario_id: string
           id: string
+          nome_cliente: string | null
           nota_media: number | null
           respostas: Json
         }
@@ -2915,6 +2916,7 @@ export type Database = {
           created_at?: string
           formulario_id: string
           id?: string
+          nome_cliente?: string | null
           nota_media?: number | null
           respostas?: Json
         }
@@ -2922,6 +2924,7 @@ export type Database = {
           created_at?: string
           formulario_id?: string
           id?: string
+          nome_cliente?: string | null
           nota_media?: number | null
           respostas?: Json
         }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Star, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,7 @@ export default function AvaliacaoPublica() {
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [respostas, setRespostas] = useState<Record<string, string | number>>({});
+  const [nome, setNome] = useState("");
 
   useEffect(() => {
     let vivo = true;
@@ -112,6 +114,10 @@ export default function AvaliacaoPublica() {
 
   async function enviar() {
     if (!dados) return;
+    if (nome.trim().length < 3) {
+      setErro("Informe seu nome completo.");
+      return;
+    }
     for (const p of dados.perguntas) {
       const v = respostas[p.id];
       if (p.obrigatoria && (v === undefined || v === "")) {
@@ -125,7 +131,7 @@ export default function AvaliacaoPublica() {
       const res = await fetch(FUNCTION_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acao: "responder", token, respostas }),
+        body: JSON.stringify({ acao: "responder", token, nome: nome.trim(), respostas }),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -215,6 +221,20 @@ export default function AvaliacaoPublica() {
           </div>
 
           <div className="mt-6 space-y-7">
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-slate-800">
+                Seu nome completo <span className="ml-1 text-red-500">*</span>
+              </p>
+              <Input
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Ex.: Maria da Silva Santos"
+                maxLength={120}
+                autoComplete="name"
+                className="h-12 text-base"
+              />
+            </div>
+
             {dados.perguntas.map((p, i) => (
               <div key={p.id} className="space-y-3">
                 <p className="text-sm font-semibold text-slate-800">
@@ -302,7 +322,7 @@ export default function AvaliacaoPublica() {
           </Button>
 
           <p className="mt-4 text-center text-xs text-slate-400">
-            Suas respostas são anônimas e usadas apenas para melhorar nossos serviços (LGPD).
+            Suas respostas são usadas apenas para melhorar nossos serviços (LGPD).
           </p>
         </div>
       </div>

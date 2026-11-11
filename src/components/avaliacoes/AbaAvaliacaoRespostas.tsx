@@ -11,6 +11,7 @@ import { format } from "date-fns";
 type Resposta = {
   id: string;
   formulario_id: string;
+  nome_cliente: string | null;
   nota_media: number | null;
   respostas: Record<string, string | number>;
   created_at: string;
@@ -76,18 +77,19 @@ export default function AbaAvaliacaoRespostas() {
   const formPorId = useMemo(() => new Map(formularios.map((f) => [f.id, f.titulo])), [formularios]);
 
   function exportarCsv() {
-    const linhas = [["Data", "Formulário", "Nota média", "Pergunta", "Resposta"]];
+    const linhas = [["Data", "Cliente", "Formulário", "Nota média", "Pergunta", "Resposta"]];
     for (const r of respostas) {
       const data = format(new Date(r.created_at), "dd/MM/yyyy HH:mm");
       const form = formPorId.get(r.formulario_id) ?? "";
+      const nome = r.nome_cliente ?? "";
       const entradas = Object.entries(r.respostas ?? {});
       if (!entradas.length) {
-        linhas.push([data, form, String(r.nota_media ?? ""), "", ""]);
+        linhas.push([data, nome, form, String(r.nota_media ?? ""), "", ""]);
         continue;
       }
       for (const [pid, valor] of entradas) {
         const p = perguntasPorId.get(pid);
-        linhas.push([data, form, String(r.nota_media ?? ""), p?.titulo ?? "", rotuloResposta(p, valor)]);
+        linhas.push([data, nome, form, String(r.nota_media ?? ""), p?.titulo ?? "", rotuloResposta(p, valor)]);
       }
     }
     const csv = linhas
@@ -143,7 +145,8 @@ export default function AbaAvaliacaoRespostas() {
                       {Number(r.nota_media).toFixed(1)}
                     </Badge>
                   )}
-                  <span className="text-sm font-medium">{formPorId.get(r.formulario_id)}</span>
+                  {r.nome_cliente && <span className="text-sm font-semibold">{r.nome_cliente}</span>}
+                  <span className="text-sm font-medium text-muted-foreground">{formPorId.get(r.formulario_id)}</span>
                   <span className="ml-auto text-xs text-muted-foreground">
                     {format(new Date(r.created_at), "dd/MM/yyyy 'às' HH:mm")}
                   </span>
