@@ -10,13 +10,14 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { aggregateComContratos, fetchContratosEVinculos } from "@/lib/faturamentoContratos";
+import { aggregateComContratos, contarExitoIndefinido, todayISO, fetchContratosEVinculos } from "@/lib/faturamentoContratos";
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +67,11 @@ function KpiCard({
 }
 
 export default function FaturamentoPorCliente() {
-  const [periodo, setPeriodo] = useState<Periodo>("6m");
+  const [periodo, setPeriodo] = useState<Periodo | "ano" | "ano-anterior" | "mes-especifico">("6m");
+  const anoAtual = Number(todayISO().slice(0, 4));
+  const [anoTabela, setAnoTabela] = useState(anoAtual);
+  const [mesEspecifico, setMesEspecifico] = useState(todayISO().slice(0, 7));
+  const labels = { ...PERIODO_LABEL, ano: "Ano atual (desde 01/01)", "ano-anterior": "Ano anterior", "mes-especifico": "Mês/ano específico" };
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
   const [busca, setBusca] = useState("");
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
@@ -85,8 +90,18 @@ export default function FaturamentoPorCliente() {
   });
 
   const { start, end } = useMemo(
-    () => rangeFor(periodo, customRange),
-    [periodo, customRange]
+    () => {
+      if (periodo === "ano" || periodo === "ano-anterior") {
+        const ano = anoAtual - (periodo === "ano-anterior" ? 1 : 0);
+        return { start: new Date(ano, 0, 1), end: new Date(ano, 11, 31) };
+      }
+      if (periodo === "mes-especifico") {
+        const [ano, mes] = mesEspecifico.split("-").map(Number);
+        return { start: new Date(ano, mes - 1, 1), end: new Date(ano, mes, 0) };
+      }
+      return rangeFor(periodo, customRange);
+    },
+    [periodo, customRange, mesEspecifico, anoAtual]
   );
 
   const fatContratos = useMemo(() => {
@@ -94,6 +109,12 @@ export default function FaturamentoPorCliente() {
     return aggregateComContratos(data.rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start, end, search: busca });
   }, [data, contratosData, start, end, busca]);
   const linhas = fatContratos?.linhas ?? [];
+  const meses = useMemo(() => Array.from({ length: 12 }, (_, mes) => ({
+    nome: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][mes],
+    kpis: data && contratosData ? aggregateComContratos(data.rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start: new Date(anoTabela, mes, 1), end: new Date(anoTabela, mes + 1, 0), search: busca }).kpis : { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 },
+  })), [data, contratosData, anoTabela, busca]);
+  const totalMeses = meses.reduce((a,m) => ({ contratado: a.contratado + m.kpis.contratado, recebido: a.recebido + m.kpis.recebido, emAtraso: a.emAtraso + m.kpis.emAtraso }), { contratado: 0, recebido: 0, emAtraso: 0 });
+  const indefinidos = data && contratosData ? contarExitoIndefinido(contratosData.contratos.filter(c => (!busca || c.cliente_nome.toLowerCase().includes(busca.toLowerCase())) && c.data_contrato >= format(start, "yyyy-MM-dd") && c.data_contrato <= format(end, "yyyy-MM-dd")), data.rows, contratosData.vinculos) : 0;
 
   const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
   const kpisC = fatContratos?.kpis ?? { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 };
@@ -103,7 +124,7 @@ export default function FaturamentoPorCliente() {
   }), [kpisC]);
   const dre = useMemo(() => (data ? computeDRE(data.rows, { start, end }) : null), [data, start, end]);
 
-  const periodoLabel = `${PERIODO_LABEL[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
+  const periodoLabel = `${labels[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
 
   const totals = useMemo(() => ({
     contratado: linhas.reduce((a, b) => a + b.contratado, 0),
@@ -146,7 +167,7 @@ export default function FaturamentoPorCliente() {
       <Card className="rounded-2xl border-border/60 mb-4">
         <CardContent className="p-3 flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap gap-1">
-            {(Object.keys(PERIODO_LABEL) as Periodo[]).map((p) => (
+            {(Object.keys(labels) as Array<keyof typeof labels>).map((p) => (
               <Button
                 key={p}
                 size="sm"
@@ -154,11 +175,12 @@ export default function FaturamentoPorCliente() {
                 className="h-8 px-3 text-xs rounded-lg"
                 onClick={() => setPeriodo(p)}
               >
-                {PERIODO_LABEL[p]}
+                {labels[p]}
               </Button>
             ))}
           </div>
 
+          {periodo === "mes-especifico" && <Input type="month" aria-label="Mês/ano específico" className="w-[180px]" value={mesEspecifico} onChange={e => { if (e.target.value) setMesEspecifico(e.target.value); }} />}
           {periodo === "custom" && (
             <div className="flex items-center gap-1.5">
               <Popover>
@@ -227,7 +249,8 @@ export default function FaturamentoPorCliente() {
             <KpiCard icon={AlertTriangle} label="Valores em atraso" value={fmtBRL(kpisC.emAtraso)} tone="negative" />
           </div>
           <p className="text-xs text-muted-foreground -mt-2 mb-4">
-            Contratado = contratos cadastrados + receitas avulsas sem contrato.
+            Contratado = contratos cadastrados + receitas sem contrato. Pagamentos de um contrato abatem o saldo e não aumentam o valor contratado.
+            <span className="block mt-1">{indefinidos} contrato(s) de êxito com valor a definir</span>
           </p>
 
           {/* DRE Consolidado */}
@@ -334,6 +357,21 @@ export default function FaturamentoPorCliente() {
               )}
             </CardContent>
           </Card>
+
+          <section className="mb-6" aria-label="Faturamento mês a mês">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <h2 className="text-sm font-semibold">Faturamento mês a mês</h2>
+              <Select value={String(anoTabela)} onValueChange={v => setAnoTabela(Number(v))}>
+                <SelectTrigger className="w-[140px]" aria-label="Ano do faturamento mensal"><SelectValue /></SelectTrigger>
+                <SelectContent>{Array.from(new Set([anoAtual, anoAtual - 1, ...(contratosData?.contratos || []).map(c => Number(c.data_contrato.slice(0,4))), ...(data?.rows || []).map(r => Number((r.data_pagamento || r.data_vencimento || todayISO()).slice(0,4)))])).sort((a,b) => b-a).map(ano => <SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <Table><TableHeader><TableRow><TableHead>Mês</TableHead><TableHead className="text-right">Contratado</TableHead><TableHead className="text-right">Recebido</TableHead><TableHead className="text-right">Em atraso</TableHead></TableRow></TableHeader>
+              <TableBody>{meses.map(m => <TableRow key={m.nome}><TableCell>{m.nome}</TableCell><TableCell className="text-right">{fmtBRL(m.kpis.contratado)}</TableCell><TableCell className="text-right">{fmtBRL(m.kpis.recebido)}</TableCell><TableCell className="text-right">{fmtBRL(m.kpis.emAtraso)}</TableCell></TableRow>)}
+                <TableRow className="font-bold"><TableCell>TOTAL</TableCell><TableCell className="text-right">{fmtBRL(totalMeses.contratado)}</TableCell><TableCell className="text-right">{fmtBRL(totalMeses.recebido)}</TableCell><TableCell className="text-right">{fmtBRL(totalMeses.emAtraso)}</TableCell></TableRow>
+              </TableBody>
+            </Table>
+          </section>
 
           {/* Projeção 6 meses */}
           <Card className="rounded-2xl border-border/60">
