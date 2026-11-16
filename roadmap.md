@@ -1,3 +1,4 @@
+- [ ] Contratos: atribuição única, honorários percentuais, eventos mensais, sete casos e validação autenticada sem publicar
 - [x] Modelos: corrigir leitor Word indisponível; 41 testes e importação/parâmetros/salvamento autenticado validados sem publicar
 - [x] Modelos: reproduzir cadastro e geração de parâmetros, corrigir causas e testar lista de curatela
 - [x] Modelos: cadastrar exemplo autorizado e entregar relatório sem publicar
