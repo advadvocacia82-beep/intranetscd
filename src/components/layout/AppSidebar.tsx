@@ -326,6 +326,7 @@ const navSections: NavSection[] = [
       { label: "Logs de Auditoria", path: "/admin/logs" },
       { label: "Histórico de Uso", path: "/admin/historico-uso" },
       { label: "Custos de IA", path: "/admin/custos-ia" },
+      { label: "Voz Sueli (áudios)", path: "/admin/voz-sueli" },
       { label: "Backup e Recuperação", path: "/admin/backup" },
       { label: "Integração SGP", path: "/admin/integracao-sgp" },
       { label: "Templates de Tarefas", path: "/admin/config-tarefas" },

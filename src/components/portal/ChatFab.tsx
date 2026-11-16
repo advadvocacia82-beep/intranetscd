@@ -1,3 +1,4 @@
+import { OuvirRespostaButton } from "@/components/voz/OuvirRespostaButton";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { MessageCircle, X, Send, Sparkles, Loader2 } from "lucide-react";
@@ -350,6 +351,7 @@ export default function ChatFab() {
                         </p>
                       )}
                       <p className="text-sm whitespace-pre-wrap break-words">{msg.content}</p>
+{isIA && <OuvirRespostaButton messageId={msg.id} />}
                     </div>
                   </div>
                 );
