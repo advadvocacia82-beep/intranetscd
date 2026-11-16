@@ -16375,6 +16375,39 @@ export type Database = {
         }
         Relationships: []
       }
+      voice_reply_settings: {
+        Row: {
+          enabled: boolean
+          id: number
+          portal_enabled: boolean
+          updated_at: string
+          updated_by: string | null
+          voice_id: string | null
+          voice_name: string
+          whatsapp_mode: string
+        }
+        Insert: {
+          enabled?: boolean
+          id?: number
+          portal_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          voice_id?: string | null
+          voice_name?: string
+          whatsapp_mode?: string
+        }
+        Update: {
+          enabled?: boolean
+          id?: number
+          portal_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          voice_id?: string | null
+          voice_name?: string
+          whatsapp_mode?: string
+        }
+        Relationships: []
+      }
       weekly_prazos_report_config: {
         Row: {
           created_at: string
