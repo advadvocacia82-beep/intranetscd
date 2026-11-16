@@ -29,6 +29,10 @@ import {
 } from "@/lib/faturamentoContratos";
 
 const fmtData = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
+/** Vencimento crescente; sem vencimento vai para o fim; empate resolvido pela data de pagamento. */
+const porVencimento = (a: LancVinculado, b: LancVinculado) =>
+  (a.data_vencimento || "\uffff").localeCompare(b.data_vencimento || "\uffff") ||
+  (a.data_pagamento || "\uffff").localeCompare(b.data_pagamento || "\uffff");
 const STATUS_LABEL: Record<string, string> = { ativo: "Ativo", encerrado: "Encerrado", cancelado: "Cancelado" };
 
 type Form = { cliente_nome: string; descricao: string; valor_total: string; data_contrato: string; observacoes: string; status: Contrato["status"]; tipo_honorario: "fixo" | "percentual" | "misto"; percentual: string; base_percentual: string };
@@ -92,6 +96,7 @@ export default function ContratosFinanceiro() {
       const a = atribuicoes.get(l.id); if (!a) continue;
       const lista = m.get(a.contrato_id) || []; lista.push(l); m.set(a.contrato_id, lista);
     }
+    for (const lista of m.values()) lista.sort(porVencimento);
     return m;
   }, [lancs, atribuicoes]);
 
@@ -281,7 +286,7 @@ export default function ContratosFinanceiro() {
 
       {/* Detalhe */}
       <Dialog open={!!aberto && !form && !vincularOpen && !excluir} onOpenChange={(o) => { if (!o) setAbertoId(null); }}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
           {aberto && abertoResumo && (
             <>
               <DialogHeader><DialogTitle>{aberto.cliente_nome}</DialogTitle></DialogHeader>
@@ -311,7 +316,7 @@ export default function ContratosFinanceiro() {
                     <TableHead className="text-xs text-right">Valor</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
                     <TableHead className="text-xs">Pagamento</TableHead>
-                    <TableHead>Origem / vínculo</TableHead>
+                    <TableHead className="text-xs min-w-[240px]">Origem / vínculo</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -324,7 +329,17 @@ export default function ContratosFinanceiro() {
                       <TableCell className="text-xs text-right">{fmtBRL(Math.abs(Number(l.valor || 0)))}</TableCell>
                       <TableCell className="text-xs">{isCancelado(l) ? "Cancelado" : isRecebido(l) ? "Recebido" : "Pendente"}</TableCell>
                       <TableCell className="text-xs">{fmtData(l.data_pagamento)}</TableCell>
-                      <TableCell><p className="text-xs">{atribuicoes.get(l.id)?.origem === "manual" ? "Vinculado" : "Automático (cliente + data)"}</p>{atribuicoes.get(l.id)?.origem === "manual" ? <Button size="sm" variant="ghost" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" />Desvincular</Button> : <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => definirVinculo(l.id, aberto.id)}>Confirmar vínculo</Button><Button size="sm" variant="ghost" onClick={() => definirVinculo(l.id, null)}>Não pertence a este contrato</Button></div>}</TableCell>
+                      <TableCell className="min-w-[240px] max-w-[320px]">
+                        <p className="text-xs">{atribuicoes.get(l.id)?.origem === "manual" ? "Vinculado" : "Automático (cliente + data)"}</p>
+                        {atribuicoes.get(l.id)?.origem === "manual" ? (
+                          <Button size="sm" variant="ghost" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" />Desvincular</Button>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            <Button size="sm" variant="outline" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => definirVinculo(l.id, aberto.id)}>Confirmar vínculo</Button>
+                            <Button size="sm" variant="ghost" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => definirVinculo(l.id, null)}>Não pertence a este contrato</Button>
+                          </div>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
