@@ -7299,25 +7299,28 @@ export type Database = {
       }
       fin_contrato_lancamentos: {
         Row: {
-          contrato_id: string
+          contrato_id: string | null
           created_at: string
           created_by: string | null
           id: string
           lancamento_id: string
+          modo: string
         }
         Insert: {
-          contrato_id: string
+          contrato_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           lancamento_id: string
+          modo?: string
         }
         Update: {
-          contrato_id?: string
+          contrato_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           lancamento_id?: string
+          modo?: string
         }
         Relationships: [
           {
@@ -7345,6 +7348,7 @@ export type Database = {
       }
       fin_contratos: {
         Row: {
+          base_percentual: string | null
           cliente_advbox_id: number | null
           cliente_nome: string
           created_at: string
@@ -7354,11 +7358,14 @@ export type Database = {
           descricao: string | null
           id: string
           observacoes: string | null
+          percentual: number | null
           status: string
+          tipo_honorario: string
           updated_at: string
-          valor_total: number
+          valor_total: number | null
         }
         Insert: {
+          base_percentual?: string | null
           cliente_advbox_id?: number | null
           cliente_nome: string
           created_at?: string
@@ -7368,11 +7375,14 @@ export type Database = {
           descricao?: string | null
           id?: string
           observacoes?: string | null
+          percentual?: number | null
           status?: string
+          tipo_honorario?: string
           updated_at?: string
-          valor_total: number
+          valor_total?: number | null
         }
         Update: {
+          base_percentual?: string | null
           cliente_advbox_id?: number | null
           cliente_nome?: string
           created_at?: string
@@ -7382,9 +7392,11 @@ export type Database = {
           descricao?: string | null
           id?: string
           observacoes?: string | null
+          percentual?: number | null
           status?: string
+          tipo_honorario?: string
           updated_at?: string
-          valor_total?: number
+          valor_total?: number | null
         }
         Relationships: []
       }
