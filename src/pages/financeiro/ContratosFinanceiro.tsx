@@ -24,15 +24,15 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtBRL, normalize } from "@/lib/faturamentoCliente";
 import {
-  fetchContratosEVinculos, fetchLancamentosPorIds, isRecebido, isCancelado, resumoContrato,
-  type Contrato, type LancVinculado,
+  fetchContratosEVinculos, fetchReceitasContratos, atribuirLancamentos, contarExitoIndefinido, todayISO, isRecebido, isCancelado, resumoContrato,
+  type Contrato, type LancVinculado, type Vinculo,
 } from "@/lib/faturamentoContratos";
 
 const fmtData = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const STATUS_LABEL: Record<string, string> = { ativo: "Ativo", encerrado: "Encerrado", cancelado: "Cancelado" };
 
-type Form = { cliente_nome: string; descricao: string; valor_total: string; data_contrato: string; observacoes: string; status: Contrato["status"] };
-const emptyForm = (): Form => ({ cliente_nome: "", descricao: "", valor_total: "", data_contrato: new Date().toISOString().slice(0, 10), observacoes: "", status: "ativo" });
+type Form = { cliente_nome: string; descricao: string; valor_total: string; data_contrato: string; observacoes: string; status: Contrato["status"]; tipo_honorario: "fixo" | "percentual" | "misto"; percentual: string; base_percentual: string };
+const emptyForm = (): Form => ({ cliente_nome: "", descricao: "", valor_total: "", data_contrato: todayISO(), observacoes: "", status: "ativo", tipo_honorario: "fixo", percentual: "", base_percentual: "" });
 
 function Kpi({ icon: Icon, label, value }: { icon: any; label: string; value: string }) {
   return (
@@ -55,6 +55,7 @@ function parseValor(v: string) {
 export default function ContratosFinanceiro() {
   const qc = useQueryClient();
   const [busca, setBusca] = useState("");
+  const [mesF, setMesF] = useState("");
   const [statusF, setStatusF] = useState("__all__");
   const [form, setForm] = useState<Form | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -69,13 +70,9 @@ export default function ContratosFinanceiro() {
     staleTime: 0,
     refetchOnMount: "always",
   });
-  const ids = useMemo(() => Array.from(new Set((data?.vinculos || []).map((v) => v.lancamento_id))).sort(), [data]);
-  const { data: lancs = [] } = useQuery({
-    queryKey: ["fin-contratos-lancs", ids],
-    queryFn: () => fetchLancamentosPorIds(ids),
-    enabled: !!data,
-    staleTime: 0,
-    refetchOnMount: "always",
+  const { data: lancs = [], isLoading: loadingLancs, error: erroLancs } = useQuery({
+    queryKey: ["fin-contratos-lancs"], queryFn: fetchReceitasContratos,
+    staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: false,
   });
   const { data: nomes = [] } = useQuery({
     queryKey: ["fin-contratos-nomes"],
@@ -88,24 +85,22 @@ export default function ContratosFinanceiro() {
     staleTime: 5 * 60_000,
   });
 
-  const lancMap = useMemo(() => new Map(lancs.map((l) => [l.id, l])), [lancs]);
+  const atribuicoes = useMemo(() => atribuirLancamentos(lancs, data?.contratos || [], data?.vinculos || []), [lancs, data]);
   const porContrato = useMemo(() => {
     const m = new Map<string, LancVinculado[]>();
-    for (const v of data?.vinculos || []) {
-      const l = lancMap.get(v.lancamento_id);
-      if (!l) continue;
-      if (!m.has(v.contrato_id)) m.set(v.contrato_id, []);
-      m.get(v.contrato_id)!.push(l);
+    for (const l of lancs) {
+      const a = atribuicoes.get(l.id); if (!a) continue;
+      const lista = m.get(a.contrato_id) || []; lista.push(l); m.set(a.contrato_id, lista);
     }
     return m;
-  }, [data, lancMap]);
+  }, [lancs, atribuicoes]);
 
   const linhas = useMemo(() => {
     const q = normalize(busca);
     return (data?.contratos || [])
-      .filter((c) => (statusF === "__all__" || c.status === statusF) && (!q || normalize(c.cliente_nome).includes(q)))
+      .filter((c) => (!mesF || c.data_contrato.startsWith(mesF)) && (statusF === "__all__" || c.status === statusF) && (!q || normalize(c.cliente_nome).includes(q)))
       .map((c) => ({ c, r: resumoContrato(c, porContrato.get(c.id) || []) }));
-  }, [data, busca, statusF, porContrato]);
+  }, [data, busca, statusF, mesF, porContrato]);
 
   const totais = useMemo(() => linhas.reduce((a, { r }) => ({
     contratado: a.contratado + r.contratado, recebido: a.recebido + r.recebido,
@@ -122,12 +117,14 @@ export default function ContratosFinanceiro() {
     if (!form) return;
     const valor = parseValor(form.valor_total);
     if (!form.cliente_nome.trim()) return toast.error("Informe o cliente");
-    if (!(valor > 0)) return toast.error("Informe um valor total maior que zero");
+    if (form.tipo_honorario !== "percentual" && !(valor > 0)) return toast.error("Informe um valor total maior que zero");
+    if (form.tipo_honorario !== "fixo" && !(parseValor(form.percentual) > 0)) return toast.error("Informe um percentual maior que zero");
     if (!form.data_contrato) return toast.error("Informe a data do contrato");
     setSaving(true);
     const payload = {
       cliente_nome: form.cliente_nome.trim(), descricao: form.descricao.trim() || null,
-      valor_total: Math.round(valor * 100) / 100, data_contrato: form.data_contrato,
+      valor_total: form.tipo_honorario === "percentual" ? null : Math.round(valor * 100) / 100,
+      tipo_honorario: form.tipo_honorario, percentual: form.tipo_honorario === "fixo" ? null : parseValor(form.percentual), base_percentual: form.tipo_honorario === "fixo" ? null : form.base_percentual.trim() || null, data_contrato: form.data_contrato,
       observacoes: form.observacoes.trim() || null, status: form.status,
     };
     const q = editId
@@ -145,6 +142,12 @@ export default function ContratosFinanceiro() {
     if (error) return toast.error("Erro ao desvincular: " + error.message);
     toast.success("Vínculo removido. O lançamento continua em Transações.");
     refresh();
+  };
+
+  const definirVinculo = async (lancamento_id: string, contrato_id: string | null) => {
+    const { error } = await supabase.from("fin_contrato_lancamentos").upsert({ lancamento_id, contrato_id, modo: contrato_id ? "manual" : "excluido" }, { onConflict: "lancamento_id" });
+    if (error) return toast.error(error.message);
+    toast.success(contrato_id ? "Vínculo confirmado" : "Receita mantida como avulsa. Transações não foi alterada."); refresh();
   };
 
   const confirmarExclusao = async () => {
@@ -171,12 +174,15 @@ export default function ContratosFinanceiro() {
         <Kpi icon={AlertTriangle} label="Valores em atraso" value={fmtBRL(totais.emAtraso)} />
       </div>
 
+      <p className="text-xs text-muted-foreground mb-4">{contarExitoIndefinido(linhas.map(l => l.c), lancs, data?.vinculos || [])} contrato(s) de êxito com valor a definir</p>
       <Card className="rounded-2xl border-border/60 mb-4">
         <CardContent className="p-3 flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
             <Input className="pl-8" placeholder="Buscar por cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          <Input type="month" aria-label="Mês e ano do contrato" className="w-[180px]" value={mesF} onChange={e => setMesF(e.target.value)} />
+          <Button variant="outline" onClick={() => setMesF("")}>Todos os períodos</Button>
           <Select value={statusF} onValueChange={setStatusF}>
             <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -192,7 +198,7 @@ export default function ContratosFinanceiro() {
 
       <Card className="rounded-2xl border-border/60">
         <CardContent className="p-0 overflow-x-auto">
-          {isLoading ? (
+          {erroLancs ? <p className="p-8 text-destructive">Não foi possível carregar os lançamentos. <Button variant="outline" onClick={refresh}>Tentar novamente</Button></p> : isLoading || loadingLancs ? (
             <div className="p-8 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Carregando contratos...</div>
           ) : linhas.length === 0 ? (
             <p className="p-8 text-sm text-muted-foreground text-center">Nenhum contrato cadastrado.</p>
@@ -217,7 +223,7 @@ export default function ContratosFinanceiro() {
                     <TableCell className="text-xs font-medium">{c.cliente_nome}</TableCell>
                     <TableCell className="text-xs max-w-[240px] truncate">{c.descricao || "—"}</TableCell>
                     <TableCell className="text-xs">{fmtData(c.data_contrato)}</TableCell>
-                    <TableCell className="text-xs text-right font-semibold">{fmtBRL(Number(c.valor_total))}</TableCell>
+                    <TableCell className="text-xs text-right font-semibold">{c.tipo_honorario === "percentual" && r.qtd === 0 ? `${c.percentual}% — valor a definir` : fmtBRL(r.contratado)}</TableCell>
                     <TableCell className="text-xs text-right">{fmtBRL(r.recebido)}</TableCell>
                     <TableCell className="text-xs text-right">{fmtBRL(r.saldo)}</TableCell>
                     <TableCell className="text-xs text-right text-destructive">{fmtBRL(r.emAtraso)}</TableCell>
@@ -243,8 +249,10 @@ export default function ContratosFinanceiro() {
                 <datalist id="fin-contratos-clientes">{nomes.map((n) => <option key={n} value={n} />)}</datalist>
               </div>
               <div><Label>Descrição (objeto do contrato)</Label><Input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} /></div>
+              <div><Label>Tipo de honorário</Label><Select value={form.tipo_honorario} onValueChange={v => setForm({ ...form, tipo_honorario: v as Form["tipo_honorario"] })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="fixo">Valor fixo</SelectItem><SelectItem value="percentual">Percentual (êxito)</SelectItem><SelectItem value="misto">Fixo + percentual</SelectItem></SelectContent></Select></div>
+              {form.tipo_honorario !== "fixo" && <><div><Label>Percentual (%)</Label><Input inputMode="decimal" value={form.percentual} onChange={e => setForm({ ...form, percentual: e.target.value })} /></div><div><Label>Base do percentual</Label><Input value={form.base_percentual} onChange={e => setForm({ ...form, base_percentual: e.target.value })} /></div></>}
               <div className="grid grid-cols-2 gap-3">
-                <div><Label>Valor total (R$)</Label><Input inputMode="decimal" placeholder="6.500,00" value={form.valor_total} onChange={(e) => setForm({ ...form, valor_total: e.target.value })} /></div>
+                {form.tipo_honorario !== "percentual" && <div><Label>Valor total (R$)</Label><Input inputMode="decimal" placeholder="6.500,00" value={form.valor_total} onChange={(e) => setForm({ ...form, valor_total: e.target.value })} /></div>}
                 <div><Label>Data do contrato</Label><Input type="date" value={form.data_contrato} onChange={(e) => setForm({ ...form, data_contrato: e.target.value })} /></div>
               </div>
               {editId && (
@@ -280,6 +288,7 @@ export default function ContratosFinanceiro() {
               <div className="text-sm space-y-1">
                 <p><span className="text-muted-foreground">Descrição:</span> {aberto.descricao || "—"}</p>
                 <p><span className="text-muted-foreground">Data:</span> {fmtData(aberto.data_contrato)} · <span className="text-muted-foreground">Status:</span> {STATUS_LABEL[aberto.status]}</p>
+                {aberto.tipo_honorario !== "fixo" && aberto.percentual && <p>{aberto.percentual}% — {aberto.base_percentual || "êxito"}{aberto.tipo_honorario === "percentual" && !abertoResumo.qtd ? " — valor a definir" : ""}</p>}
                 {aberto.observacoes && <p className="whitespace-pre-wrap"><span className="text-muted-foreground">Observações:</span> {aberto.observacoes}</p>}
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -302,7 +311,7 @@ export default function ContratosFinanceiro() {
                     <TableHead className="text-xs text-right">Valor</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
                     <TableHead className="text-xs">Pagamento</TableHead>
-                    <TableHead />
+                    <TableHead>Origem / vínculo</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -315,7 +324,7 @@ export default function ContratosFinanceiro() {
                       <TableCell className="text-xs text-right">{fmtBRL(Math.abs(Number(l.valor || 0)))}</TableCell>
                       <TableCell className="text-xs">{isCancelado(l) ? "Cancelado" : isRecebido(l) ? "Recebido" : "Pendente"}</TableCell>
                       <TableCell className="text-xs">{fmtData(l.data_pagamento)}</TableCell>
-                      <TableCell><Button size="sm" variant="ghost" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" /> Desvincular</Button></TableCell>
+                      <TableCell><p className="text-xs">{atribuicoes.get(l.id)?.origem === "manual" ? "Vinculado" : "Automático (cliente + data)"}</p>{atribuicoes.get(l.id)?.origem === "manual" ? <Button size="sm" variant="ghost" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" />Desvincular</Button> : <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => definirVinculo(l.id, aberto.id)}>Confirmar vínculo</Button><Button size="sm" variant="ghost" onClick={() => definirVinculo(l.id, null)}>Não pertence a este contrato</Button></div>}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -324,7 +333,7 @@ export default function ContratosFinanceiro() {
                 <Button variant="outline" className="text-destructive" onClick={() => setExcluir(aberto)}><Trash2 className="w-4 h-4 mr-1" /> Excluir contrato</Button>
                 <Button variant="outline" onClick={() => {
                   setEditId(aberto.id);
-                  setForm({ cliente_nome: aberto.cliente_nome, descricao: aberto.descricao || "", valor_total: String(aberto.valor_total).replace(".", ","), data_contrato: aberto.data_contrato, observacoes: aberto.observacoes || "", status: aberto.status });
+                  setForm({ cliente_nome: aberto.cliente_nome, descricao: aberto.descricao || "", valor_total: String(aberto.valor_total || "").replace(".", ","), data_contrato: aberto.data_contrato, observacoes: aberto.observacoes || "", status: aberto.status, tipo_honorario: aberto.tipo_honorario || "fixo", percentual: String(aberto.percentual || "").replace(".", ","), base_percentual: aberto.base_percentual || "" });
                 }}>Editar dados</Button>
                 <Button onClick={() => setVincularOpen(true)}><Link2 className="w-4 h-4 mr-1" /> Vincular lançamentos</Button>
               </DialogFooter>
@@ -336,7 +345,9 @@ export default function ContratosFinanceiro() {
       {aberto && vincularOpen && (
         <VincularDialog
           contrato={aberto}
-          vinculados={new Set((data?.vinculos || []).map((v) => v.lancamento_id))}
+          vinculos={data?.vinculos || []}
+          receitas={lancs}
+          automaticos={new Set(abertoLancs.filter(l => atribuicoes.get(l.id)?.origem === "automatico").map(l => l.id))}
           onClose={() => setVincularOpen(false)}
           onDone={() => { setVincularOpen(false); refresh(); }}
         />
@@ -360,37 +371,24 @@ export default function ContratosFinanceiro() {
   );
 }
 
-function VincularDialog({ contrato, vinculados, onClose, onDone }: {
-  contrato: Contrato; vinculados: Set<string>; onClose: () => void; onDone: () => void;
+function VincularDialog({ contrato, vinculos, receitas, automaticos, onClose, onDone }: {
+  contrato: Contrato; vinculos: Vinculo[]; receitas: LancVinculado[]; automaticos: Set<string>; onClose: () => void; onDone: () => void;
 }) {
   const [termo, setTermo] = useState(contrato.cliente_nome);
   const [busca, setBusca] = useState(contrato.cliente_nome);
-  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState<Set<string>>(new Set(automaticos));
   const [saving, setSaving] = useState(false);
-
-  const { data = [], isLoading } = useQuery({
-    queryKey: ["fin-contratos-busca", busca],
-    queryFn: async () => {
-      const t = busca.trim().replace(/[%,()]/g, " ");
-      let q = (supabase as any).from("fin_lancamentos")
-        .select("id,descricao,valor,status,data_vencimento,data_pagamento,cliente_nome,deleted_at")
-        .eq("tipo", "receita").is("deleted_at", null)
-        .order("data_vencimento", { ascending: true }).limit(200);
-      if (t) q = q.or(`cliente_nome.ilike.%${t}%,descricao.ilike.%${t}%`);
-      const { data, error } = await q;
-      if (error) throw error;
-      return (data || []) as LancVinculado[];
-    },
-    staleTime: 0,
-  });
-  const livres = data.filter((l) => !vinculados.has(l.id));
-  const soma = livres.filter((l) => sel.has(l.id)).reduce((a, l) => a + Math.abs(Number(l.valor || 0)), 0);
+  const isLoading = false;
+  const bloqueados = new Set(vinculos.filter(v => v.modo !== "excluido" && v.contrato_id !== contrato.id).map(v => v.lancamento_id));
+  const proprios = new Set(vinculos.filter(v => v.modo !== "excluido" && v.contrato_id === contrato.id).map(v => v.lancamento_id));
+  const livres = receitas.filter(l => !isCancelado(l) && !bloqueados.has(l.id) && !proprios.has(l.id) && (automaticos.has(l.id) || normalize(`${l.cliente_nome} ${l.descricao}`).includes(normalize(busca))));
+  const soma = livres.filter(l => sel.has(l.id)).reduce((a,l) => a + Math.abs(Number(l.valor || 0)),0);
 
   const vincular = async () => {
     if (sel.size === 0) return;
     setSaving(true);
-    const rows = Array.from(sel).map((lancamento_id) => ({ contrato_id: contrato.id, lancamento_id }));
-    const { error } = await (supabase as any).from("fin_contrato_lancamentos").insert(rows);
+    const rows = Array.from(sel).map((lancamento_id) => ({ contrato_id: contrato.id, lancamento_id, modo: "manual" }));
+    const { error } = await (supabase as any).from("fin_contrato_lancamentos").upsert(rows, { onConflict: "lancamento_id" });
     setSaving(false);
     if (error) {
       return toast.error(error.code === "23505" ? "Um dos lançamentos já está em outro contrato. Atualize e tente de novo." : "Erro ao vincular: " + error.message);
@@ -407,7 +405,7 @@ function VincularDialog({ contrato, vinculados, onClose, onDone }: {
           <Input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Nome do cliente ou descrição" />
           <Button type="submit" variant="outline"><Search className="w-4 h-4" /></Button>
         </form>
-        <p className="text-xs text-muted-foreground">Mostra só receitas que ainda não estão em nenhum contrato.</p>
+        <p className="text-xs text-muted-foreground">Receitas atribuídas automaticamente a este contrato aparecem selecionadas.</p>
         {isLoading ? (
           <div className="p-6 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Buscando...</div>
         ) : livres.length === 0 ? (
