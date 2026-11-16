@@ -796,7 +796,27 @@ serve(async (req) => {
                 // responde em áudio com a voz clonada. >900 chars ou falha no
                 // TTS → cai para texto (fluxo original).
                 let voiceTts: { dataUri: string } | null = null;
-                if (msg.message_type === "audio" && reply.length <= 900) {
+                // Configuração global "Voz Sueli" (painel admin): modo texto/áudio/ambos.
+                let globalVoiceMode = "texto";
+                let globalVoiceId: string | null = null;
+                try {
+                  const { data: vs } = await supabase
+                    .from("voice_reply_settings")
+                    .select("enabled, whatsapp_mode, voice_id")
+                    .eq("id", 1)
+                    .maybeSingle();
+                  if (vs?.enabled && vs.voice_id) {
+                    globalVoiceMode = vs.whatsapp_mode || "texto";
+                    globalVoiceId = vs.voice_id;
+                  }
+                } catch (e) {
+                  console.error("[comercial-auto-agent] voice settings falhou — mantendo texto", e);
+                }
+                const sendTextToo = globalVoiceMode === "ambos";
+                if (globalVoiceMode !== "texto" && globalVoiceId && reply.length <= 2500) {
+                  voiceTts = await synthesizeSpeech(reply, globalVoiceId);
+                }
+                if (!voiceTts && msg.message_type === "audio" && reply.length <= 900) {
                   try {
                     let waCfgQ = supabase
                       .from("whatsapp_ai_config")
@@ -850,7 +870,8 @@ serve(async (req) => {
                   action = sentAudio.ok
                     ? `agent_replied_voice:${agent.name || agent.id}`
                     : `zapi_send_failed:${sentAudio.status}`;
-                } else {
+                }
+                if (!voiceTts || sendTextToo) {
                 const sent = await zapiSendText(conv.contact_phone, reply);
                 const zapiId = sent.data?.messageId || sent.data?.id || null;
                 const { data: outMsg } = await supabase
