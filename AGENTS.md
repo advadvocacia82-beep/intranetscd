@@ -22,4 +22,4 @@
 - Cadastro de cliente no ADVBox pelos Formulários passa pela edge function `advbox-cadastrar-cliente`, que reconsulta o CPF antes de cada POST e registra tudo em `form_advbox_cadastros`, porque a API do ADVBox não permite editar nem desfazer cadastros.
 
 - Tactiq integra pelo servidor MCP remoto via OAuth (DCR + PKCE) em `tactiq-oauth`/`tactiq-sync`, com uma conexão global do escritório guardada só no backend (`tactiq_connection`), porque o Tactiq não tem chave de API e a equipe inteira usa a mesma conta; reuniões vão para `tactiq_meetings` por upsert em `tactiq_id` e o texto original é protegido por trigger.
-- Contratos financeiros ficam em `fin_contratos` + `fin_contrato_lancamentos` (UNIQUE por lançamento) e só agrupam lançamentos existentes; `fin_lancamentos` não é alterado, para que Transações continue sendo a única fonte de recebimentos e nada seja contado duas vezes.
+- Financial contracts use a single deterministic assignment function (manual override, explicit exclusion, normalized client/date fallback) and chronological contracted-value events for both screens; only contract/link tables are writable, preserving Transactions and month/year additivity.
