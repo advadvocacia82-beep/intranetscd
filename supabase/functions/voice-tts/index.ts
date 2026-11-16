@@ -2,7 +2,7 @@
 // A chave fica só no backend; nunca é devolvida.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
-import { synthesizeSpeech, hasElevenLabsKey } from "../_shared/elevenlabs-tts.ts";
+import { synthesizeSpeech, hasElevenLabsKey, resolveSueliVoiceId } from "../_shared/elevenlabs-tts.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -58,12 +58,13 @@ Deno.serve(async (req) => {
   }
 
   if (action === "portal_message") {
-    if (!cfg?.enabled || !cfg?.portal_enabled || !cfg?.voice_id) return json({ error: "Áudio desativado." }, 403);
+    const sueliId = await resolveSueliVoiceId(admin);
+    if (!sueliId) return json({ error: "Voz Sueli não encontrada na ElevenLabs." }, 502);
     const id = String(body?.messageId || "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Mensagem inválida." }, 400);
     const { data: m } = await admin.from("client_messages").select("sender_id, sender_type, content").eq("id", id).maybeSingle();
     if (!m || m.sender_type !== "ia" || (m.sender_id !== ctx.userId && !ctx.isAdmin)) return json({ error: "Mensagem não encontrada." }, 404);
-    const tts = await synthesizeSpeech(String(m.content || "").slice(0, 2500), cfg.voice_id);
+    const tts = await synthesizeSpeech(String(m.content || "").slice(0, 2500), sueliId);
     if (!tts) return json({ error: "Não foi possível gerar o áudio agora." }, 502);
     return audio(tts.base64);
   }
