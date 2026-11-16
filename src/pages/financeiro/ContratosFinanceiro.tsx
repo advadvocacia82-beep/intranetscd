@@ -329,7 +329,17 @@ export default function ContratosFinanceiro() {
                       <TableCell className="text-xs text-right">{fmtBRL(Math.abs(Number(l.valor || 0)))}</TableCell>
                       <TableCell className="text-xs">{isCancelado(l) ? "Cancelado" : isRecebido(l) ? "Recebido" : "Pendente"}</TableCell>
                       <TableCell className="text-xs">{fmtData(l.data_pagamento)}</TableCell>
-                      <TableCell><p className="text-xs">{atribuicoes.get(l.id)?.origem === "manual" ? "Vinculado" : "Automático (cliente + data)"}</p>{atribuicoes.get(l.id)?.origem === "manual" ? <Button size="sm" variant="ghost" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" />Desvincular</Button> : <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => definirVinculo(l.id, aberto.id)}>Confirmar vínculo</Button><Button size="sm" variant="ghost" onClick={() => definirVinculo(l.id, null)}>Não pertence a este contrato</Button></div>}</TableCell>
+                      <TableCell className="min-w-[240px] max-w-[320px]">
+                        <p className="text-xs">{atribuicoes.get(l.id)?.origem === "manual" ? "Vinculado" : "Automático (cliente + data)"}</p>
+                        {atribuicoes.get(l.id)?.origem === "manual" ? (
+                          <Button size="sm" variant="ghost" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => desvincular(l.id)}><Unlink className="w-3.5 h-3.5 mr-1" />Desvincular</Button>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            <Button size="sm" variant="outline" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => definirVinculo(l.id, aberto.id)}>Confirmar vínculo</Button>
+                            <Button size="sm" variant="ghost" className="h-auto whitespace-normal text-left py-1.5 leading-tight" onClick={() => definirVinculo(l.id, null)}>Não pertence a este contrato</Button>
+                          </div>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
