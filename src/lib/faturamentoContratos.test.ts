@@ -60,6 +60,12 @@ describe('precedência e preservação', () => {
     expect([...atribuirLancamentos(rows,[contrato()],[]).keys()]).toEqual(['limite']);
     calc(rows); expect(JSON.stringify(rows)).toBe(before);
   });
+  it('8: contrato encerrado mantém a atribuição e nunca duplica', () => {
+    const cs = [contrato({ valor_total: 6500, status: 'encerrado' })];
+    const rows = [receita('a', 5500, '2026-10-12', true), receita('b', 1000, '2026-11-12', true)];
+    expect(atribuirLancamentos(rows, cs, []).size).toBe(2);
+    expect(calc(rows, cs).kpis).toMatchObject({ contratado: 6500, recebido: 6500, saldo: 0 });
+  });
   it('misto só gera contratado excedente após superar o fixo', () => {
     const cs=[contrato({tipo_honorario:'misto',valor_total:6500,percentual:30})];
     const rows=[receita('entrada',5500,'2026-10-12',true),receita('exito',3000,'2026-11-12',true)];

@@ -31,7 +31,7 @@ export function isRecebido(l: { status: string | null; data_pagamento: string | 
 export function atribuirLancamentos(rows: Array<Omit<LancVinculado, 'id'> & { id: string | null }>, contratos: Contrato[], vinculos: Vinculo[]): Map<string, Atribuicao> {
   const result = new Map<string, Atribuicao>();
   const links = new Map(vinculos.map(v => [v.lancamento_id, v]));
-  const candidatos = contratos.filter(c => c.status === 'ativo' && !c.deleted_at)
+  const candidatos = contratos.filter(c => c.status !== 'cancelado' && !c.deleted_at)
     .sort((a,b) => b.data_contrato.localeCompare(a.data_contrato) || a.id.localeCompare(b.id));
   for (const l of rows) {
     if (!l.id || (l.tipo && l.tipo !== 'receita') || isCancelado(l)) continue;
