@@ -286,7 +286,7 @@ export default function ContratosFinanceiro() {
 
       {/* Detalhe */}
       <Dialog open={!!aberto && !form && !vincularOpen && !excluir} onOpenChange={(o) => { if (!o) setAbertoId(null); }}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
           {aberto && abertoResumo && (
             <>
               <DialogHeader><DialogTitle>{aberto.cliente_nome}</DialogTitle></DialogHeader>
@@ -316,7 +316,7 @@ export default function ContratosFinanceiro() {
                     <TableHead className="text-xs text-right">Valor</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
                     <TableHead className="text-xs">Pagamento</TableHead>
-                    <TableHead>Origem / vínculo</TableHead>
+                    <TableHead className="text-xs min-w-[240px]">Origem / vínculo</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
