@@ -29,6 +29,10 @@ import {
 } from "@/lib/faturamentoContratos";
 
 const fmtData = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
+/** Vencimento crescente; sem vencimento vai para o fim; empate resolvido pela data de pagamento. */
+const porVencimento = (a: LancVinculado, b: LancVinculado) =>
+  (a.data_vencimento || "\uffff").localeCompare(b.data_vencimento || "\uffff") ||
+  (a.data_pagamento || "\uffff").localeCompare(b.data_pagamento || "\uffff");
 const STATUS_LABEL: Record<string, string> = { ativo: "Ativo", encerrado: "Encerrado", cancelado: "Cancelado" };
 
 type Form = { cliente_nome: string; descricao: string; valor_total: string; data_contrato: string; observacoes: string; status: Contrato["status"]; tipo_honorario: "fixo" | "percentual" | "misto"; percentual: string; base_percentual: string };
@@ -92,6 +96,7 @@ export default function ContratosFinanceiro() {
       const a = atribuicoes.get(l.id); if (!a) continue;
       const lista = m.get(a.contrato_id) || []; lista.push(l); m.set(a.contrato_id, lista);
     }
+    for (const lista of m.values()) lista.sort(porVencimento);
     return m;
   }, [lancs, atribuicoes]);
 
