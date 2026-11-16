@@ -103,3 +103,29 @@ export async function synthesizeSpeech(
     return null;
   }
 }
+
+/**
+ * Voz Sueli: usa o código salvo em voice_reply_settings; se vazio, procura na
+ * conta ElevenLabs uma voz com o nome configurado (padrão "Sueli") e salva.
+ */
+// deno-lint-ignore no-explicit-any
+export async function resolveSueliVoiceId(admin: any): Promise<string | null> {
+  try {
+    const { data: cfg } = await admin.from("voice_reply_settings").select("voice_id, voice_name").eq("id", 1).maybeSingle();
+    if (cfg?.voice_id) return cfg.voice_id;
+    const key = getApiKey();
+    if (!key) return null;
+    const r = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } });
+    if (!r.ok) { console.error("[elevenlabs-tts] voices", r.status); return null; }
+    const d = await r.json();
+    const n = String(cfg?.voice_name || "Sueli").toLowerCase();
+    // deno-lint-ignore no-explicit-any
+    const v = (d.voices || []).find((x: any) => String(x.name || "").toLowerCase().includes(n));
+    if (!v?.voice_id) { console.warn("[elevenlabs-tts] voz Sueli não encontrada"); return null; }
+    await admin.from("voice_reply_settings").update({ voice_id: v.voice_id, updated_at: new Date().toISOString() }).eq("id", 1);
+    return v.voice_id;
+  } catch (e) {
+    console.error("[elevenlabs-tts] resolveSueliVoiceId", e);
+    return null;
+  }
+}

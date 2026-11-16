@@ -19,13 +19,11 @@ export function useVozPortalAtiva() {
 
 /** Botão "Ouvir" para respostas do assistente no Portal do Cliente (voz Sueli). */
 export function OuvirRespostaButton({ messageId }: { messageId: string }) {
-  const { data: ativo } = useVozPortalAtiva();
-  const [url, setUrl] = useState<string | null>(null);
+    const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
   const ref = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => { ref.current?.pause(); if (url) URL.revokeObjectURL(url); }, [url]);
-  if (!ativo) return null;
 
   const toggle = async () => {
     if (playing) { ref.current?.pause(); return; }

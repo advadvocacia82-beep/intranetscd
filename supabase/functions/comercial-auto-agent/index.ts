@@ -6,7 +6,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { paramsModelo } from "../_shared/modelo-params.ts";
-import { synthesizeSpeech } from "../_shared/elevenlabs-tts.ts";
+import { synthesizeSpeech, resolveSueliVoiceId } from "../_shared/elevenlabs-tts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -796,25 +796,12 @@ serve(async (req) => {
                 // responde em áudio com a voz clonada. >900 chars ou falha no
                 // TTS → cai para texto (fluxo original).
                 let voiceTts: { dataUri: string } | null = null;
-                // Configuração global "Voz Sueli" (painel admin): modo texto/áudio/ambos.
-                let globalVoiceMode = "texto";
-                let globalVoiceId: string | null = null;
-                try {
-                  const { data: vs } = await supabase
-                    .from("voice_reply_settings")
-                    .select("enabled, whatsapp_mode, voice_id")
-                    .eq("id", 1)
-                    .maybeSingle();
-                  if (vs?.enabled && vs.voice_id) {
-                    globalVoiceMode = vs.whatsapp_mode || "texto";
-                    globalVoiceId = vs.voice_id;
-                  }
-                } catch (e) {
-                  console.error("[comercial-auto-agent] voice settings falhou — mantendo texto", e);
-                }
-                const sendTextToo = globalVoiceMode === "ambos";
-                if (globalVoiceMode !== "texto" && globalVoiceId && reply.length <= 2500) {
-                  voiceTts = await synthesizeSpeech(reply, globalVoiceId);
+                // Regra global: lead mandou ÁUDIO → responde em áudio (voz Sueli);
+                // lead mandou texto → responde em texto. Falha no TTS → texto.
+                const sendTextToo = false;
+                if (msg.message_type === "audio" && reply.length <= 2500) {
+                  const sueliId = await resolveSueliVoiceId(supabase);
+                  if (sueliId) voiceTts = await synthesizeSpeech(reply, sueliId);
                 }
                 if (!voiceTts && msg.message_type === "audio" && reply.length <= 900) {
                   try {
