@@ -1,163 +1,140 @@
-/**
- * Faturamento baseado em CONTRATOS (fin_contratos + fin_contrato_lancamentos).
- * Somente leitura sobre os lançamentos: nada aqui altera fin_lancamentos.
- *
- * Contratado = contratos cadastrados + receitas avulsas sem contrato.
- */
-import { supabase } from "@/integrations/supabase/client";
-import { format } from "date-fns";
-import { normalize, type FinRow, type ClienteFatRow } from "@/lib/faturamentoCliente";
+/** Contract-only accounting. Transactions are read-only. */
+import { supabase } from '@/integrations/supabase/client';
+import { format, subDays } from 'date-fns';
+import { normalize, type FinRow, type ClienteFatRow } from '@/lib/faturamentoCliente';
 
 export type Contrato = {
-  id: string;
-  cliente_nome: string;
-  cliente_advbox_id: number | null;
-  descricao: string | null;
-  valor_total: number;
-  data_contrato: string;
-  status: "ativo" | "encerrado" | "cancelado";
-  observacoes: string | null;
-  deleted_at: string | null;
+  id: string; cliente_nome: string; cliente_advbox_id: number | null; descricao: string | null;
+  valor_total: number | null; data_contrato: string; status: 'ativo' | 'encerrado' | 'cancelado';
+  observacoes: string | null; deleted_at: string | null;
+  tipo_honorario?: 'fixo' | 'percentual' | 'misto'; percentual?: number | null; base_percentual?: string | null;
 };
-
 export type LancVinculado = {
-  id: string;
-  descricao: string | null;
-  valor: number | null;
-  status: string | null;
-  data_vencimento: string | null;
-  data_pagamento: string | null;
-  cliente_nome: string | null;
-  deleted_at?: string | null;
+  id: string; descricao: string | null; valor: number | null; status: string | null;
+  data_vencimento: string | null; data_pagamento: string | null; cliente_nome: string | null;
+  deleted_at?: string | null; tipo?: string | null;
 };
-
-export type Vinculo = { contrato_id: string; lancamento_id: string };
-
-const todayISO = () => format(new Date(), "yyyy-MM-dd");
-
+export type Vinculo = { contrato_id: string | null; lancamento_id: string; modo?: 'manual' | 'excluido' };
+export type Atribuicao = { contrato_id: string; origem: 'manual' | 'automatico' };
+export const todayISO = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date());
+export const normalizarCliente = (s: string | null) => normalize(s).replace(/\s+/g, ' ').toUpperCase();
+const dataLanc = (l: { data_pagamento: string | null; data_vencimento: string | null }) => (l.data_pagamento || l.data_vencimento)?.slice(0, 10) || null;
+const valor = (l: { valor: number | null }) => Math.round(Math.abs(Number(l.valor || 0)) * 100);
+export const valorFixo = (c: Pick<Contrato, 'valor_total' | 'tipo_honorario'>) => c.tipo_honorario === 'percentual' ? 0 : Number(c.valor_total || 0);
 export function isCancelado(l: { status: string | null; deleted_at?: string | null }) {
-  if (l.deleted_at) return true;
-  const s = normalize(l.status);
-  return s === "cancelado" || s === "estornado" || s === "cancelled" || s === "canceled" || s === "deleted" || s === "refunded";
+  return !!l.deleted_at || ['cancelado', 'estornado', 'cancelled', 'canceled', 'deleted', 'refunded'].includes(normalize(l.status));
 }
-
 export function isRecebido(l: { status: string | null; data_pagamento: string | null; deleted_at?: string | null }) {
-  if (isCancelado(l)) return false;
-  if (l.data_pagamento) return true;
-  const s = normalize(l.status);
-  return ["pago", "recebido", "received", "confirmed", "received_in_cash"].includes(s);
+  return !isCancelado(l) && (!!l.data_pagamento || ['pago','recebido','received','confirmed','received_in_cash'].includes(normalize(l.status)));
 }
-
-export type ResumoContrato = {
-  contratado: number; recebido: number; saldo: number; emAtraso: number;
-  somaVinculados: number; qtd: number;
-};
-
-export function resumoContrato(c: Pick<Contrato, "valor_total" | "status" | "deleted_at">, lancs: LancVinculado[], hoje = todayISO()): ResumoContrato {
-  const ativos = lancs.filter((l) => !isCancelado(l));
-  const recebido = ativos.filter(isRecebido).reduce((a, l) => a + Math.abs(Number(l.valor || 0)), 0);
-  const emAtraso = ativos
-    .filter((l) => !isRecebido(l) && l.data_vencimento && l.data_vencimento < hoje)
-    .reduce((a, l) => a + Math.abs(Number(l.valor || 0)), 0);
-  const somaVinculados = ativos.reduce((a, l) => a + Math.abs(Number(l.valor || 0)), 0);
-  if (c.status === "cancelado" || c.deleted_at) {
-    return { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0, somaVinculados, qtd: lancs.length };
+/** One assignment, before filtering any report period. Manual overrides always win. */
+export function atribuirLancamentos(rows: Array<Omit<LancVinculado, 'id'> & { id: string | null }>, contratos: Contrato[], vinculos: Vinculo[]): Map<string, Atribuicao> {
+  const result = new Map<string, Atribuicao>();
+  const links = new Map(vinculos.map(v => [v.lancamento_id, v]));
+  const candidatos = contratos.filter(c => c.status === 'ativo' && !c.deleted_at)
+    .sort((a,b) => b.data_contrato.localeCompare(a.data_contrato) || a.id.localeCompare(b.id));
+  for (const l of rows) {
+    if (!l.id || (l.tipo && l.tipo !== 'receita') || isCancelado(l)) continue;
+    const link = links.get(l.id);
+    if (link) {
+      if (link.modo !== 'excluido' && link.contrato_id) result.set(l.id, { contrato_id: link.contrato_id, origem: 'manual' });
+      continue;
+    }
+    const d = dataLanc(l), nome = normalizarCliente(l.cliente_nome);
+    if (!d || !nome) continue;
+    const c = candidatos.find(c => normalizarCliente(c.cliente_nome) === nome && format(subDays(new Date(`${c.data_contrato}T12:00:00`), 30), 'yyyy-MM-dd') <= d);
+    if (c) result.set(l.id, { contrato_id: c.id, origem: 'automatico' });
   }
-  const contratado = Number(c.valor_total || 0);
-  return { contratado, recebido, saldo: Math.max(contratado - recebido, 0), emAtraso, somaVinculados, qtd: lancs.length };
+  return result;
 }
-
-/* ------------------------- Faturamento por cliente ------------------------- */
-
+export type ResumoContrato = { contratado: number; recebido: number; saldo: number; emAtraso: number; somaVinculados: number; qtd: number };
+export function resumoContrato(c: Pick<Contrato, 'valor_total' | 'tipo_honorario' | 'status' | 'deleted_at'>, lancs: LancVinculado[], hoje = todayISO()): ResumoContrato {
+  const ativos = lancs.filter(l => !isCancelado(l));
+  const somaVinculados = ativos.reduce((a,l) => a + valor(l), 0) / 100;
+  const recebido = ativos.filter(isRecebido).reduce((a,l) => a + valor(l), 0) / 100;
+  const emAtraso = ativos.filter(l => !isRecebido(l) && l.data_vencimento && l.data_vencimento < hoje).reduce((a,l) => a + valor(l), 0) / 100;
+  if (c.deleted_at || c.status === 'cancelado') return { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0, somaVinculados, qtd: ativos.length };
+  const contratado = Math.max(valorFixo(c), somaVinculados);
+  return { contratado, recebido, saldo: Math.max(contratado - recebido, 0), emAtraso, somaVinculados, qtd: ativos.length };
+}
+export function contarExitoIndefinido(contratos: Contrato[], rows: Array<Omit<LancVinculado, 'id'> & { id: string | null }>, vinculos: Vinculo[]) {
+  const atribuicoes = atribuirLancamentos(rows, contratos, vinculos);
+  const definidos = new Set(Array.from(atribuicoes.values()).map(a => a.contrato_id));
+  return contratos.filter(c => !c.deleted_at && c.status !== 'cancelado' && c.tipo_honorario === 'percentual' && !definidos.has(c.id)).length;
+}
 export type KPIsContratos = { contratado: number; recebido: number; saldo: number; emAtraso: number };
-
-export function aggregateComContratos(
-  rows: FinRow[],
-  centrosMap: Record<string, string>,
-  contratos: Contrato[],
-  vinculos: Vinculo[],
-  opts: { start: Date; end: Date; search?: string; hoje?: string },
-): { linhas: ClienteFatRow[]; kpis: KPIsContratos } {
-  const startStr = format(opts.start, "yyyy-MM-dd");
-  const endStr = format(opts.end, "yyyy-MM-dd");
-  const hoje = opts.hoje || todayISO();
-  const q = normalize(opts.search || "");
-  const vinculados = new Set(vinculos.map((v) => v.lancamento_id));
-  const inRange = (d: string | null) => !d || (d >= startStr && d <= endStr);
+export type EventoContratado = { cliente: string; data: string; centavos: number };
+export function eventosContratados(rows: FinRow[], contratos: Contrato[], vinculos: Vinculo[]): EventoContratado[] {
+  const atribuicoes = atribuirLancamentos(rows, contratos, vinculos);
+  const eventos: EventoContratado[] = [];
+  const acumulados = new Map<string, number>();
+  const contratosMap = new Map(contratos.map(c => [c.id, c]));
+  for (const c of contratos) {
+    if (c.deleted_at || c.status === 'cancelado') continue;
+    const fixo = Math.round(valorFixo(c) * 100);
+    if (fixo) eventos.push({ cliente: c.cliente_nome, data: c.data_contrato, centavos: fixo });
+  }
+  const receitas = rows.filter(r => r.tipo === 'receita' && !isCancelado(r)).slice()
+    .sort((a,b) => (dataLanc(a) || '').localeCompare(dataLanc(b) || '') || (a.id || '').localeCompare(b.id || ''));
+  for (const r of receitas) {
+    const a = r.id ? atribuicoes.get(r.id) : undefined;
+    const d = dataLanc(r);
+    if (!a) { if (d) eventos.push({ cliente: r.cliente_nome || '', data: d, centavos: valor(r) }); continue; }
+    const c = contratosMap.get(a.contrato_id);
+    if (!c || c.deleted_at || c.status === 'cancelado') continue;
+    const antes = acumulados.get(c.id) || 0, depois = antes + valor(r), fixo = Math.round(valorFixo(c) * 100);
+    acumulados.set(c.id, depois);
+    const excedente = Math.max(depois - fixo, 0) - Math.max(antes - fixo, 0);
+    if (d && excedente) eventos.push({ cliente: c.cliente_nome, data: d, centavos: excedente });
+  }
+  return eventos;
+}
+export function aggregateComContratos(rows: FinRow[], centrosMap: Record<string,string>, contratos: Contrato[], vinculos: Vinculo[], opts: { start: Date; end: Date; search?: string; hoje?: string }): { linhas: ClienteFatRow[]; kpis: KPIsContratos } {
+  const start = format(opts.start, 'yyyy-MM-dd'), end = format(opts.end, 'yyyy-MM-dd'), hoje = opts.hoje || todayISO();
+  const inRange = (d: string | null) => !!d && d.slice(0,10) >= start && d.slice(0,10) <= end;
+  const q = normalizarCliente(opts.search || '');
   const map = new Map<string, ClienteFatRow>();
   const get = (nome: string) => {
-    const key = normalize(nome);
-    if (!map.has(key)) map.set(key, { cliente: nome, contratado: 0, recebido: 0, aReceber: 0, emAtraso: 0, despesas: 0, lucro: 0, parcelas: 0 });
-    return map.get(key)!;
+    const key = normalizarCliente(nome);
+    let row = map.get(key);
+    if (!row) { row = { cliente: nome.trim(), contratado: 0, recebido: 0, aReceber: 0, emAtraso: 0, despesas: 0, lucro: 0, parcelas: 0 }; map.set(key,row); }
+    return row;
   };
-
-  for (const c of contratos) {
-    if (c.deleted_at || c.status === "cancelado") continue;
-    const nome = (c.cliente_nome || "").trim();
-    if (!nome || (q && !normalize(nome).includes(q))) continue;
-    if (!inRange(c.data_contrato)) continue;
-    get(nome).contratado += Number(c.valor_total || 0);
-  }
-
+  const aceita = (nome: string) => !!nome.trim() && (!q || normalizarCliente(nome).includes(q));
+  for (const e of eventosContratados(rows, contratos, vinculos)) if (aceita(e.cliente) && inRange(e.data)) get(e.cliente).contratado += e.centavos / 100;
+  const atribuicoes = atribuirLancamentos(rows, contratos, vinculos);
+  const cm = new Map(contratos.map(c => [c.id,c]));
   for (const r of rows) {
-    const nome = (r.cliente_nome || "").trim();
-    if (!nome || (q && !normalize(nome).includes(q))) continue;
-    const v = Math.abs(Number(r.valor || 0));
-    if (v <= 0) continue;
-    if (r.tipo === "receita") {
+    const a = r.id ? atribuicoes.get(r.id) : undefined;
+    const nome = (a ? cm.get(a.contrato_id)?.cliente_nome : r.cliente_nome) || '';
+    if (!aceita(nome) || valor(r) <= 0) continue;
+    const v = valor(r) / 100;
+    if (r.tipo === 'receita') {
       if (isCancelado(r)) continue;
-      const recebido = isRecebido(r);
-      const linked = !!r.id && vinculados.has(r.id);
-      if (!linked && inRange(r.data_pagamento || r.data_vencimento)) {
-        const agg = get(nome);
-        agg.contratado += v;
-        agg.parcelas += 1;
-      }
-      if (recebido) {
-        if (r.data_pagamento ? inRange(r.data_pagamento) : inRange(r.data_vencimento)) get(nome).recebido += v;
-      } else if (r.data_vencimento && r.data_vencimento < hoje && inRange(r.data_vencimento)) {
-        get(nome).emAtraso += v;
-      }
-    } else if (r.tipo === "despesa") {
-      const ccNome = (r.centro_custo_id && centrosMap[r.centro_custo_id]) || "";
-      if (!ccNome || normalize(ccNome) !== normalize(nome)) continue;
-      if (!inRange(r.data_pagamento || r.data_vencimento)) continue;
-      get(nome).despesas += v;
+      if (inRange(dataLanc(r))) get(nome).parcelas++;
+      if (isRecebido(r)) { if (inRange(r.data_pagamento)) get(nome).recebido += v; }
+      else if (r.data_vencimento && r.data_vencimento < hoje && inRange(r.data_vencimento)) get(nome).emAtraso += v;
+    } else if (r.tipo === 'despesa') {
+      const cc = (r.centro_custo_id && centrosMap[r.centro_custo_id]) || '';
+      if (cc && normalize(cc) === normalize(nome) && inRange(dataLanc(r))) get(nome).despesas += v;
     }
   }
-
-  const linhas = Array.from(map.values())
-    .map((c) => ({ ...c, aReceber: Math.max(c.contratado - c.recebido, 0), lucro: c.recebido - c.despesas }))
-    .filter((c) => c.contratado > 0 || c.recebido > 0)
-    .sort((a, b) => b.contratado - a.contratado);
-
-  const contratado = linhas.reduce((a, b) => a + b.contratado, 0);
-  const recebido = linhas.reduce((a, b) => a + b.recebido, 0);
-  const emAtraso = linhas.reduce((a, b) => a + b.emAtraso, 0);
-  return { linhas, kpis: { contratado, recebido, saldo: Math.max(contratado - recebido, 0), emAtraso } };
+  const linhas = Array.from(map.values()).map(c => ({ ...c, aReceber: Math.max(c.contratado - c.recebido, 0), lucro: c.recebido - c.despesas }))
+    .filter(c => c.contratado > 0 || c.recebido > 0 || c.emAtraso > 0).sort((a,b) => b.contratado - a.contratado);
+  const contratado = linhas.reduce((a,c) => a+c.contratado,0), recebido = linhas.reduce((a,c) => a+c.recebido,0), emAtraso = linhas.reduce((a,c) => a+c.emAtraso,0);
+  return { linhas, kpis: { contratado, recebido, saldo: Math.max(contratado-recebido,0), emAtraso } };
 }
-
-/* --------------------------------- Fetch --------------------------------- */
-
 export async function fetchContratosEVinculos(): Promise<{ contratos: Contrato[]; vinculos: Vinculo[] }> {
-  const [c, v] = await Promise.all([
-    (supabase as any).from("fin_contratos").select("*").is("deleted_at", null).order("data_contrato", { ascending: false }),
-    (supabase as any).from("fin_contrato_lancamentos").select("contrato_id,lancamento_id"),
-  ]);
-  if (c.error) throw c.error;
-  if (v.error) throw v.error;
+  const [c,v] = await Promise.all([supabase.from('fin_contratos').select('*').is('deleted_at',null).order('data_contrato',{ascending:false}), supabase.from('fin_contrato_lancamentos').select('contrato_id,lancamento_id,modo')]);
+  if (c.error) throw c.error; if (v.error) throw v.error;
   return { contratos: (c.data || []) as Contrato[], vinculos: (v.data || []) as Vinculo[] };
 }
-
-export async function fetchLancamentosPorIds(ids: string[]): Promise<LancVinculado[]> {
+export async function fetchReceitasContratos(): Promise<LancVinculado[]> {
   const out: LancVinculado[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await (supabase as any)
-      .from("fin_lancamentos")
-      .select("id,descricao,valor,status,data_vencimento,data_pagamento,cliente_nome,deleted_at")
-      .in("id", ids.slice(i, i + 200));
+  for (let from = 0; ; from += 1000) {
+    const {data,error} = await supabase.from('fin_lancamentos').select('id,tipo,descricao,valor,status,data_vencimento,data_pagamento,cliente_nome,deleted_at').eq('tipo','receita').is('deleted_at',null).order('id').range(from,from+999);
     if (error) throw error;
-    out.push(...(data || []));
+    out.push(...(data || [])); if ((data || []).length < 1000) break;
   }
   return out;
 }

@@ -169,6 +169,13 @@
       "when": 1794407797037,
       "tag": "0023_avaliacoes_nome_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794808252008,
+      "tag": "0024_contratos_atribuicao_honorarios",
+      "breakpoints": true
     }
   ]
 }
