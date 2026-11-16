@@ -1,3 +1,4 @@
+import { OuvirRespostaButton } from "@/components/voz/OuvirRespostaButton";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -164,6 +165,7 @@ export default function PortalMensagens() {
                     <p className="mb-1 text-[10px] font-semibold text-muted-foreground">Escritório</p>
                   )}
                   <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+{isIA && <OuvirRespostaButton messageId={msg.id} />}
                   <p
                     className={`mt-1 text-[10px] ${
                       isMe ? "text-primary-foreground/70" : "text-muted-foreground"

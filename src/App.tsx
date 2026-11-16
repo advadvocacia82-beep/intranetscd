@@ -199,6 +199,7 @@ import IntegracaoSGP from "@/pages/admin/IntegracaoSGP";
 import ConfigTarefas from "@/pages/admin/ConfigTarefas";
 import HistoricoUso from "@/pages/admin/HistoricoUso";
 import CustosIA from "@/pages/admin/CustosIA";
+import VozSueli from "@/pages/admin/VozSueli";
 import BackupRecuperacao from "@/pages/admin/BackupRecuperacao";
 import ConfiguracaoSistema from "@/pages/admin/ConfiguracaoSistema";
 import ProdutividadeUsuarios from "@/pages/admin/ProdutividadeUsuarios";
@@ -537,6 +538,7 @@ const App = () => (
                 <Route path="/admin/lgpd" element={<LgpdAdmin />} />
                 <Route path="/admin/historico-uso" element={<HistoricoUso />} />
                 <Route path="/admin/custos-ia" element={<CustosIA />} />
+                <Route path="/admin/voz-sueli" element={<VozSueli />} />
                 <Route path="/admin/backup" element={<BackupRecuperacao />} />
                 <Route path="/admin/configuracao-sistema" element={<ConfiguracaoSistema />} />
                 <Route path="/admin/produtividade" element={<ProdutividadeUsuarios />} />
