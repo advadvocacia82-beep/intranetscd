@@ -70,6 +70,9 @@ export default function VinculoManualColaboradores({ colaboradores }: { colabora
                   <SelectTrigger className="h-9 text-sm" aria-label={`Usuário da Intranet para ${c.nome}`}><SelectValue /></SelectTrigger>
                   <SelectContent className="max-h-72">
                     <SelectItem value={SEM}>— Sem vínculo —</SelectItem>
+                    {c.intranet_user_id && !nomePerfil.has(c.intranet_user_id) && (
+                      <SelectItem value={c.intranet_user_id}>Usuário atual (não aprovado ou inativo)</SelectItem>
+                    )}
                     {perfis.map((p: any) => <SelectItem key={p.user_id} value={p.user_id}>{p.full_name}</SelectItem>)}
                   </SelectContent>
                 </Select>
