@@ -54,7 +54,17 @@ export function useColaboradoresAdvbox() {
         .select("*")
         .order("nome");
       if (error) throw error;
-      return (data || []) as unknown as ColaboradorAdvbox[];
+      const full = (data || []) as unknown as ColaboradorAdvbox[];
+      // Usuários sem perfil de acesso só leem o próprio registro: completa a lista
+      // com nomes/vínculos (sem telefone, e-mail ou CPF) para todos os menus jurídicos.
+      if (full.length > 1) return full;
+      const { data: basico, error: e2 } = await supabase.rpc("colaboradores_advbox_basico");
+      if (e2 || !basico || basico.length <= full.length) return full;
+      const proprio = new Map(full.map((c) => [c.id, c]));
+      return (basico as any[]).map((b) => proprio.get(b.id) ?? ({
+        email: null, whatsapp: null, cpf: null, advbox_vinculo_origem: null, vinculo_origem: null,
+        whatsapp_origem: null, last_sync_at: null, receber_alertas: false, created_at: "", updated_at: "", ...b,
+      } as ColaboradorAdvbox));
     },
   });
 }

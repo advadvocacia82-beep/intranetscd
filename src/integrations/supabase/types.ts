@@ -18655,6 +18655,21 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      colaboradores_advbox_basico: {
+        Args: never
+        Returns: {
+          advbox_ativo: boolean
+          advbox_user_id: number
+          ativo: boolean
+          cargo: string
+          id: string
+          intranet_ativo: boolean
+          intranet_user_id: string
+          nome: string
+          setor: string
+          vinculo_confirmado: boolean
+        }[]
+      }
       dashboard_principal: { Args: { p_days?: number }; Returns: Json }
       detectar_tipo_recebimento: {
         Args: { _categoria: string; _descricao: string }
