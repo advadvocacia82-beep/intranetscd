@@ -121,19 +121,19 @@ export default function JuridicoPrazos() {
   }, [lawsuitsRaw]);
 
   // Unique responsáveis
+  // Somente colaboradores ativos no ADVBox
+  const normNome = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
   const responsaveis = useMemo(() => {
     const set = new Set<string>();
-    prazos.forEach((p) => {
-      if (p.responsible) p.responsible.split(",").forEach((r) => set.add(r.trim()));
-    });
-    return Array.from(set).sort();
-  }, [prazos]);
+    colaboradores.forEach((c) => { if (c.ativo && c.advbox_ativo && c.nome && !/SUPORTE/i.test(c.nome) && !/@suporteadvbox/i.test(c.email || "")) set.add(c.nome.trim()); });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [colaboradores]);
 
   // Filter
   const filtered = useMemo(() => {
     return prazos.filter((p) => {
       if (filterStatus !== "all" && p.statusPrazo !== filterStatus) return false;
-      if (filterResponsavel !== "all" && !p.responsible.toLowerCase().includes(filterResponsavel.toLowerCase())) return false;
+      if (filterResponsavel !== "all" && !(p.responsible || "").split(/[,;/]+/).some((r) => normNome(r) === normNome(filterResponsavel))) return false;
       if (filterCliente && !p.customers.toLowerCase().includes(filterCliente.toLowerCase())) return false;
       if (search) {
         const q = search.toLowerCase();
