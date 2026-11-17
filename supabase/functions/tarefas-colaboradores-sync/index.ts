@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
     const idsAtuais: number[] = [];
     const detalhes: Record<string, unknown>[] = [];
     let atualizados = 0, criados = 0;
-    const porCriterio: Record<string, number> = { id: 0, email: 0, cpf: 0, telefone: 0, nome: 0, sem_vinculo: 0 };
+    const porCriterio: Record<string, number> = { manual: 0, id: 0, email: 0, cpf: 0, telefone: 0, nome: 0, sem_vinculo: 0 };
     let telIntranet = 0, telAdvbox = 0, telInvalido = 0, semTel = 0;
 
     for (const u of advUsers) {
@@ -163,11 +163,13 @@ Deno.serve(async (req) => {
 
       // ── cascata de vínculo ──
       let prof: Prof | undefined;
-      let criterio: CritVinculo = null;
+      let criterio: CritVinculo | "manual" = null;
 
-      if (!reprocessar && existente?.vinculo_confirmado && existente?.intranet_user_id) {
+      // Vínculo manual feito pelo admin nunca é sobrescrito, nem no reprocessamento.
+      const manual = existente?.vinculo_origem === "manual" && existente?.intranet_user_id;
+      if ((manual || !reprocessar) && existente?.vinculo_confirmado && existente?.intranet_user_id) {
         prof = profById.get(existente.intranet_user_id as string);
-        if (prof) criterio = "id";
+        if (prof) criterio = manual ? "manual" : "id";
       }
       if (!prof && emailLc && profByEmail.has(emailLc)) {
         prof = profByEmail.get(emailLc); criterio = "email";

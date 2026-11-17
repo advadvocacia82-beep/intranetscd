@@ -29,6 +29,11 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { useProfile } from "@/hooks/useProfile";
 import { UserCheck, ListFilter, Activity } from "lucide-react";
 import RelatorioTarefasDialog from "@/components/juridico/RelatorioTarefasDialog";
+import ResponsaveisMultiSelect from "@/components/juridico/ResponsaveisMultiSelect";
+import VinculoManualColaboradores from "@/components/juridico/VinculoManualColaboradores";
+import { aplicarFiltros, contarIndicadores, estaAtrasada, filtrosAtivos, FILTROS_PADRAO, type Filtros } from "@/lib/tarefas/filtros";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import {
   prepararTarefas,
   montarRelatorioIndividual,
@@ -72,6 +77,7 @@ type Task = {
   start: Date | null;
   deadline: Date | null;
   status: string;
+  origem: "advbox" | "interna";
 };
 
 /* ── helpers ── */
@@ -215,6 +221,39 @@ function useCachedTasks() {
   });
 }
 
+/* ── hook: tarefas internas da Intranet ── */
+function useTarefasInternas() {
+  return useQuery({
+    queryKey: ["tarefas-internas-lista"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tarefas_processuais" as any)
+        .select("id, titulo, descricao, responsavel_id, status, prazo, created_at")
+        .limit(2000);
+      if (error) { console.error("[Tarefas] internas:", error.message); return []; }
+      return (data || []) as any[];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
+/* ── hook: última sincronização das tarefas com o ADVBox ── */
+function useUltimaSync() {
+  return useQuery({
+    queryKey: ["advbox-tarefas-ultima-sync"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("advbox_sync_runs" as any)
+        .select("started_at, finished_at, status, error_message, records_synced")
+        .eq("function_name", "advbox-tarefas-cache-sync")
+        .order("started_at", { ascending: false })
+        .limit(1);
+      return ((data || [])[0] ?? null) as any;
+    },
+    staleTime: 60_000,
+  });
+}
+
 /* ── main component ── */
 export default function JuridicoTarefas() {
   const qc = useQueryClient();
@@ -224,9 +263,9 @@ export default function JuridicoTarefas() {
   const [tab, setTab] = useState("tarefas");
   const [relatorioOpen, setRelatorioOpen] = useState(false);
   const [scopeMine, setScopeMine] = useState(true); // user comum sempre true
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
-  const [respFilter, setRespFilter] = useState("all");
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_PADRAO);
+  const [resps, setResps] = useState<number[]>([]);
+  const setF = (patch: Partial<Filtros>) => { setFiltros((f) => ({ ...f, ...patch })); setPage(0); };
   const [page, setPage] = useState(0);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -268,6 +307,8 @@ export default function JuridicoTarefas() {
   const syncColab = useSyncColaboradoresAdvbox();
 
   const { data: cachedData = [], isLoading } = useCachedTasks();
+  const { data: internasData = [] } = useTarefasInternas();
+  const { data: ultimaSync } = useUltimaSync();
 
   // Load existing report config
   useEffect(() => {
@@ -307,6 +348,7 @@ export default function JuridicoTarefas() {
       start: toDate(item.start),
       deadline: toDate(item.date_deadline),
       status: txt(item.status),
+      origem: "advbox" as const,
     })),
   [cachedData]);
 
@@ -340,14 +382,26 @@ export default function JuridicoTarefas() {
     () => new Set(activeColabs.map((c) => norm(c.nome || "")).filter(Boolean)),
     [activeColabs],
   );
+  const tarefasInternas = useMemo<Task[]>(() => internasData.map((r: any) => {
+    const c = colaboradores.find((x) => x.intranet_user_id === r.responsavel_id);
+    return {
+      id: `int-${r.id}`, advboxTaskId: "", task: txt(r.titulo), comments: txt(r.descricao),
+      customer: "", process: "", responsible: c?.nome || "", responsibleIds: c?.advbox_user_id ? [Number(c.advbox_user_id)] : [],
+      author: "", local: "", created: toDate(r.created_at), start: null,
+      deadline: r.prazo ? new Date(`${r.prazo}T12:00:00`) : null,
+      status: r.status === "concluida" || r.status === "cancelada" ? "completed" : "pending",
+      origem: "interna" as const,
+    };
+  }), [internasData, colaboradores]);
+
   const validTasks = useMemo(() => {
-    if (colaboradores.length === 0) return allTasks; // ainda sem sincronização
-    return allTasks.filter((t) => {
+    if (colaboradores.length === 0) return [...allTasks, ...tarefasInternas]; // ainda sem sincronização
+    return [...tarefasInternas, ...allTasks.filter((t) => {
       if (t.responsibleIds.length > 0) return t.responsibleIds.some((id) => idsValidos.has(id));
       if (!t.responsible) return false;
       return t.responsible.split(/[,;/]+/).some((part) => nomesAtivos.has(norm(part)));
-    });
-  }, [allTasks, nomesAtivos, idsValidos, colaboradores.length]);
+    })];
+  }, [allTasks, tarefasInternas, nomesAtivos, idsValidos, colaboradores.length]);
 
 
   /* identify user's own collaborator record (Intranet ↔ ADVBOX) */
@@ -368,57 +422,30 @@ export default function JuridicoTarefas() {
   const effectiveScopeMine = isAdmin ? scopeMine : true;
   const myName = myColab?.nome || profile?.full_name || "";
 
+  /* escopo (minhas / responsáveis escolhidos) */
+  const escopo = useMemo(() => validTasks.filter((t) => {
+    if (effectiveScopeMine) return myColab ? taskBelongsTo(t, myColab) : !!(myName && matchesColab(t.responsible, myName));
+    if (resps.length > 0) return resps.some((id) => taskBelongsTo(t, colabPorAdvId.get(id)));
+    return true;
+  }), [validTasks, effectiveScopeMine, myColab, myName, resps, taskBelongsTo, matchesColab, colabPorAdvId]);
+
   /* filter */
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return validTasks
-      .filter((t) => {
-        if (effectiveScopeMine) {
-          if (myColab ? !taskBelongsTo(t, myColab) : !(myName && matchesColab(t.responsible, myName))) return false;
-        }
-        if (status === "pending" && t.status !== "pending") return false;
-        if (status === "completed" && t.status !== "completed") return false;
-        if (status === "overdue" && !dlMeta(t.deadline).overdue) return false;
-        if (status === "today") {
-          const d = t.deadline; if (!d) return false;
-          if (differenceInCalendarDays(d, new Date()) !== 0) return false;
-        }
-        if (status === "next7") {
-          const d = t.deadline; if (!d) return false;
-          const diff = differenceInCalendarDays(d, new Date());
-          if (diff < 0 || diff > 7) return false;
-        }
-        if (status === "no_deadline" && t.deadline) return false;
-        if (!effectiveScopeMine && respFilter !== "all" && !taskBelongsTo(t, colabPorAdvId.get(Number(respFilter)))) return false;
-        if (q && ![t.task, t.customer, t.process, t.responsible].join(" ").toLowerCase().includes(q)) return false;
-        return true;
-      })
-      .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0));
-  }, [validTasks, search, status, respFilter, matchesColab, taskBelongsTo, colabPorAdvId, myColab, effectiveScopeMine, myName]);
+  const filtered = useMemo(() =>
+    aplicarFiltros(escopo, filtros)
+      .sort((a, b) => (b.created?.getTime() ?? b.start?.getTime() ?? 0) - (a.created?.getTime() ?? a.start?.getTime() ?? 0)),
+  [escopo, filtros]);
 
   /* pagination */
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pageItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
-  /* metrics — base respects scoping */
-  const baseForMetrics = useMemo(() => {
-    let base = validTasks;
-    if (effectiveScopeMine && (myColab || myName)) base = base.filter((t) => (myColab ? taskBelongsTo(t, myColab) : matchesColab(t.responsible, myName)));
-    else if (respFilter !== "all") base = base.filter((t) => taskBelongsTo(t, colabPorAdvId.get(Number(respFilter))));
-    return base;
-  }, [validTasks, respFilter, matchesColab, taskBelongsTo, colabPorAdvId, myColab, effectiveScopeMine, myName]);
-  const total = baseForMetrics.length;
-  const pending = baseForMetrics.filter((t) => t.status === "pending").length;
-  const overdue = baseForMetrics.filter((t) => dlMeta(t.deadline).overdue).length;
-  const completed = baseForMetrics.filter((t) => t.status === "completed").length;
-  const today = baseForMetrics.filter((t) => t.deadline && differenceInCalendarDays(t.deadline, new Date()) === 0).length;
-  const next7 = baseForMetrics.filter((t) => {
-    if (!t.deadline) return false;
-    const d = differenceInCalendarDays(t.deadline, new Date());
-    return d >= 0 && d <= 7;
-  }).length;
-  const semPrazo = baseForMetrics.filter((t) => !t.deadline).length;
+  /* indicadores: seguem todos os filtros, exceto data e status (que os próprios cartões escolhem) */
+  const ind = useMemo(() => contarIndicadores(aplicarFiltros(escopo, filtros, new Date(), { data: true, status: true })), [escopo, filtros]);
+  const total = ind.total;
+  const nAtivos = filtrosAtivos(filtros, effectiveScopeMine ? 0 : resps.length);
+  const limparFiltros = () => { setFiltros(FILTROS_PADRAO); setResps([]); setPage(0); };
+  const opcoesResp = useMemo(() => activeColabs.filter((c) => c.advbox_user_id && c.nome).map((c) => ({ id: Number(c.advbox_user_id), nome: c.nome as string })), [activeColabs]);
 
   /* sync via edge function */
   const syncFromAdvbox = useCallback(async () => {
@@ -438,6 +465,7 @@ export default function JuridicoTarefas() {
         throw new Error(`[${ctxStatus ?? "?"}] ${error.message}${ctxBody ? ` — ${ctxBody}` : ""}`);
       }
       await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
+      qc.invalidateQueries({ queryKey: ["advbox-tarefas-ultima-sync"] });
       const d: any = data || {};
       const parts: string[] = [];
       if (d.users_found !== undefined) parts.push(`${d.users_found} usuários`);
@@ -446,10 +474,12 @@ export default function JuridicoTarefas() {
       if (d.tasks_found !== undefined) parts.push(`${d.tasks_found} tarefas`);
       if (d.tasks_linked !== undefined) parts.push(`${d.tasks_linked} vinculadas`);
       if (d.tasks_ignored !== undefined) parts.push(`${d.tasks_ignored} ignoradas`);
+      if (d.tasks_completed) parts.push(`${d.tasks_completed} concluídas no ADVBOX`);
       if (d.errors !== undefined) parts.push(`${d.errors} erros`);
       toast.success(parts.length ? `Sincronização: ${parts.join(" · ")}` : "Sincronização concluída");
     } catch (e: any) {
       console.error("[Tarefas] sync error:", e);
+      qc.invalidateQueries({ queryKey: ["advbox-tarefas-ultima-sync"] });
       toast.error(e.message || "Erro na sincronização");
     } finally {
       setSyncing(false);
@@ -1083,54 +1113,107 @@ export default function JuridicoTarefas() {
             )}
           </div>
 
-          {/* metrics row — clicáveis filtram a tabela */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <Metric label="Total" value={total} icon={<CheckSquare className="h-4 w-4 text-primary" />} active={status === "all"} onClick={() => { setStatus("all"); setPage(0); }} />
-            <Metric label="Pendentes" value={pending} icon={<Clock3 className="h-4 w-4 text-primary" />} active={status === "pending"} onClick={() => { setStatus("pending"); setPage(0); }} />
-            <Metric label="Atrasadas" value={overdue} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} active={status === "overdue"} onClick={() => { setStatus("overdue"); setPage(0); }} />
-            <Metric label="Hoje" value={today} icon={<Calendar className="h-4 w-4 text-primary" />} active={status === "today"} onClick={() => { setStatus("today"); setPage(0); }} />
-            <Metric label="7 dias" value={next7} icon={<Timer className="h-4 w-4 text-primary" />} active={status === "next7"} onClick={() => { setStatus("next7"); setPage(0); }} />
-            <Metric label="Sem prazo" value={semPrazo} icon={<ListFilter className="h-4 w-4 text-muted-foreground" />} active={status === "no_deadline"} onClick={() => { setStatus("no_deadline"); setPage(0); }} />
+          {/* última sincronização */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <RefreshCw className="h-3 w-3" />
+              {ultimaSync?.started_at
+                ? <>Última sincronização com o ADVBOX: <b className="text-foreground">{format(new Date(ultimaSync.started_at), "dd/MM/yyyy 'às' HH:mm")}</b> ({formatDistanceToNow(new Date(ultimaSync.started_at), { locale: ptBR, addSuffix: true })})</>
+                : "Ainda sem registro de sincronização"}
+            </span>
+            {ultimaSync?.status === "success" && <Badge variant="outline" className="text-[10px]">Completa</Badge>}
+            {ultimaSync?.status === "partial" && <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">Parcial</Badge>}
+            {ultimaSync?.status === "running" && <Badge variant="outline" className="text-[10px]">Em andamento</Badge>}
+            {ultimaSync?.status === "error" && <Badge variant="destructive" className="text-[10px]">Falhou</Badge>}
+            {ultimaSync?.error_message && ultimaSync.status !== "success" && (
+              <span className="text-destructive">{/muitas tentativas|429/i.test(ultimaSync.error_message) ? "O ADVBOX recusou por excesso de requisições; tente de novo em alguns minutos." : ultimaSync.error_message}</span>
+            )}
+            <span>· Atualiza sozinha a cada hora</span>
           </div>
 
-          {/* filters */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} placeholder="Buscar tarefa, cliente, processo..." className="pl-8 h-9 text-sm" />
-            </div>
-            <Select value={status} onValueChange={(v) => { setStatus(v); setPage(0); }}>
-              <SelectTrigger className="w-full sm:w-[150px] h-9 text-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                <SelectItem value="pending">Pendentes</SelectItem>
-                <SelectItem value="completed">Concluídas</SelectItem>
-                <SelectItem value="overdue">Atrasadas</SelectItem>
-                <SelectItem value="today">Vencem hoje</SelectItem>
-                <SelectItem value="next7">Vencem em 7 dias</SelectItem>
-                <SelectItem value="no_deadline">Sem prazo</SelectItem>
-              </SelectContent>
-            </Select>
-            {isAdmin && !scopeMine && (
-              <Select value={respFilter} onValueChange={(v) => { setRespFilter(v); setPage(0); }}>
-                <SelectTrigger className="w-full sm:w-[220px] h-9 text-sm">
-                  <SelectValue placeholder="Colaborador" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os colaboradores</SelectItem>
-                  {activeColabs.map((c) => <SelectItem key={c.id} value={String(c.advbox_user_id)}>{c.nome || "Sem nome"}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            )}
+          {/* indicadores — seguem os filtros; clicar escolhe o período/status */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <Metric label="Total" value={ind.total} icon={<CheckSquare className="h-4 w-4 text-primary" />} active={filtros.data === "all" && filtros.status === "all"} onClick={() => setF({ data: "all", status: "all" })} />
+            <Metric label="Pendentes" value={ind.pendentes} icon={<Clock3 className="h-4 w-4 text-primary" />} active={filtros.status === "pending" && filtros.data === "all"} onClick={() => setF({ status: "pending", data: "all" })} />
+            <Metric label="Atrasadas" value={ind.atrasadas} icon={<AlertTriangle className="h-4 w-4 text-destructive" />} active={filtros.data === "overdue"} onClick={() => setF({ data: "overdue", status: "all" })} />
+            <Metric label="Hoje" value={ind.hoje} icon={<Calendar className="h-4 w-4 text-primary" />} active={filtros.data === "today"} onClick={() => setF({ data: "today", status: "all" })} />
+            <Metric label="Próximos 7 dias" value={ind.prox7} icon={<Timer className="h-4 w-4 text-primary" />} active={filtros.data === "next7"} onClick={() => setF({ data: "next7", status: "all" })} />
+            <Metric label="Sem prazo" value={ind.semPrazo} icon={<ListFilter className="h-4 w-4 text-muted-foreground" />} active={filtros.data === "no_deadline"} onClick={() => setF({ data: "no_deadline", status: "all" })} />
           </div>
+
+          {/* barra de filtros */}
+          <Card>
+            <CardContent className="p-3 space-y-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="relative sm:col-span-2 lg:col-span-2">
+                  <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={filtros.busca} onChange={(e) => setF({ busca: e.target.value })} placeholder="Buscar em tudo (tarefa, cliente, processo, responsável)..." className="pl-8 h-9 text-sm" aria-label="Busca geral" />
+                </div>
+                <Input value={filtros.processo} onChange={(e) => setF({ processo: e.target.value })} placeholder="Nº do processo ou partes" className="h-9 text-sm" aria-label="Processo" />
+                <Input value={filtros.cliente} onChange={(e) => setF({ cliente: e.target.value })} placeholder="Nome do cliente" className="h-9 text-sm" aria-label="Cliente" />
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Select value={filtros.data} onValueChange={(v) => setF({ data: v as Filtros["data"] })}>
+                  <SelectTrigger className="h-9 text-sm" aria-label="Data"><Calendar className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" /><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Qualquer data</SelectItem>
+                    <SelectItem value="today">Hoje</SelectItem>
+                    <SelectItem value="tomorrow">Amanhã</SelectItem>
+                    <SelectItem value="next7">Próximos 7 dias</SelectItem>
+                    <SelectItem value="overdue">Atrasadas</SelectItem>
+                    <SelectItem value="no_deadline">Sem prazo</SelectItem>
+                    <SelectItem value="custom">Período personalizado</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={filtros.status} onValueChange={(v) => setF({ status: v as Filtros["status"] })}>
+                  <SelectTrigger className="h-9 text-sm" aria-label="Status"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os status</SelectItem>
+                    <SelectItem value="pending">Pendentes</SelectItem>
+                    <SelectItem value="completed">Concluídas</SelectItem>
+                    <SelectItem value="overdue">Atrasadas</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={filtros.origem} onValueChange={(v) => setF({ origem: v as Filtros["origem"] })}>
+                  <SelectTrigger className="h-9 text-sm" aria-label="Origem"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as origens</SelectItem>
+                    <SelectItem value="advbox">ADVBOX</SelectItem>
+                    <SelectItem value="interna">Tarefas internas</SelectItem>
+                  </SelectContent>
+                </Select>
+                {isAdmin && !scopeMine ? (
+                  <ResponsaveisMultiSelect opcoes={opcoesResp} valor={resps} onChange={(ids) => { setResps(ids); setPage(0); }} />
+                ) : (
+                  <div className="flex h-9 items-center rounded-md border border-dashed border-border px-3 text-xs text-muted-foreground">
+                    <Users className="mr-1.5 h-3.5 w-3.5" />Responsável: {myName || "—"}
+                  </div>
+                )}
+              </div>
+              {filtros.data === "custom" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label className="text-xs text-muted-foreground">De</Label>
+                  <Input type="date" value={filtros.de} onChange={(e) => setF({ de: e.target.value })} className="h-9 w-[160px] text-sm" aria-label="Data inicial" />
+                  <Label className="text-xs text-muted-foreground">até</Label>
+                  <Input type="date" value={filtros.ate} onChange={(e) => setF({ ate: e.target.value })} className="h-9 w-[160px] text-sm" aria-label="Data final" />
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>{filtered.length} tarefa(s) encontrada(s){nAtivos > 0 ? ` · ${nAtivos} filtro(s) ativo(s)` : ""}</span>
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={limparFiltros} disabled={nAtivos === 0}>
+                  <X className="mr-1 h-3.5 w-3.5" />Limpar filtros
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* table */}
           {isLoading ? (
             <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
-          ) : total === 0 ? (
+          ) : total === 0 && nAtivos === 0 ? (
             <Card>
               <CardContent className="py-12 text-center space-y-3">
-                <p className="text-sm text-muted-foreground">Nenhuma tarefa no cache local.</p>
+                <p className="text-sm text-muted-foreground">Nenhuma tarefa encontrada para você.</p>
                 <Button variant="outline" size="sm" onClick={syncFromAdvbox} disabled={syncing}>
                   {syncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
                   Sincronizar com ADVBOX
@@ -1138,19 +1221,24 @@ export default function JuridicoTarefas() {
               </CardContent>
             </Card>
           ) : filtered.length === 0 ? (
-            <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Nenhuma tarefa com esses filtros</CardContent></Card>
+            <Card><CardContent className="py-12 text-center space-y-2 text-sm text-muted-foreground">
+              <p>Nenhuma tarefa com esses filtros</p>
+              <Button variant="outline" size="sm" onClick={limparFiltros}>Limpar filtros</Button>
+            </CardContent></Card>
           ) : (
             <>
               <Card className="overflow-hidden">
                 <div className="overflow-x-auto">
-                  <Table>
+                  <Table className="min-w-[880px]">
                     <TableHeader>
                       <TableRow className="text-xs">
                         <TableHead className="w-10" />
                         <TableHead>Tarefa</TableHead>
                         <TableHead>Cliente</TableHead>
+                        <TableHead>Processo</TableHead>
                         <TableHead>Responsável</TableHead>
-                        <TableHead>Prazo</TableHead>
+                        <TableHead>Vencimento</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead className="w-[100px] text-right">Ações</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1158,31 +1246,39 @@ export default function JuridicoTarefas() {
                       {pageItems.map((t) => {
                         const dl = dlMeta(t.deadline);
                         const done = checkedIds.has(t.id);
+                        const concluida = t.status === "completed";
+                        const atrasada = estaAtrasada(t, new Date());
+                        const diasAte = t.deadline ? differenceInCalendarDays(t.deadline, new Date()) : null;
+                        const proxima = !concluida && diasAte !== null && diasAte >= 0 && diasAte <= 3;
                         return (
-                          <TableRow key={t.id} className={`text-sm ${done ? "opacity-50" : ""}`}>
-                            <TableCell><Checkbox checked={done} onCheckedChange={() => toggle(t.id)} /></TableCell>
-                            <TableCell>
-                              <p className={`font-medium text-foreground ${done ? "line-through" : ""}`}>{show(t.task)}</p>
+                          <TableRow key={t.id} className={`text-sm ${done ? "opacity-50" : ""} ${atrasada ? "bg-destructive/5 border-l-2 border-l-destructive" : proxima ? "bg-primary/5 border-l-2 border-l-primary" : ""}`}>
+                            <TableCell><Checkbox checked={done} onCheckedChange={() => toggle(t.id)} aria-label="Marcar" /></TableCell>
+                            <TableCell className="max-w-[280px]">
+                              <p className={`font-medium text-foreground ${done || concluida ? "line-through" : ""}`}>{show(t.task)}</p>
                               {t.comments && <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{t.comments}</p>}
+                              {t.origem === "interna" && <Badge variant="outline" className="mt-1 text-[10px]">Interna</Badge>}
                             </TableCell>
+                            <TableCell className="max-w-[200px] text-foreground">{show(t.customer)}</TableCell>
+                            <TableCell className="whitespace-nowrap text-xs font-mono text-muted-foreground">{show(t.process)}</TableCell>
+                            <TableCell className="max-w-[200px] text-foreground">{show(t.responsible)}</TableCell>
                             <TableCell>
-                              <p className="text-foreground">{show(t.customer)}</p>
-                              <p className="text-xs text-muted-foreground font-mono">{show(t.process)}</p>
-                            </TableCell>
-                            <TableCell className="text-foreground">{show(t.responsible)}</TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 whitespace-nowrap">
                                 <span className="text-foreground">{fmtShort(t.deadline)}</span>
-                                <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${dl.cls}`}>{dl.label}</Badge>
+                                {!concluida && <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${dl.cls}`}>{dl.label}</Badge>}
                               </div>
+                            </TableCell>
+                            <TableCell>
+                              {concluida ? <Badge variant="secondary" className="text-[10px]">Concluída</Badge>
+                                : atrasada ? <Badge variant="destructive" className="text-[10px]">Atrasada</Badge>
+                                : <Badge variant="outline" className="text-[10px]">Pendente</Badge>}
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex items-center justify-end gap-0.5">
                                 <Button variant="ghost" size="icon" className="h-7 w-7" title="Detalhes" onClick={() => setDetailTask(t)}><Eye className="h-3.5 w-3.5" /></Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Enviar WhatsApp" disabled={sendingId === t.id} onClick={() => send(t)}>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Enviar WhatsApp" disabled={sendingId === t.id || concluida} onClick={() => send(t)}>
                                   {sendingId === t.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                                 </Button>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Agendar" onClick={() => { setScheduleTask(t); setScheduleMsg(buildMsg(t)); }}><Timer className="h-3.5 w-3.5" /></Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Agendar" disabled={concluida} onClick={() => { setScheduleTask(t); setScheduleMsg(buildMsg(t)); }}><Timer className="h-3.5 w-3.5" /></Button>
                               </div>
                             </TableCell>
                           </TableRow>
@@ -1197,8 +1293,8 @@ export default function JuridicoTarefas() {
               <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>{filtered.length} tarefas · Página {safePage + 1}/{totalPages}</span>
                 <div className="flex gap-1">
-                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}><ChevronLeft className="h-4 w-4" /></Button>
-                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}><ChevronRight className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Página anterior"><ChevronLeft className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="icon" className="h-8 w-8" disabled={safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Próxima página"><ChevronRight className="h-4 w-4" /></Button>
                 </div>
               </div>
             </>
@@ -1327,6 +1423,8 @@ export default function JuridicoTarefas() {
               )}
             </CardContent>
           </Card>
+
+          {isAdmin && <VinculoManualColaboradores colaboradores={colaboradores} />}
 
           {/* Relatório Semanal */}
           <Card>

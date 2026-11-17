@@ -64,10 +64,20 @@ export async function paginateAll<T = any>(
       }
       batch.push(advboxFetch(`${endpoint}?limit=${pageSize}&offset=${offset}${extra}`, token));
     }
+    const offsets = batch.map((_, j) => (i + j) * pageSize);
     const results = await Promise.allSettled(batch);
-    results.forEach((r) => {
-      if (r.status === 'fulfilled' && Array.isArray(r.value?.data)) items.push(...r.value.data);
-    });
+    for (let k = 0; k < results.length; k++) {
+      const r = results[k];
+      if (r.status === 'fulfilled' && Array.isArray(r.value?.data)) { items.push(...r.value.data); continue; }
+      // Página recusada (ex.: limite de requisições): tenta de novo com espera, sem perder dados.
+      for (let tent = 1; tent <= 3; tent++) {
+        await sleep(1500 * tent);
+        try {
+          const v = await advboxFetch(`${endpoint}?limit=${pageSize}&offset=${offsets[k]}${extra}`, token);
+          if (Array.isArray(v?.data)) { items.push(...v.data); break; }
+        } catch (_) { /* nova tentativa */ }
+      }
+    }
     if (i + BATCH_SIZE < totalPages) await sleep(BATCH_SLEEP_MS);
   }
 

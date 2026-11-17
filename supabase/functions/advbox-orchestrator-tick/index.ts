@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
   if (minute < 15) {
     await invoke('advbox-lawsuits-sync');
     await invoke('advbox-tasks-sync');
+    await invoke('advbox-sync-history'); // cache usado em Jurídico > Tarefas
     await invoke('advbox-clients-sync');
   }
 

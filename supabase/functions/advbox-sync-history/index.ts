@@ -6,7 +6,8 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-import { paginateAll } from "../_shared/advbox.ts";
+import { paginateAll, startSyncRun, finishSyncRun } from "../_shared/advbox.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 const ADVBOX_BASE = "https://app.advbox.com.br/api/v1";
 
@@ -50,7 +51,10 @@ Deno.serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     );
     const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: claimsError } = await supabaseUser.auth.getClaims(token);
+    // Chamada agendada (orquestrador) usa a chave de serviço; usuários usam a sessão.
+    const isService = token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")
+      || (!!Deno.env.get("LOVABLE_CRON_SECRET") && authenticateCronRequest(req) === null);
+    const { data: claimsData, error: claimsError } = isService ? { data: { claims: { role: "service_role" } }, error: null } : await supabaseUser.auth.getClaims(token);
     if (claimsError || !claimsData?.claims) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
@@ -68,7 +72,16 @@ Deno.serve(async (req) => {
 
     // Fonte única: listagem de tarefas do ADVBox (/posts). A antiga varredura de
     // history/{processo} estourava o limite da API (milhares de erros) e não trazia nada.
-    const { items: posts } = await paginateAll("posts", advboxToken);
+    const runId = await startSyncRun(supabaseAdmin, "advbox-tarefas-cache-sync");
+    let posts: any[] = [];
+    let totalApi = 0;
+    try {
+      const r = await paginateAll("posts", advboxToken);
+      posts = r.items; totalApi = r.total;
+    } catch (e) {
+      await finishSyncRun(supabaseAdmin, runId, "error", 0, (e as Error).message);
+      throw e;
+    }
     console.log(`[sync-history] ${posts.length} tarefas recebidas de /posts`);
     let synced = 0;
     let errors = 0;
@@ -105,10 +118,32 @@ Deno.serve(async (req) => {
     }
     const allLawsuits = new Set(rows.map((r) => r.lawsuit_id));
 
+    // A listagem /posts traz só tarefas em aberto. Quando a coleta veio COMPLETA,
+    // tarefas que sumiram dela foram concluídas (ou removidas) no ADVBox: marca como concluídas.
+    let completedMarked = 0;
+    const completa = totalApi > 0 && posts.length >= totalApi && errors === 0;
+    if (completa) {
+      const vivos = new Set(rows.map((r) => r.advbox_task_id));
+      const { data: abertos } = await supabaseAdmin
+        .from("advbox_tarefas_cache").select("id, advbox_task_id").eq("status", "pending").limit(20000);
+      const sumiram = (abertos || []).filter((a: any) => !vivos.has(String(a.advbox_task_id))).map((a: any) => a.id);
+      for (let j = 0; j < sumiram.length; j += 200) {
+        const { error } = await supabaseAdmin.from("advbox_tarefas_cache")
+          .update({ status: "completed", synced_at: agora }).in("id", sumiram.slice(j, j + 200));
+        if (error) { errors++; console.error("[sync-history] concluir:", error.message); }
+        else completedMarked += Math.min(200, sumiram.length - j);
+      }
+    }
+    await finishSyncRun(
+      supabaseAdmin, runId, errors === 0 && completa ? "success" : "partial", synced,
+      errors ? `${errors} lote(s) com erro` : (!completa ? `Coleta parcial: ${posts.length}/${totalApi} tarefas` : undefined),
+      { total: totalApi, received: posts.length, completed_marked: completedMarked },
+    );
+
     console.log(`Sync complete: ${synced} tasks synced, ${errors} errors`);
 
     return new Response(
-      JSON.stringify({ success: true, synced, errors, lawsuits: allLawsuits.size, tasks_found: posts.length }),
+      JSON.stringify({ success: true, synced, errors, lawsuits: allLawsuits.size, tasks_found: posts.length, tasks_completed: completedMarked }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error) {
