@@ -1,0 +1,1 @@
+CREATE POLICY colaboradores_advbox_select_own ON public.colaboradores_advbox FOR SELECT TO authenticated USING (intranet_user_id = auth.uid() AND public.is_approved(auth.uid()));
