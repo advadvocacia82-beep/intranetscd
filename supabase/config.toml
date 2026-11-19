@@ -209,3 +209,6 @@ verify_jwt = true
 
 [functions.zapi-instance-qr]
 verify_jwt = true
+
+[functions.satisfacao-publica]
+verify_jwt = false

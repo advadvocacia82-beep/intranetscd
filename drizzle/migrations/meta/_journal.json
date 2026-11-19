@@ -204,6 +204,13 @@
       "when": 1794924235030,
       "tag": "0028_tighten_open_policies_approved_users",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795092278895,
+      "tag": "0029_satisfacao_clientes",
+      "breakpoints": true
     }
   ]
 }

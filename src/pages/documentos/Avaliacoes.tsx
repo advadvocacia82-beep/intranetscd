@@ -5,6 +5,7 @@ import { Star } from "lucide-react";
 import AbaPainel from "@/components/avaliacoes/AbaPainel";
 import AbaAvaliacaoFormularios from "@/components/avaliacoes/AbaAvaliacaoFormularios";
 import AbaAvaliacaoRespostas from "@/components/avaliacoes/AbaAvaliacaoRespostas";
+import AbaSatisfacao from "@/components/avaliacoes/AbaSatisfacao";
 import AbaAvaliacaoConfig from "@/components/avaliacoes/AbaAvaliacaoConfig";
 
 export default function Avaliacoes() {
@@ -17,10 +18,11 @@ export default function Avaliacoes() {
       icon={Star}
     >
       <Tabs value={aba} onValueChange={setAba} className="space-y-5">
-        <TabsList>
+        <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="painel">Painel</TabsTrigger>
           <TabsTrigger value="formularios">Formulários</TabsTrigger>
           <TabsTrigger value="respostas">Respostas</TabsTrigger>
+          <TabsTrigger value="satisfacao">Pesquisa de Satisfação</TabsTrigger>
           <TabsTrigger value="config">Configurações</TabsTrigger>
         </TabsList>
 
@@ -32,6 +34,9 @@ export default function Avaliacoes() {
         </TabsContent>
         <TabsContent value="respostas">
           <AbaAvaliacaoRespostas />
+        </TabsContent>
+        <TabsContent value="satisfacao">
+          <AbaSatisfacao />
         </TabsContent>
         <TabsContent value="config">
           <AbaAvaliacaoConfig />

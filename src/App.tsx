@@ -237,6 +237,7 @@ import ArquivosEscritorio from "@/pages/arquivos/ArquivosEscritorio";
 import Formularios from "@/pages/documentos/Formularios";
 import Avaliacoes from "@/pages/documentos/Avaliacoes";
 import AvaliacaoPublica from "@/pages/publico/AvaliacaoPublica";
+import SatisfacaoPublica from "@/pages/publico/SatisfacaoPublica";
 import FormularioPublico from "@/pages/publico/FormularioPublico";
 
 // ADVBOX
@@ -605,6 +606,7 @@ const App = () => (
 
               {/* Avaliação pública de satisfação (link/QR Code, sem login) */}
               <Route path="/avaliacao/:token" element={<AvaliacaoPublica />} />
+              <Route path="/satisfacao" element={<SatisfacaoPublica />} />
 
               {/* Portal do Cliente (externo, novo namespace) */}
               <Route path="/portal-cliente/login" element={<PortalLogin />} />

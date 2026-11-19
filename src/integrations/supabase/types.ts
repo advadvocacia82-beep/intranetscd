@@ -14292,6 +14292,51 @@ export type Database = {
         }
         Relationships: []
       }
+      satisfacao_respostas: {
+        Row: {
+          area_juridica: string
+          como_conheceu: string
+          created_at: string
+          id: string
+          motivos: string[]
+          nome_cliente: string | null
+          nota_atendimento: number
+          nota_comunicacao: number
+          nota_geral: number
+          nota_indicaria: number
+          quem_indicou: string | null
+          sugestoes: string | null
+        }
+        Insert: {
+          area_juridica: string
+          como_conheceu: string
+          created_at?: string
+          id?: string
+          motivos?: string[]
+          nome_cliente?: string | null
+          nota_atendimento: number
+          nota_comunicacao: number
+          nota_geral: number
+          nota_indicaria: number
+          quem_indicou?: string | null
+          sugestoes?: string | null
+        }
+        Update: {
+          area_juridica?: string
+          como_conheceu?: string
+          created_at?: string
+          id?: string
+          motivos?: string[]
+          nome_cliente?: string | null
+          nota_atendimento?: number
+          nota_comunicacao?: number
+          nota_geral?: number
+          nota_indicaria?: number
+          quem_indicou?: string | null
+          sugestoes?: string | null
+        }
+        Relationships: []
+      }
       scheduled_messages: {
         Row: {
           content: string
