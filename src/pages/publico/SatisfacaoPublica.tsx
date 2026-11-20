@@ -141,7 +141,7 @@ export default function SatisfacaoPublica() {
 
               {etapa === 1 && (<>
                 <div className="space-y-2">
-                  <p className="text-sm font-medium text-foreground">Em qual área fomos seu atendimento? <span className="text-destructive">*</span></p>
+                  <p className="text-sm font-medium text-foreground">Qual área jurídica cuidou do seu caso? <span className="text-destructive">*</span></p>
                   <Opcoes opcoes={AREAS} valor={[r.area_juridica]} onToggle={(o) => set({ area_juridica: o })} />
                 </div>
                 <Escala rotulo="Qualidade do atendimento" valor={r.nota_atendimento} onChange={(n) => set({ nota_atendimento: n })} />

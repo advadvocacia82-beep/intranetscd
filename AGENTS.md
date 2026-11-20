@@ -23,3 +23,5 @@
 
 - Tactiq integra pelo servidor MCP remoto via OAuth (DCR + PKCE) em `tactiq-oauth`/`tactiq-sync`, com uma conexão global do escritório guardada só no backend (`tactiq_connection`), porque o Tactiq não tem chave de API e a equipe inteira usa a mesma conta; reuniões vão para `tactiq_meetings` por upsert em `tactiq_id` e o texto original é protegido por trigger.
 - Financial contracts use a single deterministic assignment function (manual override, explicit exclusion, normalized client/date fallback) and chronological contracted-value events for both screens; only contract/link tables are writable, preserving Transactions and month/year additivity.
+
+- Pesquisa de Satisfação is a fixed public form saved to its own table via the `satisfacao-publica` function (service role, server-side validation); only admins read results, keeping the editable Avaliações forms untouched.
