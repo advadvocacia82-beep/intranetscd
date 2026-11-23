@@ -65,6 +65,10 @@ Deno.serve(async (req) => {
       if (!p.success) return json({ error: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, 400);
       // Campos que o Asaas exige para salvar a configuração fiscal (resposta oficial do /fiscalInfo).
       const d = p.data;
+      // Senha do Portal Nacional pode vir do cofre seguro do backend (nunca do chat nem registrada).
+      if ((d.password === null || d.password === undefined || String(d.password).trim() === "") && Deno.env.get("NFSE_PORTAL_SENHA")) {
+        d.password = Deno.env.get("NFSE_PORTAL_SENHA")!;
+      }
       const vazio = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
       const pendentes: string[] = [];
       if (vazio(d.municipalInscription)) pendentes.push("Inscrição municipal");
