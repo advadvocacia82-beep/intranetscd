@@ -7785,6 +7785,7 @@ export type Database = {
           asaas_customer_id: string | null
           asaas_invoice_id: string | null
           asaas_payment_id: string | null
+          codigo_verificacao: string | null
           created_at: string
           criado_por: string | null
           customer_name: string | null
@@ -7810,6 +7811,7 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          codigo_verificacao?: string | null
           created_at?: string
           criado_por?: string | null
           customer_name?: string | null
@@ -7835,6 +7837,7 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          codigo_verificacao?: string | null
           created_at?: string
           criado_por?: string | null
           customer_name?: string | null

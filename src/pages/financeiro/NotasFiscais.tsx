@@ -94,6 +94,20 @@ function EmitirDialog({ open, onClose, cfg }: { open: boolean; onClose: () => vo
   const [nomeServ, setNomeServ] = useState(cfg?.municipal_service_name ?? "");
   const [impostos, setImpostos] = useState<Impostos>({ ...IMPOSTOS_ZERO, ...(cfg?.impostos ?? {}) });
   const [enviando, setEnviando] = useState(false);
+  const [validacao, setValidacao] = useState<any>(null);
+  const [validando, setValidando] = useState(false);
+  const [confirmo, setConfirmo] = useState(false);
+  const resetVal = () => { setValidacao(null); setConfirmo(false); };
+  const validar = async () => {
+    if (!sel) return toast.error("Escolha a cobrança ou o cliente.");
+    setValidando(true); resetVal();
+    try {
+      setValidacao(await chamar("asaas-invoices", {
+        action: "validar", payment: tipo === "cobranca" ? sel.asaas_id : null,
+        customer: tipo === "cobranca" ? sel.asaas_customer_id : sel.asaas_id, valor: num(valor), municipal_service_code: codigo || null,
+      }));
+    } catch (e: any) { toast.error(e.message); } finally { setValidando(false); }
+  };
 
   const { data: opcoes = [], isFetching } = useQuery({
     queryKey: ["nf-busca", tipo, busca],
@@ -124,7 +138,7 @@ function EmitirDialog({ open, onClose, cfg }: { open: boolean; onClose: () => vo
         valor: num(valor), data_efetiva: data, descricao, observacoes: obs || null,
         municipal_service_code: cfg?.municipal_service_id ? null : codigo || null,
         municipal_service_id: cfg?.municipal_service_id && codigo === cfg?.municipal_service_code ? cfg.municipal_service_id : null,
-        municipal_service_name: nomeServ || null, impostos,
+        municipal_service_name: nomeServ || null, impostos, confirmacao_producao: true,
       });
       toast.success(r?.status ? "Nota enviada ao Asaas. Aguarde a autorização da prefeitura." : "Nota registrada.");
       qc.invalidateQueries({ queryKey: ["notas-fiscais"] });
@@ -144,7 +158,7 @@ function EmitirDialog({ open, onClose, cfg }: { open: boolean; onClose: () => vo
           <div>
             <Label>{tipo === "cobranca" ? "Buscar cobrança pelo nome do cliente" : "Buscar cliente do Asaas"}</Label>
             <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" value={busca} onChange={(e) => { setBusca(e.target.value); setSel(null); }} placeholder="Digite ao menos 3 letras" /></div>
+              <Input className="pl-8" value={busca} onChange={(e) => { setBusca(e.target.value); setSel(null); resetVal(); }} placeholder="Digite ao menos 3 letras" /></div>
             {sel ? (
               <div className="mt-2 rounded-xl border p-3 text-sm flex justify-between gap-2">
                 <span>{tipo === "cobranca" ? `${sel.customer_name} · ${fmtBRL(sel.value)} · venc. ${fmtData(sel.due_date)} · ${sel.status}` : `${sel.name} · ${sel.cpf_cnpj ?? ""}`}</span>
@@ -163,21 +177,37 @@ function EmitirDialog({ open, onClose, cfg }: { open: boolean; onClose: () => vo
             )}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Valor (R$)</Label><Input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
+            <div><Label>Valor (R$)</Label><Input inputMode="decimal" value={valor} onChange={(e) => { setValor(e.target.value); resetVal(); }} /></div>
             <div><Label>Data de emissão</Label><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
           </div>
           <div><Label>Descrição do serviço</Label><Textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} /></div>
           <div><Label>Observações</Label><Textarea rows={2} value={obs} onChange={(e) => setObs(e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Código do serviço (municipal / Portal Nacional)</Label><Input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="ex.: 17.14" /></div>
+            <div><Label>Código do serviço (municipal / Portal Nacional)</Label><Input value={codigo} onChange={(e) => { setCodigo(e.target.value); resetVal(); }} placeholder="ex.: 17.14" /></div>
             <div><Label>Nome do serviço</Label><Input value={nomeServ} onChange={(e) => setNomeServ(e.target.value)} /></div>
           </div>
           <ImpostosForm valor={impostos} onChange={setImpostos} />
+          {validacao && (
+            <div className="rounded-xl border p-3 text-sm space-y-2">
+              <p className="font-medium">Prévia da nota (nada foi enviado)</p>
+              {validacao.tomador && <p>Tomador: {validacao.tomador.nome} · CPF/CNPJ {validacao.tomador.cpf_cnpj ?? "—"}<br />
+                {[validacao.tomador.endereco, validacao.tomador.numero, validacao.tomador.bairro, validacao.tomador.cidade, validacao.tomador.uf, validacao.tomador.cep].filter(Boolean).join(", ") || "Endereço não cadastrado"}</p>}
+              <p>Valor: {fmtBRL(num(valor))} · Serviço: {codigo || "—"} {nomeServ}</p>
+              {validacao.conta && <p className="text-muted-foreground">Emissor no Asaas: {validacao.conta.razao ?? "—"} · {validacao.conta.cidade ?? "—"}/{validacao.conta.uf ?? "—"}</p>}
+              {validacao.pendencias?.length > 0 && <div><p className="font-medium text-destructive">Pendências que impedem a emissão:</p><ul className="list-disc pl-5">{validacao.pendencias.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
+              {validacao.avisos?.length > 0 && <div><p className="font-medium">Avisos:</p><ul className="list-disc pl-5">{validacao.avisos.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
+              <p className="text-muted-foreground">Notas ativas desta cliente no Asaas: {validacao.notas_existentes?.asaas?.length ?? 0}</p>
+              {validacao.ok && <label className="flex gap-2 items-start"><input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="mt-1" />Sou administrador e autorizo a emissão real (produção) desta nota.</label>}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />Esta é uma emissão real enviada à prefeitura. Confira os dados e as alíquotas com a contabilidade.</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button onClick={enviar} disabled={enviando || !sel || !descricao.trim() || !codigo.trim() || num(valor) <= 0}>
+          <Button variant="secondary" onClick={validar} disabled={validando || !sel || num(valor) <= 0}>
+            {validando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Validar dados
+          </Button>
+          <Button onClick={enviar} disabled={enviando || !validacao?.ok || !confirmo || !sel || !descricao.trim() || !codigo.trim() || num(valor) <= 0}>
             {enviando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Emitir nota
           </Button>
         </DialogFooter>

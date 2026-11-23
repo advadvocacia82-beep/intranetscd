@@ -218,6 +218,13 @@
       "when": 1795440471194,
       "tag": "0030_fin_notas_fiscais",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795441805322,
+      "tag": "0031_nfse_codigo_verificacao",
+      "breakpoints": true
     }
   ]
 }

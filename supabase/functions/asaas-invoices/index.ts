@@ -31,6 +31,7 @@ const Emitir = z.object({
   municipal_service_id: z.string().max(50).optional().nullable(),
   municipal_service_name: z.string().max(300).optional().nullable(),
   impostos: Impostos,
+  confirmacao_producao: z.literal(true, { errorMap: () => ({ message: "Confirme a emissão em produção." }) }),
 }).refine((v) => !!v.payment || !!v.customer, "Informe a cobrança ou o cliente")
   .refine((v) => !!v.municipal_service_code || !!v.municipal_service_id, "Informe o código do serviço");
 const PorNota = z.object({ action: z.enum(["consultar", "cancelar"]), nota_id: z.string().uuid() });
@@ -44,6 +45,75 @@ const Config = z.object({
   municipal_service_name: z.string().max(300).nullable(),
   impostos: Impostos,
 });
+
+const Validar = z.object({
+  action: z.literal("validar"),
+  payment: z.string().regex(/^pay_\w+$/).optional().nullable(),
+  customer: z.string().regex(/^cus_\w+$/).optional().nullable(),
+  valor: z.number().positive().max(10_000_000),
+  municipal_service_code: z.string().max(30).optional().nullable(),
+});
+
+/** Validação prévia somente leitura: nada é enviado à prefeitura. */
+async function validar(v: z.infer<typeof Validar>) {
+  const pend: string[] = []; const avisos: string[] = [];
+  let pagamento: any = null;
+  if (v.payment) {
+    const r = await asaasFetch(`/payments/${v.payment}`);
+    if (r.ok) pagamento = r.data; else pend.push("Cobrança não encontrada no Asaas.");
+  }
+  const customerId = v.customer ?? pagamento?.customer ?? null;
+  const [cli, conta, fiscal, opcoes, notasAsaas] = await Promise.all([
+    customerId ? asaasFetch(`/customers/${customerId}`) : Promise.resolve({ ok: false, data: null } as any),
+    asaasFetch("/myAccount/commercialInfo/"),
+    asaasFetch("/fiscalInfo/"),
+    asaasFetch("/fiscalInfo/municipalOptions"),
+    customerId ? asaasFetch(`/invoices?customer=${customerId}&limit=100`) : Promise.resolve({ ok: true, data: { data: [] } } as any),
+  ]);
+  const c = cli.ok ? cli.data : null;
+  const tomador = c ? {
+    nome: c.name ?? null, cpf_cnpj: c.cpfCnpj ?? null, email: c.email ?? null,
+    endereco: c.address ?? null, numero: c.addressNumber ?? null, complemento: c.complement ?? null,
+    bairro: c.province ?? null, cep: c.postalCode ?? null, cidade: c.cityName ?? null, uf: c.state ?? null,
+  } : null;
+  if (!tomador) pend.push("Cliente não encontrado no Asaas.");
+  else {
+    if (!tomador.cpf_cnpj) pend.push("CPF/CNPJ da cliente ausente no cadastro.");
+    for (const [k, rot] of [["endereco", "logradouro"], ["numero", "número"], ["bairro", "bairro"], ["cep", "CEP"], ["cidade", "cidade"]] as const)
+      if (!tomador[k]) pend.push(`Endereço da cliente sem ${rot} no cadastro do Asaas.`);
+  }
+  const f = fiscal.ok ? fiscal.data : null;
+  if (!f) pend.push("Configuração fiscal da empresa não cadastrada no Asaas (GET /fiscalInfo retornou vazio).");
+  else {
+    if (!f.municipalInscription) pend.push("Inscrição municipal não informada.");
+    if (f.simplesNacional === undefined || f.simplesNacional === null) pend.push("Regime tributário (Simples Nacional sim/não) não informado.");
+    if (opcoes.data?.usesSpecialTaxRegimes && !f.specialTaxRegime) pend.push("Regime especial de tributação (enquadramento ISS) não informado.");
+    if (!f.rpsSerie) pend.push("Série da DPS/RPS não informada.");
+    if (f.rpsNumber == null) pend.push("Número inicial da DPS/RPS não informado.");
+    if (opcoes.data?.usesNbs && !f.nbsCode) avisos.push("Código NBS não informado (exigido no Portal Nacional).");
+  }
+  const auth = opcoes.data?.authenticationType ?? null;
+  if (auth === "CERTIFICATE") pend.push("A prefeitura configurada exige certificado digital A1, ou credenciais do Portal Nacional (CNPJ e senha) com série DPS entre 80000 e 89999.");
+  const cod = (v.municipal_service_code ?? "").replace(/\D/g, "");
+  if (!cod) pend.push("Código do serviço não informado.");
+  else if (cod !== "171401") avisos.push(`Código informado (${v.municipal_service_code}) difere do código nacional 171401 (item 17.14 – advocacia).`);
+  if (pagamento && Math.round(Number(pagamento.value) * 100) !== Math.round(v.valor * 100))
+    avisos.push(`Valor da nota (R$ ${v.valor.toFixed(2)}) difere do valor da cobrança (R$ ${Number(pagamento.value).toFixed(2)}).`);
+  const conta_cidade = conta.ok ? { cidade: conta.data?.city?.name ?? conta.data?.cityName ?? null, uf: conta.data?.city?.state ?? conta.data?.state ?? null, cnpj: conta.data?.cpfCnpj ?? null, razao: conta.data?.companyName ?? conta.data?.name ?? null } : null;
+  // Duplicidade: Asaas + registros locais
+  const ativasAsaas = (notasAsaas.data?.data ?? []).filter((i: any) => !["CANCELED", "ERROR"].includes(i.status));
+  const { data: locais } = customerId ? await sb.from("fin_notas_fiscais").select("id, status, valor, asaas_payment_id, numero")
+    .eq("asaas_customer_id", customerId).not("status", "in", "(CANCELED,ERROR,FALHA_ENVIO)") : { data: [] as any[] };
+  const dupPagamento = v.payment ? [...ativasAsaas.filter((i: any) => i.payment === v.payment), ...(locais ?? []).filter((n: any) => n.asaas_payment_id === v.payment)] : [];
+  if (dupPagamento.length) pend.push("Já existe NFS-e ativa para esta cobrança.");
+  const mesmoValor = ativasAsaas.filter((i: any) => Math.round(i.value * 100) === Math.round(v.valor * 100));
+  if (!v.payment && mesmoValor.length) avisos.push(`A cliente já tem ${mesmoValor.length} nota(s) ativa(s) com o mesmo valor. Confira antes de emitir.`);
+  return {
+    ok: pend.length === 0, pendencias: pend, avisos, tomador, pagamento: pagamento ? { id: pagamento.id, valor: pagamento.value, status: pagamento.status, descricao: pagamento.description, vencimento: pagamento.dueDate } : null,
+    conta: conta_cidade, fiscal_configurado: !!f, autenticacao_prefeitura: auth,
+    notas_existentes: { asaas: ativasAsaas.map((i: any) => ({ id: i.id, status: i.status, valor: i.value, numero: i.number, payment: i.payment })), locais: locais ?? [] },
+  };
+}
 
 async function varrer() {
   const limite = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -87,10 +157,18 @@ Deno.serve(async (req) => {
     const raw = await req.json().catch(() => null);
     const action = raw?.action;
 
+    if (action === "validar") {
+      const p = Validar.safeParse(raw);
+      if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
+      if (!p.data.payment && !p.data.customer) return json({ error: "Informe a cobrança ou o cliente" }, 400);
+      return json(await validar(p.data));
+    }
+
     if (action === "emitir") {
+      if (!ctx.isAdmin) return json({ error: "Emissão em produção exige confirmação de um administrador." }, 403);
       const p = Emitir.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
-      const { action: _a, ...input } = p.data;
+      const { action: _a, confirmacao_producao: _c, ...input } = p.data;
       const r = await emitirNota(sb, input, "manual", ctx.userId);
       return json(r, r.ok ? 200 : (r as any).duplicada ? 409 : 422);
     }

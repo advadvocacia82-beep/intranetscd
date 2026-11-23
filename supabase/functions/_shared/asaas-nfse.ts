@@ -39,6 +39,7 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
     numero: inv.number ?? null,
     pdf_url: inv.pdfUrl ?? null,
     xml_url: inv.xmlUrl ?? null,
+    codigo_verificacao: inv.validationCode ?? null,
     erro: novo === "ERROR" || novo === "CANCELLATION_DENIED" ? (inv.statusDescription ?? "Erro informado pela prefeitura") : null,
     payload: inv,
     updated_at: new Date().toISOString(),

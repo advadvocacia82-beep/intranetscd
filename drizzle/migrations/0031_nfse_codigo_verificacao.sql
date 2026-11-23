@@ -1,0 +1,1 @@
+ALTER TABLE public.fin_notas_fiscais ADD COLUMN IF NOT EXISTS codigo_verificacao text;
