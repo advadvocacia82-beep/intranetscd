@@ -63,6 +63,21 @@ Deno.serve(async (req) => {
       if (role !== "manager") return json({ error: "Só o gestor financeiro altera os dados fiscais." }, 403);
       const p = Salvar.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, 400);
+      // Campos que o Asaas exige para salvar a configuração fiscal (resposta oficial do /fiscalInfo).
+      const d = p.data;
+      const vazio = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
+      const pendentes: string[] = [];
+      if (vazio(d.municipalInscription)) pendentes.push("Inscrição municipal");
+      if (vazio(d.rpsSerie)) pendentes.push("Série da DPS/NF");
+      if (vazio(d.rpsNumber)) pendentes.push("Número inicial do RPS/DPS");
+      if (vazio(d.specialTaxRegime)) pendentes.push("Regime de tributação especial");
+      const portal = !vazio(d.username) || !vazio(d.password);
+      if (portal && vazio(d.username)) pendentes.push("CNPJ do Portal Nacional");
+      if (portal && !vazio(d.rpsSerie) && !/^8\d{4}$/.test(String(d.rpsSerie).trim())) pendentes.push("Série da DPS entre 80000 e 89999 (exigência do Portal Nacional)");
+      if (pendentes.length) {
+        return json({ error: `Preencha antes de salvar: ${pendentes.join("; ")}.`, pendentes }, 400);
+      }
+      if (!vazio(d.username)) d.username = String(d.username).replace(/\D/g, "");
       const form = new FormData();
       for (const [k, v] of Object.entries(p.data)) {
         if (k === "action" || v === null || v === undefined || v === "") continue;
@@ -78,7 +93,7 @@ Deno.serve(async (req) => {
       await sb.from("fin_notas_fiscais_eventos").insert({
         tipo: res.ok ? "FISCAL_INFO_ATUALIZADA" : "FISCAL_INFO_RECUSADA", user_id: ctx.userId,
         mensagem: res.ok ? null : JSON.stringify(data?.errors ?? data),
-        detalhes: { campos: Object.keys(p.data).filter((k) => !["action", "password", "accessToken"].includes(k)), portal_nacional_credenciais: !!p.data.password },
+        detalhes: { campos: Object.entries(p.data).filter(([k, v]) => !["action", "password", "accessToken"].includes(k) && v !== null && v !== undefined && v !== "").map(([k]) => k), portal_nacional_usuario_enviado: !!p.data.username, portal_nacional_senha_enviada: !!p.data.password },
       });
       if (!res.ok) return json({ error: (data?.errors ?? []).map((e: any) => e.description).join("; ") || `Asaas ${res.status}` }, res.status);
       return json({ ok: true });

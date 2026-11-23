@@ -55,7 +55,7 @@ async function chamar(fn: string, body: Record<string, unknown>) {
     if (error instanceof FunctionsHttpError) {
       try { const j = await error.context.json(); msg = j?.erro || j?.error || msg; } catch { /* mantém */ }
     }
-    console.error(`[NotasFiscais] ${fn}:`, msg);
+    console.warn(`[NotasFiscais] ${fn}:`, msg);
     throw new Error(msg);
   }
   return data;
@@ -325,6 +325,18 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
   };
 
   const servicos: any[] = fiscal?.servicos ?? [];
+  const vz = (v: any) => v === null || v === undefined || String(v).trim() === "";
+  const usaPortal = !vz(form.username) || !vz(form.password) || !!info.username;
+  const pendentes: string[] = [
+    vz(form.email) && "E-mail para notas",
+    vz(form.municipalInscription) && "Inscrição municipal",
+    vz(form.rpsSerie) && "Série da DPS",
+    vz(form.rpsNumber) && "Número inicial do RPS/DPS",
+    vz(form.specialTaxRegime) && "Regime de tributação especial",
+    usaPortal && !vz(form.rpsSerie) && !/^8\d{4}$/.test(String(form.rpsSerie).trim()) && "Série da DPS entre 80000 e 89999 (Portal Nacional)",
+    vz(form.username) && !info.username && "CNPJ do Portal Nacional",
+    vz(form.password) && !info.username && "Senha do Portal Nacional",
+  ].filter(Boolean) as string[];
   const campo = (k: string, label: string, props: any = {}) => (
     <div><Label>{label}</Label><Input disabled={!podeAlterar} value={form[k] ?? ""} onChange={(e) => set(k, e.target.value)} {...props} /></div>
   );
@@ -350,20 +362,20 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
               )}
               <div className="grid sm:grid-cols-2 gap-3">
                 {campo("email", "E-mail para notas")}
-                {campo("municipalInscription", "Inscrição municipal")}
+                {campo("municipalInscription", "Inscrição municipal *")}
                 {campo("cnae", "CNAE")}
                 {campo("nbsCode", "Código NBS")}
                 {fiscal?.opcoes?.usesSpecialTaxRegimes ? (
-                  <div><Label>Regime especial</Label>
+                  <div><Label>Regime de tributação especial *</Label>
                     <Select disabled={!podeAlterar} value={form.specialTaxRegime || "__none__"} onValueChange={(v) => set("specialTaxRegime", v === "__none__" ? "" : v)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent><SelectItem value="__none__">Nenhum</SelectItem>
+                      <SelectContent><SelectItem value="__none__">Selecione</SelectItem>
                         {(fiscal.opcoes.specialTaxRegimesList ?? []).map((r: any) => <SelectItem key={r.value} value={String(r.value)}>{r.label}</SelectItem>)}</SelectContent>
                     </Select></div>
-                ) : campo("specialTaxRegime", "Regime especial")}
+                ) : campo("specialTaxRegime", "Regime de tributação especial *")}
                 {campo("serviceListItem", "Item da lista de serviço")}
-                {campo("rpsSerie", "Série (Portal Nacional por usuário e senha: 80000 a 89999)")}
-                {campo("rpsNumber", "Próximo número RPS", { inputMode: "numeric" })}
+                {campo("rpsSerie", "Série da DPS * (Portal Nacional: 80000 a 89999)", { inputMode: "numeric" })}
+                {campo("rpsNumber", "Número inicial do RPS/DPS *", { inputMode: "numeric" })}
                 {campo("loteNumber", "Número do lote", { inputMode: "numeric" })}
                 {fiscal?.opcoes?.nationalPortalTaxCalculationRegimeList?.length ? (
                   <div><Label>Regime de apuração (Simples Nacional, Portal Nacional)</Label>
@@ -393,7 +405,14 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
                   {campo("password", "Senha", { type: "password", autoComplete: "new-password" })}
                 </div>
               </div>
-              {podeAlterar && <Button onClick={salvarFiscal} disabled={salvando || !form.email}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar no Asaas</Button>}
+              {pendentes.length > 0 ? (
+                <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                  <p className="font-medium">Dados que ainda precisam ser preenchidos (informe conforme a contabilidade):</p>
+                  <ul className="list-disc pl-5 mt-1">{pendentes.map((x) => <li key={x}>{x}</li>)}</ul>
+                </div>
+              ) : <p className="text-sm text-muted-foreground">Todos os campos obrigatórios estão preenchidos.</p>}
+              {info.username && <p className="text-xs text-muted-foreground">O Asaas já tem um CNPJ do Portal Nacional cadastrado.</p>}
+              {podeAlterar && <Button onClick={salvarFiscal} disabled={salvando || pendentes.length > 0}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar no Asaas</Button>}
             </>
           )}
         </CardContent>
