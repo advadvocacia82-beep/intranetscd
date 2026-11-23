@@ -45,6 +45,11 @@ const STATUS: Record<string, { label: string; v: "default" | "secondary" | "dest
 };
 const StatusBadge = ({ s }: { s: string }) => <Badge variant={STATUS[s]?.v ?? "outline"}>{STATUS[s]?.label ?? s}</Badge>;
 
+// Códigos NBS correlacionados ao item 17.14 (Advocacia) na tabela oficial (Anexo VIII da NFS-e Nacional).
+const NBS_ADVOCACIA = [
+  { codigo: "113012000", rotulo: "1.1301.20.00 — Representação e consultoria jurídica em outras áreas do direito" },
+  { codigo: "113011000", rotulo: "1.1301.10.00 — Representação e consultoria jurídica criminal" },
+];
 type Impostos = { retainIss: boolean; iss: number; cofins: number; csll: number; inss: number; ir: number; pis: number; nbsCode?: string };
 const IMPOSTOS_ZERO: Impostos = { retainIss: false, iss: 0, cofins: 0, csll: 0, inss: 0, ir: 0, pis: 0 };
 
@@ -74,8 +79,12 @@ function ImpostosForm({ valor, onChange }: { valor: Impostos; onChange: (v: Impo
             <Input inputMode="decimal" value={String(valor[k] ?? 0)} onChange={(e) => onChange({ ...valor, [k]: num(e.target.value) })} /></div>
         ))}
       </div>
-      <div className="max-w-xs"><Label className="text-xs">Código NBS (se exigido)</Label>
-        <Input value={valor.nbsCode ?? ""} onChange={(e) => onChange({ ...valor, nbsCode: e.target.value || undefined })} /></div>
+      <div className="max-w-md"><Label className="text-xs">Código NBS do serviço desta nota *</Label>
+        <select className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          value={valor.nbsCode ?? ""} onChange={(e) => onChange({ ...valor, nbsCode: e.target.value || undefined })}>
+          <option value="">Selecione o tipo de serviço…</option>
+          {NBS_ADVOCACIA.map((o) => <option key={o.codigo} value={o.codigo}>{o.rotulo}</option>)}
+        </select></div>
     </div>
   );
 }
