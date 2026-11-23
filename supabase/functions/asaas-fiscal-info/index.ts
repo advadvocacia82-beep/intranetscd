@@ -1,0 +1,91 @@
+// Configuração fiscal da empresa no Asaas: GET/POST /v3/fiscalInfo, opções municipais e serviços.
+// Senhas (Portal Nacional / prefeitura / certificado) vão direto ao Asaas e nunca são gravadas aqui.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { z } from "npm:zod@3";
+import { requireApprovedUser } from "../_shared/auth.ts";
+import { asaasFetch } from "../_shared/asaas-client.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+const Salvar = z.object({
+  action: z.literal("salvar"),
+  email: z.string().email(),
+  simplesNacional: z.boolean(),
+  municipalInscription: z.string().max(30).optional().nullable(),
+  cnae: z.string().max(20).optional().nullable(),
+  specialTaxRegime: z.string().max(50).optional().nullable(),
+  serviceListItem: z.string().max(50).optional().nullable(),
+  nbsCode: z.string().max(20).optional().nullable(),
+  rpsSerie: z.string().max(10).optional().nullable(),
+  rpsNumber: z.number().int().min(0).optional().nullable(),
+  loteNumber: z.number().int().min(0).optional().nullable(),
+  culturalProjectsPromoter: z.boolean().optional().nullable(),
+  nationalPortalTaxCalculationRegime: z.string().max(50).optional().nullable(),
+  serviceProvisionCityDefaultType: z.enum(["MY_ACCOUNT_CITY", "CUSTOMER_CITY", "CUSTOMER_CITY_WHEN_ISS_IS_RETAINED"]).optional().nullable(),
+  username: z.string().max(100).optional().nullable(),   // Portal Nacional: CNPJ do contribuinte
+  password: z.string().max(200).optional().nullable(),   // nunca registrada
+  accessToken: z.string().max(500).optional().nullable(),
+});
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  try {
+    let ctx;
+    try { ctx = await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
+    const { data: papel } = await sb.rpc("get_financial_role", { _user_id: ctx.userId });
+    const role = ctx.isAdmin ? "manager" : String(papel ?? "none");
+    if (role === "none") return json({ error: "Sem acesso financeiro." }, 403);
+
+    const raw = await req.json().catch(() => ({}));
+    const action = raw?.action ?? "consultar";
+
+    if (action === "consultar") {
+      const [info, opcoes, servicos] = await Promise.all([
+        asaasFetch("/fiscalInfo/"),
+        asaasFetch("/fiscalInfo/municipalOptions"),
+        asaasFetch("/fiscalInfo/services?limit=100"),
+      ]);
+      return json({
+        info: info.ok ? info.data : null,
+        info_status: info.status,
+        info_erro: info.ok ? null : info.data?.errors ?? null,
+        opcoes: opcoes.ok ? opcoes.data : null,
+        servicos: servicos.ok ? servicos.data?.data ?? [] : [],
+      });
+    }
+
+    if (action === "salvar") {
+      if (role !== "manager") return json({ error: "Só o gestor financeiro altera os dados fiscais." }, 403);
+      const p = Salvar.safeParse(raw);
+      if (!p.success) return json({ error: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }, 400);
+      const form = new FormData();
+      for (const [k, v] of Object.entries(p.data)) {
+        if (k === "action" || v === null || v === undefined || v === "") continue;
+        form.append(k, String(v));
+      }
+      // multipart exige requisição direta (o cliente compartilhado força JSON)
+      const key = Deno.env.get("ASAAS_API_KEY");
+      if (!key) return json({ error: "Integração Asaas não configurada" }, 500);
+      const res = await fetch("https://api.asaas.com/v3/fiscalInfo/", {
+        method: "POST", headers: { access_token: key, "User-Agent": "IntranetSCD/1.0", Accept: "application/json" }, body: form,
+      });
+      const data = await res.json().catch(() => ({}));
+      await sb.from("fin_notas_fiscais_eventos").insert({
+        tipo: res.ok ? "FISCAL_INFO_ATUALIZADA" : "FISCAL_INFO_RECUSADA", user_id: ctx.userId,
+        mensagem: res.ok ? null : JSON.stringify(data?.errors ?? data),
+        detalhes: { campos: Object.keys(p.data).filter((k) => !["action", "password", "accessToken"].includes(k)), portal_nacional_credenciais: !!p.data.password },
+      });
+      if (!res.ok) return json({ error: (data?.errors ?? []).map((e: any) => e.description).join("; ") || `Asaas ${res.status}` }, res.status);
+      return json({ ok: true });
+    }
+    return json({ error: "Ação inválida" }, 400);
+  } catch (e) {
+    console.error("[asaas-fiscal-info]", e);
+    return json({ error: (e as Error).message }, 500);
+  }
+});

@@ -6,6 +6,8 @@
 // Sempre respondemos 200 para o Asaas não reenfileirar.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { aplicarInvoice, emitirNota } from "../_shared/asaas-nfse.ts";
+import { deveEmitirAutomatico } from "../_shared/nfse-regras.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -121,6 +123,21 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.error("[asaas-webhook] log error", e);
+  }
+
+  // Notas fiscais (NFS-e): eventos INVOICE_* não carregam `payment`.
+  if (eventType.startsWith("INVOICE_")) {
+    const inv = payload?.invoice;
+    if (inv?.id) {
+      try {
+        await aplicarInvoice(supabase, inv, eventType, eventId);
+        await supabase.from("asaas_webhook_events").update({ processed: true }).eq("event_id", eventId);
+      } catch (e) {
+        console.error("[asaas-webhook] invoice error", e);
+        return ok({ error: "invoice processing failed" }, 500);
+      }
+    }
+    return ok({ ok: true });
   }
 
   // Atualiza a cobrança (upsert por asaas_id)
@@ -241,6 +258,27 @@ Deno.serve(async (req) => {
               .eq("asaas_id", asaasPaymentId)
               .eq("situacao", "aberta")
               .in("tipo", ["parcela_paga_pendente", "pagamento_sem_baixa"]);
+          }
+        }
+
+        // Emissão automática de NFS-e (desligada por padrão; nunca bloqueia a baixa)
+        if (PAGOS.includes(newStatus) && antes?.status !== newStatus) {
+          try {
+            const { data: cfg } = await supabase.from("fin_notas_config").select("*").eq("id", 1).maybeSingle();
+            const { data: notas } = await supabase.from("fin_notas_fiscais").select("status").eq("asaas_payment_id", asaasPaymentId);
+            const dec = deveEmitirAutomatico(cfg, newStatus, notas ?? []);
+            if (dec.emitir) {
+              const r = await emitirNota(supabase, {
+                payment: asaasPaymentId, customer: payment.customer ?? null, customer_name: update.customer_name,
+                valor: Number(payment.value ?? 0), data_efetiva: new Date().toISOString().slice(0, 10),
+                descricao: cfg.descricao_padrao, observacoes: cfg.observacoes_padrao,
+                municipal_service_code: cfg.municipal_service_code, municipal_service_id: cfg.municipal_service_id,
+                municipal_service_name: cfg.municipal_service_name, impostos: cfg.impostos,
+              }, "automatica", null);
+              console.log("[asaas-webhook] nfse auto", { ok: r.ok, erro: (r as any).erro ?? null });
+            }
+          } catch (e) {
+            console.error("[asaas-webhook] nfse auto error", e);
           }
         }
 

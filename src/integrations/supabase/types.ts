@@ -7741,6 +7741,173 @@ export type Database = {
           },
         ]
       }
+      fin_notas_config: {
+        Row: {
+          descricao_padrao: string | null
+          emissao_automatica: boolean
+          id: number
+          impostos: Json
+          municipal_service_code: string | null
+          municipal_service_id: string | null
+          municipal_service_name: string | null
+          observacoes_padrao: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          descricao_padrao?: string | null
+          emissao_automatica?: boolean
+          id?: number
+          impostos?: Json
+          municipal_service_code?: string | null
+          municipal_service_id?: string | null
+          municipal_service_name?: string | null
+          observacoes_padrao?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          descricao_padrao?: string | null
+          emissao_automatica?: boolean
+          id?: number
+          impostos?: Json
+          municipal_service_code?: string | null
+          municipal_service_id?: string | null
+          municipal_service_name?: string | null
+          observacoes_padrao?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      fin_notas_fiscais: {
+        Row: {
+          asaas_customer_id: string | null
+          asaas_invoice_id: string | null
+          asaas_payment_id: string | null
+          created_at: string
+          criado_por: string | null
+          customer_name: string | null
+          data_efetiva: string | null
+          descricao_servico: string | null
+          erro: string | null
+          id: string
+          impostos: Json | null
+          municipal_service_code: string | null
+          municipal_service_id: string | null
+          municipal_service_name: string | null
+          numero: string | null
+          observacoes: string | null
+          origem: string
+          payload: Json | null
+          pdf_url: string | null
+          status: string
+          updated_at: string
+          valor: number
+          xml_url: string | null
+        }
+        Insert: {
+          asaas_customer_id?: string | null
+          asaas_invoice_id?: string | null
+          asaas_payment_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          customer_name?: string | null
+          data_efetiva?: string | null
+          descricao_servico?: string | null
+          erro?: string | null
+          id?: string
+          impostos?: Json | null
+          municipal_service_code?: string | null
+          municipal_service_id?: string | null
+          municipal_service_name?: string | null
+          numero?: string | null
+          observacoes?: string | null
+          origem?: string
+          payload?: Json | null
+          pdf_url?: string | null
+          status?: string
+          updated_at?: string
+          valor: number
+          xml_url?: string | null
+        }
+        Update: {
+          asaas_customer_id?: string | null
+          asaas_invoice_id?: string | null
+          asaas_payment_id?: string | null
+          created_at?: string
+          criado_por?: string | null
+          customer_name?: string | null
+          data_efetiva?: string | null
+          descricao_servico?: string | null
+          erro?: string | null
+          id?: string
+          impostos?: Json | null
+          municipal_service_code?: string | null
+          municipal_service_id?: string | null
+          municipal_service_name?: string | null
+          numero?: string | null
+          observacoes?: string | null
+          origem?: string
+          payload?: Json | null
+          pdf_url?: string | null
+          status?: string
+          updated_at?: string
+          valor?: number
+          xml_url?: string | null
+        }
+        Relationships: []
+      }
+      fin_notas_fiscais_eventos: {
+        Row: {
+          asaas_invoice_id: string | null
+          created_at: string
+          detalhes: Json | null
+          event_id: string | null
+          id: string
+          mensagem: string | null
+          nota_id: string | null
+          status_anterior: string | null
+          status_novo: string | null
+          tipo: string
+          user_id: string | null
+        }
+        Insert: {
+          asaas_invoice_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          event_id?: string | null
+          id?: string
+          mensagem?: string | null
+          nota_id?: string | null
+          status_anterior?: string | null
+          status_novo?: string | null
+          tipo: string
+          user_id?: string | null
+        }
+        Update: {
+          asaas_invoice_id?: string | null
+          created_at?: string
+          detalhes?: Json | null
+          event_id?: string | null
+          id?: string
+          mensagem?: string | null
+          nota_id?: string | null
+          status_anterior?: string | null
+          status_novo?: string | null
+          tipo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_notas_fiscais_eventos_nota_id_fkey"
+            columns: ["nota_id"]
+            isOneToOne: false
+            referencedRelation: "fin_notas_fiscais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_sync_exclusions: {
         Row: {
           cliente_nome: string | null

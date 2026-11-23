@@ -25,3 +25,4 @@
 - Financial contracts use a single deterministic assignment function (manual override, explicit exclusion, normalized client/date fallback) and chronological contracted-value events for both screens; only contract/link tables are writable, preserving Transactions and month/year additivity.
 
 - Pesquisa de Satisfação is a fixed public form saved to its own table via the `satisfacao-publica` function (service role, server-side validation); only admins read results, keeping the editable Avaliações forms untouched.
+- NFS-e uses `fin_notas_fiscais` written only by the `asaas-invoices`/`asaas-webhook` functions, inserting a pending row (unique active note per payment) and checking Asaas by payment/externalReference before any retry, because Asaas has no idempotency key and duplicate fiscal notes cannot be undone.
