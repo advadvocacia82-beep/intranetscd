@@ -87,13 +87,14 @@ async function validar(v: z.infer<typeof Validar>) {
   else {
     if (!f.municipalInscription) pend.push("Inscrição municipal não informada.");
     if (f.simplesNacional === undefined || f.simplesNacional === null) pend.push("Regime tributário (Simples Nacional sim/não) não informado.");
-    if (opcoes.data?.usesSpecialTaxRegimes && !f.specialTaxRegime) pend.push("Regime especial de tributação (enquadramento ISS) não informado.");
+    if (!f.specialTaxRegime) pend.push("Regime especial de tributação (enquadramento ISS) não informado.");
     if (!f.rpsSerie) pend.push("Série da DPS/RPS não informada.");
     if (f.rpsNumber == null) pend.push("Número inicial da DPS/RPS não informado.");
     if (opcoes.data?.usesNbs && !f.nbsCode) avisos.push("Código NBS não informado (exigido no Portal Nacional).");
   }
   const auth = opcoes.data?.authenticationType ?? null;
-  if (auth === "CERTIFICATE") pend.push("A prefeitura configurada exige certificado digital A1, ou credenciais do Portal Nacional (CNPJ e senha) com série DPS entre 80000 e 89999.");
+  const portalOk = !!f?.username && /^8\d{4}$/.test(String(f?.rpsSerie ?? "").trim());
+  if (auth === "CERTIFICATE" && !portalOk) pend.push("A prefeitura configurada exige certificado digital A1, ou credenciais do Portal Nacional (CNPJ e senha) com série DPS entre 80000 e 89999.");
   const cod = (v.municipal_service_code ?? "").replace(/\D/g, "");
   if (!cod) pend.push("Código do serviço não informado.");
   else if (cod !== "171401") avisos.push(`Código informado (${v.municipal_service_code}) difere do código nacional 171401 (item 17.14 – advocacia).`);
