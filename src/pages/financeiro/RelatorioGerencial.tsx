@@ -21,6 +21,9 @@ import ModulePage from "@/components/layout/ModulePage";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { exportComposicaoCSV, exportComposicaoPDF, exportComposicaoXLSX, type ComposicaoRow } from "@/lib/composicao-export";
 import { useAuth } from "@/hooks/useAuth";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { hojeFortaleza, totalInadimplencia } from "@/lib/inadimplencia";
+import { dataRecebimento, isRepasseDespesa, isRepasseReceita, resumirPeriodo, unifiedToFinRow } from "@/lib/faturamentoPeriodos";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const PCT = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -29,14 +32,13 @@ const DT = (d?: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateStr
 type Periodo = "mes" | "3m" | "6m" | "ano" | "custom";
 
 function range(k: Periodo, custom: { from: string; to: string }) {
-  const hoje = new Date();
-  const y = hoje.getFullYear();
-  const m = hoje.getMonth();
-  const firstOfMonth = (yy: number, mm: number) => `${yy}-${String(mm + 1).padStart(2, "0")}-01`;
-  const lastOfMonth = (yy: number, mm: number) => {
-    const d = new Date(yy, mm + 1, 0);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
+  // "Hoje" de Fortaleza; datas em UTC puro (sem toISOString de data local).
+  const hj = hojeFortaleza();
+  const y = Number(hj.slice(0, 4));
+  const m = Number(hj.slice(5, 7)) - 1;
+  const iso = (yy: number, mm: number, dd: number) => new Date(Date.UTC(yy, mm, dd)).toISOString().slice(0, 10);
+  const firstOfMonth = (yy: number, mm: number) => iso(yy, mm, 1);
+  const lastOfMonth = (yy: number, mm: number) => iso(yy, mm + 1, 0);
   switch (k) {
     case "mes":
       return { from: firstOfMonth(y, m), to: lastOfMonth(y, m) };
@@ -155,60 +157,49 @@ export default function RelatorioGerencial() {
   const [syncing, setSyncing] = useState(false);
   const r = range(periodo, custom);
 
-  const { data: rowsRaw = [], isLoading, dataUpdatedAt, refetch } = useQuery({
-    queryKey: ["rel-gerencial-unificada", r.from, r.to],
-    queryFn: async () => {
-      // Buscamos linhas cujo vencimento OU pagamento cai dentro do período.
-      const [{ data: byVenc, error: e1 }, { data: byPag, error: e2 }] = await Promise.all([
-        (supabase as any)
-          .from("fin_view_unificada")
-          .select("id,tipo,valor,status,categoria,descricao,cliente_nome,data_vencimento,data_pagamento,origem,asaas_charge_id,advbox_transaction_id,subtipo_despesa")
-          .gte("data_vencimento", r.from)
-          .lte("data_vencimento", r.to)
-          .limit(5000),
-        (supabase as any)
-          .from("fin_view_unificada")
-          .select("id,tipo,valor,status,categoria,descricao,cliente_nome,data_vencimento,data_pagamento,origem,asaas_charge_id,advbox_transaction_id,subtipo_despesa")
-          .gte("data_pagamento", r.from)
-          .lte("data_pagamento", r.to)
-          .limit(5000),
-      ]);
-      if (e1) throw e1;
-      if (e2) throw e2;
-      const merged = new Map<string, Row>();
-      for (const x of [...(byVenc ?? []), ...(byPag ?? [])] as Row[]) merged.set(x.id, x);
-      return Array.from(merged.values());
-    },
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
+  // Fonte ÚNICA (mesmo pipeline do Painel, Transações e Inadimplência): deduplicado, sem cobranças
+  // excluídas/substituídas. As linhas do período são recortadas aqui; a inadimplência usa o acumulado.
+  const { unified, isLoading, refetch } = useUnifiedTransacoes(r.from, r.to);
+  const dataUpdatedAt = useMemo(() => Date.now(), [unified]);
+  const todas = useMemo(() => unified.map(unifiedToFinRow) as unknown as Row[], [unified]);
 
   const rows = useMemo(() => {
-    const vivos = (rowsRaw as Row[]).filter((x) => !STATUS_MORTOS.has(String(x.status || "").toLowerCase()));
-    return dedupe(vivos);
-  }, [rowsRaw]);
+    const dentro = (d: string | null | undefined) => !!d && d.slice(0, 10) >= r.from && d.slice(0, 10) <= r.to;
+    return todas.filter(
+      (x) =>
+        !STATUS_MORTOS.has(String(x.status || "").toLowerCase()) &&
+        (dentro(x.data_vencimento) || dentro(dataRecebimento(x))),
+    );
+  }, [todas, r.from, r.to]);
 
   const k = useMemo(() => {
-    const hoje = new Date().toISOString().slice(0, 10);
-    const receitas = rows.filter((x) => x.tipo === "receita");
-    const despesas = rows.filter((x) => x.tipo === "despesa");
+    const hoje = hojeFortaleza();
+    const dentro = (d: string | null | undefined) => !!d && d.slice(0, 10) >= r.from && d.slice(0, 10) <= r.to;
+    // Reembolso de cliente e despesa adiantada ao cliente (repasse) não são receita/custo do escritório.
+    const receitas = rows.filter((x) => x.tipo === "receita" && !isRepasseReceita(x as any));
+    const despesas = rows.filter((x) => x.tipo === "despesa" && !isRepasseDespesa(x as any));
 
-    const isPago = (x: Row) => STATUS_PAGOS.has(String(x.status || "").toLowerCase()) || !!x.data_pagamento;
+    const isPago = (x: Row) => STATUS_PAGOS.has(String(x.status || "").toLowerCase());
 
     const receitaContratadaRows = receitas;
     const receitaContratada = receitaContratadaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
 
-    const receitaRecebidaRows = receitas.filter((x) => isPago(x) && x.data_pagamento && x.data_pagamento >= r.from && x.data_pagamento <= r.to);
-    const receitaRecebida = receitaRecebidaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    // Recebido / despesa paga: MESMA função do Faturamento por Cliente (data do pagamento, sem repasse).
+    const resumo = resumirPeriodo(todas as any, r.from, r.to);
+    const receitaRecebidaRows = receitas.filter((x) => isPago(x) && dentro(dataRecebimento(x)));
+    const receitaRecebida = resumo.receita;
 
-    const vencidasRows = receitas.filter((x) => x.data_vencimento && x.data_vencimento <= hoje);
+    // Inadimplência do período: receitas que venceram (antes de hoje) dentro do período e seguem em aberto.
+    const vencidasRows = receitas.filter((x) => x.data_vencimento && x.data_vencimento.slice(0, 10) < hoje);
     const vencidoTotal = vencidasRows.reduce((s, x) => s + Number(x.valor || 0), 0);
     const inadimplentesRows = vencidasRows.filter((x) => !isPago(x));
     const vencidoNaoPago = inadimplentesRows.reduce((s, x) => s + Number(x.valor || 0), 0);
     const inadimplenciaPct = vencidoTotal > 0 ? vencidoNaoPago / vencidoTotal : 0;
+    // Acumulado de todos os períodos: é o mesmo número do Painel e do menu Inadimplência.
+    const inadimplenciaAcumulada = totalInadimplencia(unified, hoje).valor;
 
-    const despesaPagaRows = despesas.filter((x) => x.data_pagamento && x.data_pagamento >= r.from && x.data_pagamento <= r.to);
-    const despesaPaga = despesaPagaRows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const despesaPagaRows = despesas.filter((x) => (isPago(x) || x.data_pagamento) && dentro(dataRecebimento(x)));
+    const despesaPaga = resumo.despesaEscritorio;
     const custoFixoRows = despesas.filter(isFixa);
     const custoFixoTotal = custoFixoRows.reduce((s, x) => s + Number(x.valor || 0), 0);
     const custoVariavelRows = despesas.filter((x) => !isFixa(x) && (isVariavel(x) || true));
@@ -244,6 +235,7 @@ export default function RelatorioGerencial() {
       vencidoNaoPago,
       inadimplenciaPct,
       inadimplentesRows,
+      inadimplenciaAcumulada,
       despesaPaga,
       despesaPagaRows,
       custoFixoTotal,
@@ -261,7 +253,7 @@ export default function RelatorioGerencial() {
       meses,
       alertas,
     };
-  }, [rows, r.from, r.to]);
+  }, [rows, todas, unified, r.from, r.to]);
 
   async function atualizarRelatorio() {
     try {
@@ -271,7 +263,8 @@ export default function RelatorioGerencial() {
         supabase.functions.invoke("fin-reconciliar-status", { body: {} }),
         supabase.functions.invoke("asaas-sync-all-charges", { body: { mode: "incremental" } }),
       ]);
-      await qc.invalidateQueries({ queryKey: ["rel-gerencial-unificada"] });
+      await qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+      await qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
       await refetch();
       toast.success("Relatório atualizado");
     } catch (err: any) {
@@ -334,10 +327,10 @@ export default function RelatorioGerencial() {
     {
       label: "Inadimplência",
       value: PCT(k.inadimplenciaPct),
-      hint: `${BRL(k.vencidoNaoPago)} • ${k.inadimplentesRows.length} títulos`,
-      formula: "vencido não pago ÷ vencido total",
+      hint: `${BRL(k.vencidoNaoPago)} no período • acumulado total ${BRL(k.inadimplenciaAcumulada)} (igual ao Painel)`,
+      formula: "vencido não pago do período ÷ vencido total do período (venceu antes de hoje)",
       rows: k.inadimplentesRows,
-      tip: "Percentual de títulos vencidos que ainda não foram quitados.",
+      tip: "Percentual do que venceu neste período e ainda não foi pago. O valor acumulado de todos os períodos é o mesmo do Painel e do menu Inadimplência.",
     },
     {
       label: "Custo fixo mensal",

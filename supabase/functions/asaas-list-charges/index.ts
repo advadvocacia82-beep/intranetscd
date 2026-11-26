@@ -47,22 +47,30 @@ Deno.serve(async (req) => {
   const dateTo = url.searchParams.get("date_to");
   const limit = Math.min(Number(url.searchParams.get("limit") || "2000"), 5000);
 
-  let q = supabase
-    .from("asaas_charges")
-    .select("*")
-    .order("due_date", { ascending: false })
-    .limit(limit);
-
-  if (status && status !== "ALL") q = q.eq("status", status);
-  if (search) q = q.ilike("customer_name", `%${search}%`);
-  if (dateFrom) q = q.gte("due_date", dateFrom);
-  if (dateTo) q = q.lte("due_date", dateTo);
-
-  const { data, error: qErr } = await q;
-  if (qErr) {
-    console.error("[asaas-list-charges] query error", qErr);
-    return json({ error: qErr.message }, 500);
+  // Pagina de 1000 em 1000 com ordem estável (due_date + id): o PostgREST corta em 1000 linhas mesmo
+  // com .limit() maior, e sem desempate linhas com o mesmo vencimento podem repetir ou sumir.
+  const PAGE = 1000;
+  const rows: any[] = [];
+  for (let from = 0; from < limit; from += PAGE) {
+    const to = Math.min(from + PAGE, limit) - 1;
+    let q = supabase
+      .from("asaas_charges")
+      .select("*")
+      .order("due_date", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (status && status !== "ALL") q = q.eq("status", status);
+    if (search) q = q.ilike("customer_name", `%${search}%`);
+    if (dateFrom) q = q.gte("due_date", dateFrom);
+    if (dateTo) q = q.lte("due_date", dateTo);
+    const { data, error: qErr } = await q;
+    if (qErr) {
+      console.error("[asaas-list-charges] query error", qErr);
+      return json({ error: qErr.message }, 500);
+    }
+    rows.push(...(data ?? []));
+    if (!data || data.length < to - from + 1) break;
   }
 
-  return json({ ok: true, charges: data || [] });
+  return json({ ok: true, charges: rows, truncated: rows.length >= limit });
 });

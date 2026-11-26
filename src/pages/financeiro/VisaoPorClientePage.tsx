@@ -36,6 +36,8 @@ import {
   aggregateByCliente, calcKPIs, exportPDF, fetchUnifiedAll, projetar6Meses,
 } from "@/lib/faturamentoCliente";
 import { toast } from "sonner";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { hojeFortaleza } from "@/lib/inadimplencia";
 
 const fmt = (v: number) =>
   `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -116,45 +118,36 @@ export default function VisaoPorClientePage() {
   const [editar, setEditar] = useState<any | null>(null);
   const { remove: removeLancamento, deletingId } = useLancamentoActions();
 
-  // Dados unificados
-  const { data: movs = [], isLoading } = useQuery({
-    queryKey: ["visao_cliente_movs", busca],
-    queryFn: async () => {
-      const selectCols =
-        "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,forma_pagamento,asaas_charge_id,created_at,fonte";
-      const search = busca.trim();
+  // Dados: MESMO pipeline do Painel, Transações e Inadimplência (deduplicado, sem excluídas/substituídas).
+  // Mês atual em Fortaleza (strings locais; toISOString mudava o dia perto da meia-noite).
+  const hoje = hojeFortaleza();
+  const inicioMes = `${hoje.slice(0, 7)}-01`;
+  const fimMes = `${hoje.slice(0, 7)}-${String(new Date(Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7), 0)).getUTCDate()).padStart(2, "0")}`;
+  const { unified, kpi, isLoading } = useUnifiedTransacoes(inicioMes, fimMes);
+  const movs = useMemo<Mov[]>(
+    () =>
+      unified.map((t) => ({
+        id: String(t.raw?.id ?? t.id),
+        tipo: t.tipo,
+        valor: t.valor,
+        data_vencimento: t.data_vencimento,
+        data_pagamento: t.data_pagamento,
+        status: t.status,
+        categoria: t.raw?.categoria ?? t.categoria,
+        cliente_nome: t.cliente_nome,
+        descricao: t.descricao,
+        origem: t.raw?.origem ?? (t.source === "asaas" ? "asaas" : "manual"),
+        forma_pagamento: t.raw?.forma_pagamento ?? t.raw?.billing_type ?? null,
+        asaas_charge_id: t.asaas_charge_id,
+        created_at: t.raw?.created_at ?? t.data_lancamento ?? "",
+        fonte: t.raw?.fonte ?? (t.source === "asaas" ? "cobranca_pagamento" : "lancamento"),
+      })),
+    [unified],
+  );
 
-      if (search.length >= 2) {
-        const { data, error } = await (supabase as any)
-          .from("fin_view_unificada")
-          .select(selectCols)
-          .ilike("cliente_nome", `%${search}%`)
-          .order("data", { ascending: false, nullsFirst: false })
-          .limit(1000);
-        if (error) throw error;
-        return (data || []) as Mov[];
-      }
-
-      const pageSize = 1000;
-      const all: Mov[] = [];
-      for (let from = 0; from < 5000; from += pageSize) {
-        const { data, error } = await (supabase as any)
-          .from("fin_view_unificada")
-          .select(selectCols)
-          .order("data", { ascending: false, nullsFirst: false })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        all.push(...((data || []) as Mov[]));
-        if (!data || data.length < pageSize) break;
-      }
-      return all;
-    },
-    staleTime: 60_000,
-  });
-
-  // Agrega por cliente
+  // Agrega por cliente. Totais de dinheiro (recebido/pendente/atraso) vêm só das RECEITAS: antes as
+  // despesas eram somadas como "recebido". Atraso = em aberto com vencimento anterior a hoje (Fortaleza).
   const clientes = useMemo<ClienteAgg[]>(() => {
-    const today = new Date();
     const map = new Map<string, ClienteAgg>();
     for (const m of movs) {
       const nome = (m.cliente_nome || "Sem cliente identificado").trim();
@@ -173,15 +166,13 @@ export default function VisaoPorClientePage() {
       const agg = map.get(nome)!;
       const v = Math.abs(Number(m.valor || 0));
       const pago = m.status === "pago" || m.status === "recebido";
-      // Considera RECEITAS e DESPESAS — clientes que são o próprio escritório
-      // só têm despesas; ignorar zeraria os KPIs.
-      if (m.tipo === "receita" || m.tipo === "despesa") {
+      if (m.tipo === "receita") {
         if (pago) {
           agg.totalRecebido += v;
-        } else if (m.status !== "cancelado") {
+        } else if (m.status !== "cancelado" && m.status !== "estornado") {
           agg.totalPendente += v;
           agg.countPendentes += 1;
-          if (m.data_vencimento && parseISO(m.data_vencimento) < today) {
+          if (m.data_vencimento && m.data_vencimento.slice(0, 10) < hoje) {
             agg.totalAtrasado += v;
           }
         }
@@ -197,53 +188,20 @@ export default function VisaoPorClientePage() {
       else c.status = "em_dia";
     }
     return Array.from(map.values());
-  }, [movs]);
+  }, [movs, hoje]);
 
-  // KPIs globais do mês — MESMA lógica usada na aba Transações (fonte da verdade).
-  // Recebido/Despesas pagas usam "competência" (data_pagamento || data_vencimento || created_at).
-  // Pendente do mês usa data_vencimento no mês. Histórico é o acumulado de pendentes.
-  const kpisMes = useMemo(() => {
-    const inicio = startOfMonth(new Date()).toISOString().slice(0, 10);
-    const fim = endOfMonth(new Date()).toISOString().slice(0, 10);
-    const today = new Date();
-    const inMonth = (d: string | null | undefined) => !!d && d >= inicio && d <= fim;
-    const competencia = (m: Mov) =>
-      (m.status === "pago" || m.status === "recebido")
-        ? (m.data_pagamento || m.data_vencimento || m.created_at?.slice(0, 10) || null)
-        : (m.data_vencimento || m.created_at?.slice(0, 10) || m.data_pagamento || null);
-
-    let recebidoMes = 0;
-    let despesasPagasMes = 0;
-    let pendenteMes = 0;
-    let pendenteHist = 0;
-    let inadimplencia = 0;
-
-    for (const m of movs) {
-      if (m.status === "cancelado") continue;
-      const v = Math.abs(Number(m.valor || 0));
-      const pago = m.status === "pago" || m.status === "recebido";
-      const comp = competencia(m);
-
-      if (m.tipo === "receita") {
-        if (pago && inMonth(comp)) recebidoMes += v;
-        if (!pago) {
-          pendenteHist += v;
-          if (inMonth(m.data_vencimento)) pendenteMes += v;
-          if (m.data_vencimento && parseISO(m.data_vencimento) < today) inadimplencia += v;
-        }
-      } else if (m.tipo === "despesa") {
-        if (pago && inMonth(comp)) despesasPagasMes += v;
-      }
-    }
-    return {
-      recebidoMes,
-      despesasPagasMes,
-      pendenteMes,
-      pendenteHist,
-      inadimplencia,
-      saldo: recebidoMes - despesasPagasMes,
-    };
-  }, [movs]);
+  // KPIs do mês: são EXATAMENTE os do Painel e de Transações (mesma função, mesma fonte).
+  const kpisMes = useMemo(
+    () => ({
+      recebidoMes: kpi.totalRecebido,
+      despesasPagasMes: kpi.totalDespesasPagas,
+      pendenteMes: kpi.totalPendenteMes,
+      pendenteHist: kpi.totalPendenteHist,
+      inadimplencia: kpi.totalInadimplencia,
+      saldo: kpi.totalRecebido - kpi.totalDespesasPagas,
+    }),
+    [kpi],
+  );
 
   // Filtragem + ordenação da lista de clientes
   const clientesFiltrados = useMemo(() => {

@@ -1,3 +1,4 @@
+import { classificarCobrancaAsaas, hojeFortaleza } from "@/lib/inadimplencia";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
@@ -54,6 +55,8 @@ type Charge = {
   description: string | null;
   status: string;
   payment_date: string | null;
+  client_payment_date?: string | null;
+  replaced_by_charge_id?: string | null;
   invoice_url: string | null;
   bank_slip_url: string | null;
   pix_qr_code: string | null;
@@ -90,32 +93,24 @@ const fmtMoney = (v: number | null | undefined) =>
 
 type PeriodPreset = "month" | "3m" | "6m" | "year" | "all" | "custom";
 
+// Datas como texto (YYYY-MM-DD) calculadas em UTC puro a partir do "hoje" de Fortaleza:
+// nunca usar toISOString() de uma data local (muda o dia perto da meia-noite).
+const isoUTC = (y: number, m0: number, d: number) => new Date(Date.UTC(y, m0, d)).toISOString().slice(0, 10);
+const addDaysISO = (iso: string, n: number) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoUTC(y, m - 1, d + n);
+};
+
 function computeRange(preset: PeriodPreset, from?: string, to?: string): { from: string; to: string } {
-  const today = new Date();
-  const ymd = (d: Date) => d.toISOString().slice(0, 10);
-  if (preset === "custom") {
-    return { from: from || ymd(today), to: to || ymd(today) };
-  }
-  if (preset === "all") {
-    return { from: "2000-01-01", to: "2999-12-31" };
-  }
-  if (preset === "3m") {
-    const start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
-    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    return { from: ymd(start), to: ymd(end) };
-  }
-  if (preset === "6m") {
-    const start = new Date(today.getFullYear(), today.getMonth() - 5, 1);
-    const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    return { from: ymd(start), to: ymd(end) };
-  }
-  if (preset === "year") {
-    return { from: `${today.getFullYear()}-01-01`, to: `${today.getFullYear()}-12-31` };
-  }
-  // month (default)
-  const first = new Date(today.getFullYear(), today.getMonth(), 1);
-  const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  return { from: ymd(first), to: ymd(last) };
+  const hoje = hojeFortaleza();
+  const y = Number(hoje.slice(0, 4));
+  const m0 = Number(hoje.slice(5, 7)) - 1;
+  if (preset === "custom") return { from: from || hoje, to: to || hoje };
+  if (preset === "all") return { from: "2000-01-01", to: "2999-12-31" };
+  if (preset === "3m") return { from: isoUTC(y, m0 - 2, 1), to: isoUTC(y, m0 + 1, 0) };
+  if (preset === "6m") return { from: isoUTC(y, m0 - 5, 1), to: isoUTC(y, m0 + 1, 0) };
+  if (preset === "year") return { from: `${y}-01-01`, to: `${y}-12-31` };
+  return { from: isoUTC(y, m0, 1), to: isoUTC(y, m0 + 1, 0) }; // mês atual
 }
 
 const PERIOD_LS_KEY = "asaas:cobrancas:period:v1";
@@ -296,19 +291,13 @@ export default function CobrancasAsaas() {
       }
 
       const params = new URLSearchParams();
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (search.trim()) params.set("search", search.trim());
+      // Status e busca são filtrados no CLIENTE (o status gravado pode estar defasado e o nome exibido
+      // vem de outras tabelas); o servidor só recorta por data.
       // Janela ampliada (±90 dias) para capturar pagamentos cuja data_pagamento
       // caia no período mas o vencimento esteja fora. O filtro definitivo por
       // competência é feito no cliente abaixo.
-      if (dateRange.from) {
-        const f = new Date(dateRange.from); f.setDate(f.getDate() - 90);
-        params.set("date_from", f.toISOString().slice(0, 10));
-      }
-      if (dateRange.to) {
-        const t = new Date(dateRange.to); t.setDate(t.getDate() + 90);
-        params.set("date_to", t.toISOString().slice(0, 10));
-      }
+      if (dateRange.from) params.set("date_from", addDaysISO(dateRange.from, -90));
+      if (dateRange.to) params.set("date_to", addDaysISO(dateRange.to, 90));
 
       const res = await fetch(
         `https://${projectId}.supabase.co/functions/v1/asaas-list-charges?${params}`,
@@ -342,6 +331,8 @@ export default function CobrancasAsaas() {
     return c.due_date || c.payment_date || null;
   }
 
+  const hojeStr = hojeFortaleza();
+
   const enrichedCharges = useMemo(
     () => charges.map((c) => ({
       ...c,
@@ -372,9 +363,21 @@ export default function CobrancasAsaas() {
     const min = advValMin ? Number(advValMin) : null;
     const max = advValMax ? Number(advValMax) : null;
     const list = enrichedCharges.filter((c: any) => {
-      // Filtro de período baseado no VENCIMENTO da cobrança (due_date)
-      if (!c.due_date) return false;
-      if (c.due_date < dateRange.from || c.due_date > dateRange.to) return false;
+      // Cobrança substituída por outra (duplicada) não existe para fins de cobrança nem de totais.
+      if (c.replaced_by_charge_id) return false;
+      const classe = classificarCobrancaAsaas(c.status, c.due_date, hojeStr);
+      // Cobrança excluída/estornada/cancelada só aparece se o filtro de status pedir.
+      if (classe === "morta" && !["REFUNDED", "CANCELED"].includes(statusFilter)) return false;
+      // Status filtrado aqui (no cliente): PENDING/OVERDUE pela DATA, os demais pelo status exato.
+      if (statusFilter === "PENDING" && classe !== "pendente") return false;
+      if (statusFilter === "OVERDUE" && classe !== "atrasada") return false;
+      if (!["ALL", "PENDING", "OVERDUE"].includes(statusFilter) && c.status !== statusFilter) return false;
+      // Período: PAGA entra pela data do PAGAMENTO (caixa); as demais pelo vencimento.
+      const base = (classe === "paga"
+        ? String(c.payment_date || c.client_payment_date || c.due_date || "")
+        : String(c.due_date || "")).slice(0, 10);
+      if (!base) return false;
+      if (base < dateRange.from || base > dateRange.to) return false;
       if (advTipo !== "ALL" && c.billing_type !== advTipo) return false;
       if (min != null && (Number(c.value) || 0) < min) return false;
       if (max != null && (Number(c.value) || 0) > max) return false;
@@ -397,18 +400,20 @@ export default function CobrancasAsaas() {
     });
     // Ordenação padrão: vencimento ASC (mais antigos primeiro)
     return list.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
-  }, [enrichedCharges, dateRange, search, advTipo, advValMin, advValMax, advVinculo]);
+  }, [enrichedCharges, dateRange, search, statusFilter, hojeStr, advTipo, advValMin, advValMax, advVinculo]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
     filteredCharges.forEach((c) => {
       const v = Number(c.value) || 0;
-      if (c.status === "RECEIVED" || c.status === "CONFIRMED") received += v;
-      else if (c.status === "OVERDUE") overdue += v;
-      else if (c.status === "PENDING") pending += v;
+      // Mesma regra do Painel/Transações: pago inclui baixa manual; atraso pela data; negativação segue em aberto.
+      const classe = classificarCobrancaAsaas(c.status, c.due_date, hojeStr);
+      if (classe === "paga") received += v;
+      else if (classe === "atrasada") overdue += v;
+      else if (classe === "pendente") pending += v;
     });
     return { received, pending, overdue, total: filteredCharges.length };
-  }, [filteredCharges]);
+  }, [filteredCharges, hojeStr]);
 
   // Paginação client-side: renderizar 500+ linhas (cada uma com 5 botões) era
   // a principal causa da lentidão. 25 por página mantém a UI fluida.

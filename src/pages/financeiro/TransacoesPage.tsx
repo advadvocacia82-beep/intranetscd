@@ -3,7 +3,7 @@
  * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
  * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
  */
-import { isRepasseDespesa } from "@/lib/faturamentoPeriodos";
+import { isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +30,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { dedupeCrossSource } from "@/lib/unified-transacoes";
+// Fonte ÚNICA dos dados (mesma do Painel e da Inadimplência): tipos, status, deduplicação e exclusões.
+import { type Status, type Tipo, type UnifiedTx } from "@/lib/unified-transacoes";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
 
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
@@ -96,104 +98,7 @@ function extractParcela(desc?: string | null): { label: string | null; rest: str
   return { label, rest };
 }
 
-type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
-type Tipo = "receita" | "despesa";
-
-interface UnifiedTx {
-  id: string;
-  source: "internal" | "asaas";
-  tipo: Tipo;
-  descricao: string;
-  cliente_nome: string;
-  categoria: string;
-  valor: number;
-  status: Status;
-  data_vencimento: string | null;
-  data_pagamento: string | null;
-  data_lancamento: string | null;
-  competencia: string | null;
-  asaas_charge_id: string | null;
-  invoice_url: string | null;
-  bank_slip_url: string | null;
-  customer_email: string | null;
-  raw: any;
-}
-
-function mapAsaasStatus(s: string, dueDate: string | null): Status {
-  const today = startOfDay(new Date());
-  switch (s) {
-    case "RECEIVED":
-    case "RECEIVED_IN_CASH":
-    case "CONFIRMED":
-      return "recebido";
-    case "OVERDUE":
-      return "atrasado";
-    case "REFUNDED":
-    case "CANCELED":
-    case "CHARGEBACK_REQUESTED":
-    case "CHARGEBACK_DISPUTE":
-    case "DUNNING_REQUESTED":
-      return "cancelado";
-    case "PENDING":
-    default:
-      if (dueDate && parseISO(dueDate) < today) return "atrasado";
-      return "pendente";
-  }
-}
-
-// Aceita variantes livres: PAGO/PAGA/QUITADO/QUITADA/CONCLUÍDO/CONCLUIDA/LIQUIDADO
-// para despesas, e RECEBIDO/RECEBIDA para receitas.
-const PAID_ALIASES = new Set([
-  "pago", "paga", "quitado", "quitada", "quitada.", "concluido", "concluída", "concluido.",
-  "liquidado", "liquidada", "recebido", "recebida",
-]);
-const CANCELLED_ALIASES = new Set([
-  "cancelado", "cancelada", "estornado", "estornada", "refunded", "excluido", "excluida",
-]);
-function normalizeStatus(tipo: Tipo, statusRaw: any): Status {
-  const s = String(statusRaw || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
-  if (PAID_ALIASES.has(s)) return tipo === "receita" ? "recebido" : "pago";
-  if (CANCELLED_ALIASES.has(s)) return "cancelado";
-  if (s === "atrasado" || s === "vencido" || s === "overdue") return "atrasado";
-  if (s === "recebido") return "recebido";
-  if (s === "pago") return "pago";
-  return "pendente";
-}
-
-function calcCompetencia(
-  status: Status,
-  dp: string | null,
-  dv: string | null,
-  dl: string | null,
-): string | null {
-  if (status === "recebido" || status === "pago") return dp || dv || dl;
-  if (status === "pendente" || status === "atrasado" || status === "cancelado")
-    return dv || dl || dp;
-  return dl || dv || dp;
-}
-
-const PAGE_SIZE = 1000;
 const TABLE_RENDER_BATCH = 100;
-
-async function fetchAllRows(table: "fin_view_unificada" | "asaas_charges", orderColumn: string) {
-  const rows: any[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await (supabase as any)
-      .from(table)
-      .select("*")
-      .order(orderColumn, { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE_SIZE) break;
-  }
-  return rows;
-}
 
 const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
   recebido: { label: "Recebido", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
@@ -202,61 +107,6 @@ const STATUS_BADGE: Record<Status, { label: string; cls: string }> = {
   atrasado: { label: "Em atraso", cls: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30" },
   cancelado: { label: "Cancelado", cls: "bg-muted text-muted-foreground border-border" },
 };
-
-// Normaliza a coluna `categoria` de fin_view_unificada (mesma fonte usada por
-// TODAS as 5 sub-abas) em um rótulo canônico. Boletos Asaas sem categoria
-// explícita são contabilizados como "Honorários" — pois é o que o escritório
-// emite via Asaas.
-function inferCategoria(raw: any): string {
-  const tipoRaw = (raw?.tipo || "").toString().toLowerCase();
-  const isDespesa =
-    tipoRaw === "despesa" ||
-    tipoRaw === "saida" ||
-    tipoRaw === "saída" ||
-    tipoRaw === "expense" ||
-    tipoRaw === "debit";
-
-  const c = (
-    raw?.categoria ||
-    raw?.subtipo ||
-    raw?.subtipo_receita ||
-    raw?.subtipo_despesa ||
-    ""
-  )
-    .toString()
-    .toLowerCase()
-    .trim();
-
-  // DESPESAS: nunca aplicar regex/fallback de Honorários. Retorna a categoria
-  // crua (ou "Outros") — Honorários é exclusivo de receitas.
-  if (isDespesa) {
-    if (c.includes("salario") || c.includes("salário")) return "Salários";
-    if (c.includes("imposto")) return "Impostos";
-    if (c.includes("internet")) return "Internet";
-    if (c.includes("combust")) return "Combustível";
-    if (c.includes("material")) return "Material de Escritório";
-    return raw?.categoria || "Outros";
-  }
-
-  if (c.includes("rpv")) return "RPV";
-  if (c.includes("precat")) return "Precatório";
-  if (
-    c.includes("honor") ||
-    c.includes("sucumb") ||
-    c.includes("acordo") ||
-    c.includes("mensalidade") ||
-    c.includes("entrada")
-  )
-    return "Honorários";
-  if (c.includes("salario") || c.includes("salário")) return "Salários";
-  if (c.includes("imposto")) return "Impostos";
-
-  // Receita sem categoria vinculada a cobrança Asaas → Honorários.
-  if (!c && raw?.asaas_charge_id) return "Honorários";
-
-  return raw?.categoria || "Outros";
-}
-
 
 export default function TransacoesPage() {
   const [params, setParams] = useSearchParams();
@@ -304,167 +154,7 @@ export default function TransacoesPage() {
 
 
 
-  const internalQuery = useQuery({
-    queryKey: ["transacoes_v_unif"],
-    queryFn: () => fetchAllRows("fin_view_unificada", "data_vencimento"),
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-  const asaasQuery = useQuery({
-    queryKey: ["transacoes_v_asaas"],
-    queryFn: () => fetchAllRows("asaas_charges", "due_date"),
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-
-  // Cobranças Asaas excluídas na Intranet: o cache local pode continuar
-  // existindo (ou ser recriado pelo sync), então filtramos pela lista de
-  // supressões para a transação nunca reaparecer.
-  const exclusoesQuery = useQuery({
-    queryKey: ["fin_exclusoes_ativas"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("fin_sync_exclusions")
-        .select("source, external_id");
-      if (error) throw error;
-      return (data ?? []) as { source: string; external_id: string }[];
-    },
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-  const asaasExcluidos = useMemo(
-    () =>
-      new Set(
-        (exclusoesQuery.data ?? [])
-          .filter((e) => e.source === "asaas")
-          .map((e) => String(e.external_id)),
-      ),
-    [exclusoesQuery.data],
-  );
-
-  const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps({ extended: false });
-
-  const unified: UnifiedTx[] = useMemo(() => {
-    const internals = internalQuery.data ?? [];
-    const asaas = (asaasQuery.data ?? []).filter(
-      (c: any) => !asaasExcluidos.has(String(c.asaas_id)),
-    );
-
-    const linked = new Set(
-      internals.map((i: any) => i.asaas_charge_id).filter(Boolean),
-    );
-
-    // Mapa auxiliar: asaas_id -> payment_date para preencher data_pagamento
-    // nos lançamentos internos que estão linkados a uma cobrança Asaas mas
-    // ainda não tiveram o campo replicado (senão a ordenação por pagamento
-    // fica furada no fromInternal).
-    const asaasPayDateById = new Map<string, string>();
-    const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
-    for (const c of asaas as any[]) {
-      const rp = c.raw_payload || {};
-      const pd = c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate;
-      if (c.asaas_id && pd) asaasPayDateById.set(String(c.asaas_id), String(pd).slice(0, 10));
-      if (c.asaas_id) {
-        asaasLinksById.set(String(c.asaas_id), {
-          invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
-          bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
-          email: c.customer_email ?? rp.customerEmail ?? null,
-        });
-      }
-    }
-
-    const fromInternal: UnifiedTx[] = internals.map((l: any) => {
-      const tipo = (l.tipo as Tipo) || "receita";
-      let status = normalizeStatus(tipo, l.status ?? "pendente");
-      const data_vencimento = l.data_vencimento ?? null;
-      const data_pagamento =
-        (l.data_pagamento ?? null) ||
-        (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
-      // Regra defensiva: se há data_pagamento, considera pago/recebido.
-      if (data_pagamento && status !== "cancelado") {
-        status = tipo === "receita" ? "recebido" : "pago";
-      }
-      const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
-      const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
-      const cliente_nome = resolveCustomerName({
-        saved: l.cliente_nome,
-        asaasCustomerId: l.asaas_customer_id ?? null,
-        asaasChargeId: l.asaas_charge_id ?? null,
-        advboxCustomerId: l.cliente_advbox_id,
-        asaasCustomerNames: asaasMap,
-        asaasChargeNames: asaasChargeMap,
-        advboxCustomerNames: advboxMap,
-      });
-      return {
-        id: `i_${l.id}`,
-        source: l.asaas_charge_id ? "asaas" : "internal",
-        tipo,
-        descricao: l.descricao || l.categoria || "—",
-        cliente_nome,
-        categoria: inferCategoria(l),
-        valor: Number(l.valor || 0),
-        status,
-        data_vencimento,
-        data_pagamento,
-        data_lancamento,
-        competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
-        asaas_charge_id: l.asaas_charge_id ?? null,
-        invoice_url: links?.invoice_url ?? null,
-        bank_slip_url: links?.bank_slip_url ?? null,
-        customer_email: links?.email ?? null,
-        raw: l,
-      };
-    });
-
-    const fromAsaas: UnifiedTx[] = asaas
-      .filter((c: any) => !linked.has(c.asaas_id))
-      .map((c: any) => {
-        const status = mapAsaasStatus(c.status, c.due_date);
-        const rp = c.raw_payload || {};
-        const data_pagamento =
-          c.payment_date ||
-          c.client_payment_date ||
-          rp.paymentDate ||
-          rp.confirmedDate ||
-          null;
-        const data_vencimento = c.due_date ?? null;
-        const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
-        const cliente_nome = resolveCustomerName({
-          saved: c.customer_name,
-          asaasCustomerId: c.asaas_customer_id,
-          asaasChargeId: c.asaas_id ?? null,
-          asaasCustomerNames: asaasMap,
-          asaasChargeNames: asaasChargeMap,
-          advboxCustomerNames: advboxMap,
-        });
-        return {
-          id: `a_${c.id}`,
-          source: "asaas",
-          tipo: "receita" as Tipo,
-          descricao: c.description || "Cobrança Asaas",
-          cliente_nome,
-          categoria: "Honorários",
-          valor: Number(c.value || 0),
-          status,
-          data_vencimento,
-          data_pagamento,
-          data_lancamento,
-          competencia: calcCompetencia(status, data_pagamento, data_vencimento, data_lancamento),
-          asaas_charge_id: c.asaas_id ?? null,
-          invoice_url: c.invoice_url ?? rp.invoiceUrl ?? null,
-          bank_slip_url: c.bank_slip_url ?? rp.bankSlipUrl ?? null,
-          customer_email: rp.customerEmail ?? null,
-          raw: c,
-        };
-      });
-
-    // Dedupe cross-source compartilhado (Asaas > ADVBox > manual/importação),
-    // usando cliente normalizado + valor + vencimento/pagamento + parcela.
-    return dedupeCrossSource([...fromInternal, ...fromAsaas]);
-  }, [internalQuery.data, asaasQuery.data, asaasExcluidos, asaasMap, asaasChargeMap, advboxMap]);
+  const { unified, internalQuery, asaasQuery } = useUnifiedTransacoes(dateStart, dateEnd);
 
 
 
@@ -609,7 +299,10 @@ export default function TransacoesPage() {
   // KPIs
   // KPIs — consideram todos os registros filtrados no período (não a página).
   const kpi = useMemo(() => {
-    const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
+    // Reembolso recebido de cliente não é faturamento (mesma regra do Painel e do Faturamento).
+    const totalRecebido = recebidos
+      .filter((t) => !isRepasseReceita({ tipo: "receita", categoria: t.raw?.categoria, subtipo_receita: t.raw?.subtipo_receita } as any))
+      .reduce((s, t) => s + t.valor, 0);
     const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
     const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
     // Despesa reembolsável pelo cliente é REPASSE (dinheiro do cliente), não despesa do escritório.

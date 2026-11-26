@@ -13,7 +13,7 @@ import {
   addMonths, eachMonthOfInterval, endOfMonth, format, parseISO, startOfMonth,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
+import { dataRecebimento, isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 
 export type FinRow = {
   id: string | null;
@@ -278,15 +278,17 @@ export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DR
     const v = Math.abs(Number(r.valor || 0));
     if (v <= 0) continue;
     if (r.tipo === "receita") {
-      if (!isPago(r.status) || !r.data_pagamento) continue;
-      const dp = r.data_pagamento.slice(0, 10);
+      if (!isPago(r.status)) continue;
+      const dp = dataRecebimento(r);
+      if (!dp) continue;
       if (dp < startStr || dp > endStr) continue;
       if (isRepasseReceita(r)) { repasseReceitaTotal += v; continue; }
       receitaTotal += v;
       const b = buckets.get(dp.slice(0, 7)); if (b) b.receita += v;
     } else if (r.tipo === "despesa") {
-      if (!r.data_pagamento) continue;
-      const dpd = r.data_pagamento.slice(0, 10);
+      if (!(isPago(r.status) || r.data_pagamento)) continue;
+      const dpd = dataRecebimento(r);
+      if (!dpd) continue;
       if (dpd < startStr || dpd > endStr) continue;
       // Repasse a cliente (despesa reembolsável) NÃO é custo do escritório.
       if (isRepasseDespesa(r)) { repasseDespesaTotal += v; continue; }

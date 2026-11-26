@@ -16,7 +16,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAdvboxAllTransactions } from "@/hooks/useAdvbox";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { hojeFortaleza } from "@/lib/inadimplencia";
+import { dataRecebimento, isRepasseDespesa, isRepasseReceita, unifiedToFinRow } from "@/lib/faturamentoPeriodos";
 import { supabase } from "@/integrations/supabase/client";
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -40,7 +42,8 @@ const fmtK = (v: number) => Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k`
 const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 
 function getRange(p: Periodo, custom: { from?: Date; to?: Date }): { start: Date; end: Date } {
-  const today = new Date();
+  // "Hoje" de Fortaleza, à meia-noite: os limites dos períodos não mudam de dia perto da meia-noite.
+  const today = startOfDay(parseISO(hojeFortaleza()));
   switch (p) {
     case "hoje": return { start: startOfDay(today), end: today };
     case "7d": return { start: subDays(today, 6), end: today };
@@ -119,9 +122,34 @@ const matchJuridico = (t: any, key: string) => {
 };
 
 export default function RelatoriosFinanceiros() {
-  const { data: advboxData, isLoading } = useAdvboxAllTransactions();
-  const [asaasCharges, setAsaasCharges] = useState<any[]>([]);
-  const transactions = advboxData?.data || [];
+  // Fonte ÚNICA (mesmo pipeline do Painel, Transações e Inadimplência): inclui Asaas, manuais e ADVBox já
+  // deduplicados, sem cobranças excluídas/substituídas. Antes lia só a API do ADVBox (limitada a 3.000 linhas).
+  const { unified, isLoading } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const transactions = useMemo(
+    () =>
+      unified
+        .filter((t) => t.status !== "cancelado")
+        .map((t) => {
+          const f = unifiedToFinRow(t);
+          const pago = t.status === "recebido" || t.status === "pago";
+          return {
+            id: f.id,
+            entry_type: t.tipo === "receita" ? "income" : "expense",
+            // data do pagamento só para o que está PAGO (sem data, vale o vencimento — regra comum a todas as telas)
+            date_payment: pago ? dataRecebimento(f) : null,
+            date_due: t.data_vencimento,
+            amount: t.valor,
+            category: f.categoria || t.categoria,
+            description: t.descricao,
+            name: t.cliente_nome,
+            customers: [{ name: t.cliente_nome }],
+            // Repasse de cliente (reembolso/despesa adiantada) não é receita nem custo do escritório
+            __repasseReceita: isRepasseReceita(f),
+            __repasseDespesa: isRepasseDespesa(f),
+          } as any;
+        }),
+    [unified],
+  );
 
   const [period, setPeriod] = useState<Periodo>("30d");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
@@ -131,36 +159,13 @@ export default function RelatoriosFinanceiros() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("overview");
 
-  useEffect(() => {
-    (async () => {
-      // FASE 4: migrado de asaas_charges → fin_view_unificada (origem='asaas') para
-      // consistência com o painel /financeiro. billing_type não existe na view; se
-      // necessário no futuro, fazer JOIN auxiliar via asaas_charge_id.
-      const { data } = await supabase
-        .from("fin_view_unificada")
-        .select("status,valor,data_vencimento,data_pagamento,cliente_nome,descricao")
-        .eq("origem", "asaas")
-        .limit(1000);
-      setAsaasCharges(
-        (data || []).map((r: any) => ({
-          status: r.status,
-          value: r.valor,
-          due_date: r.data_vencimento,
-          payment_date: r.data_pagamento,
-          customer_name: r.cliente_nome,
-          description: r.descricao,
-        }))
-      );
-    })();
-  }, []);
-
   const range = useMemo(() => getRange(period, customRange), [period, customRange]);
   const prevRange = useMemo(() => {
     const days = differenceInDays(range.end, range.start) + 1;
     return { start: subDays(range.start, days), end: subDays(range.end, days) };
   }, [range]);
 
-  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const todayStr = hojeFortaleza();
 
   const inRange = (t: any, r: { start: Date; end: Date }) => {
     const d = t.date_payment || t.date_due;
@@ -197,10 +202,11 @@ export default function RelatoriosFinanceiros() {
   const filteredPrev = useMemo(() => applyFilters(transactions.filter((t: any) => inRange(t, prevRange))),
     [transactions, prevRange, tipo, statusF, juridico, search]);
 
-  const sumPaidIncome = (l: any[]) => l.filter(t => t.entry_type === "income" && t.date_payment).reduce((s, t) => s + Number(t.amount || 0), 0);
-  const sumPaidExpense = (l: any[]) => l.filter(t => t.entry_type !== "income" && t.date_payment).reduce((s, t) => s + Number(t.amount || 0), 0);
-  const sumPending = (l: any[]) => l.filter(t => !t.date_payment && t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
-  const sumOverdue = (l: any[]) => l.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumPaidIncome = (l: any[]) => l.filter(t => t.entry_type === "income" && t.date_payment && !t.__repasseReceita).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumPaidExpense = (l: any[]) => l.filter(t => t.entry_type !== "income" && t.date_payment && !t.__repasseDespesa).reduce((s, t) => s + Number(t.amount || 0), 0);
+  // "Em aberto" = a vencer. O atrasado fica só em "Em atraso" (antes entrava nos dois e o Faturamento somava o atraso 2 vezes).
+  const sumPending = (l: any[]) => l.filter(t => !t.date_payment && t.entry_type === "income" && !t.__repasseReceita && !(t.date_due && t.date_due < todayStr)).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const sumOverdue = (l: any[]) => l.filter(t => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income" && !t.__repasseReceita).reduce((s, t) => s + Number(t.amount || 0), 0);
 
   const kpis = useMemo(() => {
     const receitas = sumPaidIncome(filtered);
@@ -208,7 +214,8 @@ export default function RelatoriosFinanceiros() {
     const lucro = receitas - despesas;
     const aberto = sumPending(filtered);
     const atraso = sumOverdue(filtered);
-    const incCount = filtered.filter(t => t.entry_type === "income").length;
+    // Ticket médio = média dos recebimentos PAGOS (antes dividia pelo total de receitas, inclusive não pagas).
+    const incCount = filtered.filter(t => t.entry_type === "income" && t.date_payment && !t.__repasseReceita).length;
     const ticket = incCount > 0 ? receitas / incCount : 0;
     const margem = receitas > 0 ? (lucro / receitas) * 100 : 0;
     const faturamento = receitas + aberto + atraso;
@@ -244,8 +251,8 @@ export default function RelatoriosFinanceiros() {
         const d = parseISO(t.date_payment);
         return d >= ms && d <= me;
       });
-      const receitas = inMonth.filter(t => t.entry_type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
-      const despesas = inMonth.filter(t => t.entry_type !== "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const receitas = inMonth.filter(t => t.entry_type === "income" && !t.__repasseReceita).reduce((s, t) => s + Number(t.amount || 0), 0);
+      const despesas = inMonth.filter(t => t.entry_type !== "income" && !t.__repasseDespesa).reduce((s, t) => s + Number(t.amount || 0), 0);
       saldoAcc += receitas - despesas;
       return { mes: format(m, "MMM/yy", { locale: ptBR }), Receitas: receitas, Despesas: despesas, Lucro: receitas - despesas, Saldo: saldoAcc };
     });
@@ -253,7 +260,7 @@ export default function RelatoriosFinanceiros() {
 
   const categorias = useMemo(() => {
     const map: Record<string, number> = {};
-    filtered.filter(t => t.entry_type !== "income").forEach((t: any) => {
+    filtered.filter(t => t.entry_type !== "income" && !t.__repasseDespesa).forEach((t: any) => {
       const cat = t.category || t.responsible || "Outros";
       map[cat] = (map[cat] || 0) + Number(t.amount || 0);
     });
@@ -262,7 +269,7 @@ export default function RelatoriosFinanceiros() {
 
   const topClientes = useMemo(() => {
     const map: Record<string, number> = {};
-    filtered.filter(t => t.entry_type === "income").forEach((t: any) => {
+    filtered.filter(t => t.entry_type === "income" && t.date_payment && !t.__repasseReceita).forEach((t: any) => {
       const cli = t.customers?.[0]?.name || t.name || "—";
       map[cli] = (map[cli] || 0) + Number(t.amount || 0);
     });
@@ -275,7 +282,7 @@ export default function RelatoriosFinanceiros() {
     return cats.map((k) => {
       const total = filtered.filter((t: any) => {
         const hay = `${t.category || ""} ${t.description || ""}`.toLowerCase();
-        return hay.includes(k) && t.entry_type === "income" && t.date_payment;
+        return hay.includes(k) && t.entry_type === "income" && t.date_payment && !t.__repasseReceita;
       }).reduce((s, t) => s + Number(t.amount || 0), 0);
       return { name: labels[k], value: total };
     });
@@ -283,13 +290,13 @@ export default function RelatoriosFinanceiros() {
 
   const inadimplentes = useMemo(() => {
     return filtered
-      .filter((t: any) => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income")
+      .filter((t: any) => !t.date_payment && t.date_due && t.date_due < todayStr && t.entry_type === "income" && !t.__repasseReceita)
       .map((t: any) => ({
         cliente: t.customers?.[0]?.name || t.name || "—",
         descricao: t.description || t.category || "",
         vencimento: t.date_due,
         valor: Number(t.amount || 0),
-        dias: differenceInDays(new Date(), parseISO(t.date_due)),
+        dias: differenceInDays(parseISO(todayStr), parseISO(t.date_due)),
       }))
       .sort((a, b) => b.valor - a.valor);
   }, [filtered, todayStr]);

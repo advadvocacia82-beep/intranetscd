@@ -9,7 +9,7 @@
  */
 import { parseISO, startOfDay } from "date-fns";
 import { resolveCustomerName } from "@/lib/customer-name";
-import { isRepasseDespesa } from "@/lib/faturamentoPeriodos";
+import { isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 import { hojeFortaleza, totalInadimplencia } from "@/lib/inadimplencia";
 
 export type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
@@ -305,9 +305,9 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
     // A descrição sempre integra a chave: valor + data + cliente jamais bastam.
     const tail = `|${desc}`;
     const identityVenc = `${t.tipo}|${cli}|${valor}|v:${t.data_vencimento || ""}|${parc}${tail}`;
-    const identityPago = t.data_pagamento
-      ? `${t.tipo}|${cli}|${valor}|p:${t.data_pagamento}|${parc}${tail}`
-      : "";
+    // Sem chave só por data de pagamento: duas mensalidades iguais pagas no mesmo dia
+    // (vencimentos diferentes) são dois recebimentos, não um.
+    const identityPago = "";
 
     if (chargeKey && seen.has(chargeKey)) continue;
     // Duas cobranças Asaas DIFERENTES (chg: distinto) nunca são a mesma linha:
@@ -414,7 +414,11 @@ export function computeKpisFromGroups(g: Groups, hoje: string = hojeFortaleza())
       subtipo_despesa: t.raw?.subtipo_despesa,
       categoria: t.raw?.categoria,
     } as any);
-  const totalRecebido = sum(g.recebidos);
+  // Reembolso recebido de cliente é devolução, não faturamento (mesma regra do Faturamento por Cliente).
+  const ehReembolso = (t: UnifiedTx) =>
+    isRepasseReceita({ tipo: "receita", categoria: t.raw?.categoria, subtipo_receita: t.raw?.subtipo_receita } as any);
+  const recebidosFaturamento = g.recebidos.filter((t) => !ehReembolso(t));
+  const totalRecebido = sum(recebidosFaturamento);
   const totalPendenteMes = sum(g.pendentesMes);
   const totalPendenteHist = sum(g.pendentesHist);
   const inad = totalInadimplencia(g.pendentesHist, hoje);
@@ -437,7 +441,7 @@ export function computeKpisFromGroups(g: Groups, hoje: string = hojeFortaleza())
     totalDespesasPagas,
     totalDespesasPendentes,
     totalVencidas,
-    qtdRecebidos: g.recebidos.length,
+    qtdRecebidos: recebidosFaturamento.length,
     qtdPendentes: g.pendentesMes.length,
     qtdDespesasPagas: despesasEscritorio.length,
     qtdDespesasPendentes: g.despesasPendentesMes.length,

@@ -33,10 +33,12 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
-  computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
+  computeDRE, exportExcel, exportPDF,
   fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
 } from "@/lib/faturamentoCliente";
-import { dedupeFinRows, janelasFaturamento, repassesPendentes, resumirPeriodo } from "@/lib/faturamentoPeriodos";
+import { janelasFaturamento, repassesPendentes, resumirPeriodo, unifiedToFinRow } from "@/lib/faturamentoPeriodos";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { supabase } from "@/integrations/supabase/client";
 
 const fmtK = (v: number) =>
   Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k` : `R$ ${v.toFixed(0)}`;
@@ -77,12 +79,24 @@ export default function FaturamentoPorCliente() {
   const [busca, setBusca] = useState("");
   const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["faturamento-cliente"],
-    queryFn: fetchUnifiedAll,
-    staleTime: 0,
-    refetchOnMount: "always",
+  // MESMA fonte do Painel, Transações e Inadimplência (deduplicada, sem substituídas/excluídas):
+  // os totais batem entre as telas. Só o mapa de centros de custo é buscado à parte.
+  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const { data: centrosMap } = useQuery({
+    queryKey: ["centros_custo_map"],
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const { data: cc } = await (supabase as any).from("centros_custo").select("id,nome");
+      const m: Record<string, string> = {};
+      for (const c of (cc || []) as any[]) m[c.id] = c.nome;
+      return m;
+    },
   });
+  const data = useMemo(
+    () => (loadingUnif || !centrosMap ? undefined : { rows: unified.map(unifiedToFinRow), centrosMap }),
+    [unified, centrosMap, loadingUnif],
+  );
+  const isLoading = !data;
   const { data: contratosData, isLoading: loadingContratos } = useQuery({
     queryKey: ["fin-contratos"],
     queryFn: fetchContratosEVinculos,
@@ -90,8 +104,8 @@ export default function FaturamentoPorCliente() {
     refetchOnMount: "always",
   });
 
-  // Mesma receita registrada em mais de uma origem (Asaas × ADVBox × importação) conta UMA vez.
-  const rows = useMemo(() => (data ? dedupeFinRows(data.rows) : []), [data]);
+  // O pipeline único já tira a duplicidade entre origens (Asaas × ADVBox × importação).
+  const rows = useMemo(() => (data ? data.rows : []), [data]);
 
   const { start, end } = useMemo(
     () => {

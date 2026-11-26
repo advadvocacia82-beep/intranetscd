@@ -2,7 +2,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { format, subDays } from 'date-fns';
 import { normalize, type FinRow, type ClienteFatRow } from '@/lib/faturamentoCliente';
-import { isRepasseDespesa, isRepasseReceita } from '@/lib/faturamentoPeriodos';
+import { dataRecebimento, isRepasseDespesa, isRepasseReceita } from '@/lib/faturamentoPeriodos';
 
 export type Contrato = {
   id: string; cliente_nome: string; cliente_advbox_id: number | null; descricao: string | null;
@@ -13,7 +13,7 @@ export type Contrato = {
 export type LancVinculado = {
   id: string; descricao: string | null; valor: number | null; status: string | null;
   data_vencimento: string | null; data_pagamento: string | null; cliente_nome: string | null;
-  deleted_at?: string | null; tipo?: string | null;
+  deleted_at?: string | null; tipo?: string | null; categoria?: string | null; subtipo_receita?: string | null;
 };
 export type Vinculo = { contrato_id: string | null; lancamento_id: string; modo?: 'manual' | 'excluido' };
 export type Atribuicao = { contrato_id: string; origem: 'manual' | 'automatico' };
@@ -50,7 +50,7 @@ export function atribuirLancamentos(rows: Array<Omit<LancVinculado, 'id'> & { id
 }
 export type ResumoContrato = { contratado: number; recebido: number; saldo: number; emAtraso: number; somaVinculados: number; qtd: number };
 export function resumoContrato(c: Pick<Contrato, 'valor_total' | 'tipo_honorario' | 'status' | 'deleted_at'>, lancs: LancVinculado[], hoje = todayISO()): ResumoContrato {
-  const ativos = lancs.filter(l => !isCancelado(l));
+  const ativos = lancs.filter(l => !isCancelado(l) && !isRepasseReceita({ tipo: 'receita', categoria: l.categoria ?? null, subtipo_receita: l.subtipo_receita ?? null } as any));
   const somaVinculados = ativos.reduce((a,l) => a + valor(l), 0) / 100;
   const recebido = ativos.filter(isRecebido).reduce((a,l) => a + valor(l), 0) / 100;
   const emAtraso = ativos.filter(l => !isRecebido(l) && l.data_vencimento && l.data_vencimento < hoje).reduce((a,l) => a + valor(l), 0) / 100;
@@ -114,7 +114,7 @@ export function aggregateComContratos(rows: FinRow[], centrosMap: Record<string,
       if (isCancelado(r)) continue;
       if (isRepasseReceita(r)) continue; // reembolso de cliente não é faturamento
       if (inRange(dataLanc(r))) get(nome).parcelas++;
-      if (isRecebido(r)) { if (inRange(r.data_pagamento)) get(nome).recebido += v; }
+      if (isRecebido(r)) { if (inRange(dataRecebimento(r))) get(nome).recebido += v; }
       else if (r.data_vencimento && r.data_vencimento < hoje && inRange(r.data_vencimento)) get(nome).emAtraso += v;
     } else if (r.tipo === 'despesa') {
       if (isRepasseDespesa(r)) continue; // repasse de cliente não é despesa do escritório
@@ -135,7 +135,7 @@ export async function fetchContratosEVinculos(): Promise<{ contratos: Contrato[]
 export async function fetchReceitasContratos(): Promise<LancVinculado[]> {
   const out: LancVinculado[] = [];
   for (let from = 0; ; from += 1000) {
-    const {data,error} = await supabase.from('fin_lancamentos').select('id,tipo,descricao,valor,status,data_vencimento,data_pagamento,cliente_nome,deleted_at').eq('tipo','receita').is('deleted_at',null).order('id').range(from,from+999);
+    const {data,error} = await supabase.from('fin_lancamentos').select('id,tipo,descricao,valor,status,data_vencimento,data_pagamento,cliente_nome,deleted_at,categoria,subtipo_receita').eq('tipo','receita').is('deleted_at',null).order('id').range(from,from+999);
     if (error) throw error;
     out.push(...(data || [])); if ((data || []).length < 1000) break;
   }

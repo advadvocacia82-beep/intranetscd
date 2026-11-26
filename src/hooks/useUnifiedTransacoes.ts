@@ -46,18 +46,35 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
     refetchOnWindowFocus: false,
   });
 
+  // Cobranças Asaas excluídas na Intranet: o cache local pode continuar existindo; filtramos pela
+  // lista de exclusões para a transação nunca reaparecer — em TODAS as telas (antes só Transações).
+  const exclusoesQuery = useQuery({
+    queryKey: ["fin_exclusoes_ativas"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("fin_sync_exclusions").select("source, external_id");
+      if (error) throw error;
+      return (data ?? []) as { source: string; external_id: string }[];
+    },
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const asaasExcluidos = useMemo(
+    () => new Set((exclusoesQuery.data ?? []).filter((e) => e.source === "asaas").map((e) => String(e.external_id))),
+    [exclusoesQuery.data],
+  );
+
   const { asaasMap, asaasChargeMap, advboxMap } = useCustomerNameMaps({ extended: false });
 
   const unified: UnifiedTx[] = useMemo(
     () =>
       buildUnifiedTransacoes({
         internals: internalQuery.data ?? [],
-        asaas: asaasQuery.data ?? [],
+        asaas: (asaasQuery.data ?? []).filter((c: any) => !asaasExcluidos.has(String(c.asaas_id))),
         asaasMap,
         asaasChargeMap,
         advboxMap,
       }),
-    [internalQuery.data, asaasQuery.data, asaasMap, asaasChargeMap, advboxMap],
+    [internalQuery.data, asaasQuery.data, asaasExcluidos, asaasMap, asaasChargeMap, advboxMap],
   );
 
   const groups = useMemo(() => computeGroups(unified, dateStart, dateEnd), [unified, dateStart, dateEnd]);
@@ -68,5 +85,9 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
     groups,
     kpi,
     isLoading: internalQuery.isLoading || asaasQuery.isLoading,
+    isFetching: internalQuery.isFetching || asaasQuery.isFetching,
+    refetch: () => Promise.all([internalQuery.refetch(), asaasQuery.refetch()]),
+    internalQuery,
+    asaasQuery,
   };
 }

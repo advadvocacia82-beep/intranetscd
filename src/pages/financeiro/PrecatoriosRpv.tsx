@@ -235,6 +235,8 @@ function TabPanel({ tab }: { tab: TabKey }) {
   const kpis = useMemo(() => {
     let bruto = 0, hon = 0, liquido = 0, recebido = 0;
     filtered.forEach((r) => {
+      // Cancelado/estornado não é crédito a receber nem pendente.
+      if (["cancelado", "estornado", "cancelled", "canceled"].includes((r.status || "").toLowerCase())) return;
       const b = Number(r.valor_bruto ?? r.valor ?? 0);
       const hc = Number(r.honorarios_contratuais ?? 0);
       const hs = Number(r.honorarios_sucumbenciais ?? 0);

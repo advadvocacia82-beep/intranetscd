@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeGroups, computeKpisFromGroups, mapAsaasStatus, buildUnifiedTransacoes, type UnifiedTx } from "./unified-transacoes";
-import { diasDeAtraso, isInadimplente, totalInadimplencia } from "./inadimplencia";
+import { classificarCobrancaAsaas, diasDeAtraso, isInadimplente, totalInadimplencia } from "./inadimplencia";
 
 const HOJE = "2026-11-26";
 const tx = (o: Partial<UnifiedTx>): UnifiedTx => ({
@@ -88,5 +88,24 @@ describe("KPIs do Painel", () => {
     expect(k.qtdInadimplencia).toBe(1);
     expect(k.totalDespesasPagas).toBe(150);        // sem o repasse
     expect(k.totalRepassePagas).toBe(600);
+  });
+});
+
+describe("classificar cobrança do Asaas", () => {
+  it("pago inclui baixa manual e recebida após negativação", () => {
+    for (const st of ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED"]) {
+      expect(classificarCobrancaAsaas(st, "2026-01-01", HOJE)).toBe("paga");
+    }
+  });
+  it("morta: excluída, estornada, cancelada, reprovada", () => {
+    for (const st of ["DELETED", "REFUNDED", "CANCELED", "CANCELLED", "REPROVED", "CHARGEBACK_REQUESTED"]) {
+      expect(classificarCobrancaAsaas(st, "2026-01-01", HOJE)).toBe("morta");
+    }
+  });
+  it("atraso pela DATA, não pelo status defasado (PENDING vencido é atrasada)", () => {
+    expect(classificarCobrancaAsaas("PENDING", "2026-11-25", HOJE)).toBe("atrasada");
+    expect(classificarCobrancaAsaas("OVERDUE", "2026-11-25", HOJE)).toBe("atrasada");
+    expect(classificarCobrancaAsaas("PENDING", "2026-11-26", HOJE)).toBe("pendente"); // vence hoje
+    expect(classificarCobrancaAsaas("DUNNING_REQUESTED", "2026-10-01", HOJE)).toBe("atrasada"); // negativação: segue em aberto
   });
 });

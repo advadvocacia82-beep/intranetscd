@@ -41,3 +41,25 @@ export function totalInadimplencia(
   }
   return { valor: Math.round(valor * 100) / 100, qtd };
 }
+
+/** Status do Asaas que significam PAGO (inclui baixa manual e recebida após negativação). */
+export const ASAAS_PAGOS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED"];
+/** Status do Asaas que NÃO são dívida nem receita: excluída, estornada, cancelada, reprovada, chargeback. */
+export const ASAAS_MORTOS = [
+  "DELETED", "REFUNDED", "REFUND_REQUESTED", "REFUND_IN_PROGRESS", "CANCELED", "CANCELLED", "REPROVED",
+  "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL",
+];
+
+export type ClasseCobranca = "paga" | "atrasada" | "pendente" | "morta";
+
+/**
+ * Classifica uma cobrança do Asaas pela data (não pelo status gravado, que pode estar defasado):
+ * em aberto com vencimento anterior a hoje (Fortaleza) é ATRASADA, mesmo que o status ainda diga PENDING.
+ */
+export function classificarCobrancaAsaas(status: string | null | undefined, vencimento: string | null | undefined, hoje: string): ClasseCobranca {
+  const s = String(status ?? "").toUpperCase();
+  if (ASAAS_PAGOS.includes(s)) return "paga";
+  if (ASAAS_MORTOS.includes(s)) return "morta";
+  const v = String(vencimento ?? "").slice(0, 10);
+  return v && v < hoje ? "atrasada" : "pendente";
+}

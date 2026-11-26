@@ -39,6 +39,18 @@ const norm = (s: unknown) =>
   String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 const isPago = (s: string | null) => ["pago", "recebido"].includes(norm(s));
+
+/**
+ * Data em que o dinheiro entrou/saiu: a data do pagamento (só YYYY-MM-DD). Se a baixa foi feita
+ * sem data, vale o vencimento — a MESMA regra de Transações/Painel (computeGroups), para os totais
+ * baterem entre as telas.
+ */
+export function dataRecebimento(r: { data_pagamento?: string | null; data_vencimento?: string | null }): string | null {
+  const dp = String(r.data_pagamento ?? "").slice(0, 10);
+  if (dp) return dp;
+  const dv = String(r.data_vencimento ?? "").slice(0, 10);
+  return dv || null;
+}
 const isCancel = (s: string | null) => ["cancelado", "estornado"].includes(norm(s));
 
 // Categoria que indica dinheiro do CLIENTE passando pelo escritório. É estrita de propósito:
@@ -131,11 +143,11 @@ export function resumirPeriodo(rows: FinRowExt[], ini: string, fim: string): Res
     const v = Math.abs(Number(r.valor || 0));
     if (v <= 0) continue;
     if (r.tipo === "receita") {
-      if (!isPago(r.status) || !dentro(r.data_pagamento, ini, fim)) continue;
+      if (!isPago(r.status) || !dentro(dataRecebimento(r), ini, fim)) continue;
       if (isRepasseReceita(r)) repasseReceita += v;
       else { receita += v; qtdReceitas += 1; }
     } else if (r.tipo === "despesa") {
-      if (!dentro(r.data_pagamento, ini, fim)) continue;
+      if (!(isPago(r.status) || r.data_pagamento) || !dentro(dataRecebimento(r), ini, fim)) continue;
       if (isRepasseDespesa(r)) repasseDespesa += v;
       else despesaEscritorio += v;
     }
@@ -186,4 +198,34 @@ export function janelasFaturamento(hoje: string): JanelaFaturamento[] {
     { chave: "m3", titulo: "Últimos 3 meses", ini: primeiroDe(2), fim: fimMesAtual },
     { chave: "m6", titulo: "Últimos 6 meses", ini: primeiroDe(5), fim: fimMesAtual },
   ];
+}
+
+/** Converte uma linha do pipeline único (UnifiedTx) no formato usado pelo Faturamento. */
+export function unifiedToFinRow(t: {
+  id: string; source: string; tipo: string; valor: number; status: string; descricao: string; categoria: string;
+  cliente_nome: string; data_vencimento: string | null; data_pagamento: string | null;
+  asaas_charge_id: string | null; raw?: any;
+}): FinRowExt {
+  const raw = t.raw ?? {};
+  return {
+    // id do lançamento (é com ele que os contratos são vinculados); cobrança Asaas sem lançamento usa o id da cobrança
+    id: String(raw.id ?? t.id),
+    tipo: t.tipo,
+    valor: t.valor,
+    data_vencimento: t.data_vencimento,
+    data_pagamento: t.data_pagamento,
+    status: t.status,
+    categoria: raw.categoria ?? (t.categoria || null),
+    cliente_nome: t.cliente_nome || null,
+    descricao: t.descricao,
+    origem: raw.origem ?? (t.source === "asaas" ? "asaas" : "manual"),
+    fonte: raw.fonte ?? (t.source === "asaas" ? "cobranca_pagamento" : "lancamento"),
+    centro_custo_id: raw.centro_custo_id ?? null,
+    asaas_charge_id: t.asaas_charge_id,
+    advbox_transaction_id: raw.advbox_transaction_id ?? null,
+    reembolsavel: raw.reembolsavel ?? null,
+    reembolsado_em: raw.reembolsado_em ?? null,
+    subtipo_despesa: raw.subtipo_despesa ?? null,
+    subtipo_receita: raw.subtipo_receita ?? null,
+  };
 }
