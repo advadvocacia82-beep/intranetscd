@@ -47,8 +47,8 @@ const StatusBadge = ({ s }: { s: string }) => <Badge variant={STATUS[s]?.v ?? "o
 
 // Códigos NBS correlacionados ao item 17.14 (Advocacia) na tabela oficial (Anexo VIII da NFS-e Nacional).
 const NBS_ADVOCACIA = [
-  { codigo: "113012000", rotulo: "1.1301.20.00 — Representação e consultoria jurídica em outras áreas do direito" },
-  { codigo: "113011000", rotulo: "1.1301.10.00 — Representação e consultoria jurídica criminal" },
+  { codigo: "1.1301.20.00", rotulo: "1.1301.20.00 — Representação e consultoria jurídica em outras áreas do direito" },
+  { codigo: "1.1301.10.00", rotulo: "1.1301.10.00 — Representação e consultoria jurídica criminal" },
 ];
 type Impostos = { retainIss: boolean; iss: number; cofins: number; csll: number; inss: number; ir: number; pis: number; nbsCode?: string };
 const IMPOSTOS_ZERO: Impostos = { retainIss: false, iss: 0, cofins: 0, csll: 0, inss: 0, ir: 0, pis: 0 };
