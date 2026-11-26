@@ -524,7 +524,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     const { data: inserted, error: insErr } = await supabase
       .from("fin_lancamentos")
       .insert(rows)
-      .select("id");
+      .select("id, descricao");
     if (insErr) {
       // A trigger de proteção contra duplicidade agora lança mensagem clara.
       const msg = insErr.message || "Erro ao salvar o lançamento.";
@@ -532,7 +532,15 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       return null;
     }
 
-    const ids = (inserted ?? []).map((r: any) => r.id);
+    // Casa cada id com a linha enviada pela DESCRIÇÃO (única no lote: "(Entrada)", "(1/3)"...),
+    // sem depender da ordem em que o banco devolve as linhas. Assim a cobrança de uma
+    // parcela nunca é ligada ao lançamento de outra.
+    const idPorDescricao = new Map<string, string>((inserted ?? []).map((r: any) => [r.descricao, r.id]));
+    const ids: string[] = rows.map((r) => idPorDescricao.get(r.descricao)).filter(Boolean) as string[];
+    if (ids.length !== (inserted ?? []).length) {
+      toast.error("Não foi possível identificar os lançamentos criados. Confira em Transações antes de tentar de novo.", { duration: 9000 });
+      return null;
+    }
     if (ids.length === 0) {
       toast.error(
         "Nenhum lançamento foi criado. Verifique se já existe um registro equivalente (mesmo cliente, vencimento e valor).",
@@ -596,6 +604,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   // BOTÃO 2: salvar + gerar boleto/PIX
   async function handleSaveAndCharge() {
+    // Depois que os lançamentos foram gravados, um novo clique em "Salvar e gerar" criaria TUDO de
+    // novo (parcelas em dobro). Por isso, se a cobrança falhar nesse ponto, o formulário é fechado.
+    let lancamentosCriados = false;
     if (!selectedClient?.name) {
       toast.error("Selecione um cliente do ADVBox para gerar a cobrança.");
       return;
@@ -612,6 +623,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     try {
       const result = await insertLancamentos("charge");
       if (!result) return;
+      lancamentosCriados = true;
 
       // Gera 1 cobrança por lançamento (entrada e cada parcela), com o MESMO valor e
       // vencimento gravados no lançamento — nunca recalculados aqui.
@@ -682,7 +694,15 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       onOpenChange(false);
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCharge]", e);
-      toast.error(e.message || "Erro ao gerar cobrança");
+      toast.error(e.message || "Erro ao gerar cobrança", { duration: 10000 });
+      if (lancamentosCriados) {
+        toast.info("Os lançamentos foram salvos. Gere as cobranças que faltam pelo botão da própria parcela em Transações (não duplica).", { duration: 10000 });
+        qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+        qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+        qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+        onSaved?.();
+        onOpenChange(false);
+      }
     } finally {
       setSubmitting(false);
     }

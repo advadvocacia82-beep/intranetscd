@@ -84,4 +84,35 @@ describe("dedupeFinRows", () => {
   it("lançamentos manuais iguais nunca são mesclados", () => {
     expect(dedupeFinRows([row({ id: "m1" }), row({ id: "m2" })])).toHaveLength(2);
   });
+  it("duas mensalidades iguais pagas no mesmo dia (vencimentos diferentes) contam as duas", () => {
+    const a = row({ id: "a", fonte: "transacao_advbox", origem: "advbox", advbox_transaction_id: "1",
+      valor: 500, descricao: "Mensalidade", data_vencimento: "2026-01-10", data_pagamento: "2026-03-15" });
+    const b = row({ id: "b", fonte: "transacao_advbox", origem: "advbox", advbox_transaction_id: "2",
+      valor: 500, descricao: "Mensalidade", data_vencimento: "2026-02-10", data_pagamento: "2026-03-15" });
+    const out = dedupeFinRows([a, b]);
+    expect(out).toHaveLength(2);
+    expect(resumirPeriodo(out, "2026-01-01", "2026-12-31").receita).toBe(1000);
+  });
+});
+
+describe("repasse: categoria estrita", () => {
+  it("repasse a advogado parceiro continua sendo despesa do escritório", () => {
+    expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Repasse a advogado parceiro" }))).toBe(false);
+    expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Comissão / repasse de honorários" }))).toBe(false);
+  });
+  it("reembolso e repasse ao cliente são repasse", () => {
+    expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Reembolso de custas" }))).toBe(true);
+    expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Repasse ao cliente" }))).toBe(true);
+  });
+  it("receita de êxito repassada a parceiro continua faturamento", () => {
+    const r = resumirPeriodo([row({ id: "x", valor: 900, categoria: "Repasse de êxito (parceiro)" })], "2026-01-01", "2026-12-31");
+    expect(r.receita).toBe(900);
+  });
+});
+
+describe("datas com horário", () => {
+  it("pagamento em timestamp no último dia do período entra", () => {
+    const r = resumirPeriodo([row({ id: "t", data_pagamento: "2026-11-30T14:00:00" as any })], "2026-11-01", "2026-11-30");
+    expect(r.receita).toBe(100);
+  });
 });

@@ -41,18 +41,22 @@ const norm = (s: unknown) =>
 const isPago = (s: string | null) => ["pago", "recebido"].includes(norm(s));
 const isCancel = (s: string | null) => ["cancelado", "estornado"].includes(norm(s));
 
+// Categoria que indica dinheiro do CLIENTE passando pelo escritório. É estrita de propósito:
+// "Repasse a advogado parceiro" ou "Comissão/repasse de honorários" são custo/receita reais.
+const CATEGORIA_REPASSE = /reembols|repasse (a|ao|de|do|para)( o)? cliente/;
+
 /** Despesa adiantada pelo escritório que será repassada/cobrada do cliente. */
 export function isRepasseDespesa(r: FinRowExt): boolean {
   if (r.tipo !== "despesa") return false;
   if (r.reembolsavel === true) return true;
   if (norm(r.subtipo_despesa) === "reembolsavel_cliente") return true;
-  return /reembols|repasse/.test(norm(r.categoria));
+  return CATEGORIA_REPASSE.test(norm(r.categoria));
 }
 
 /** Receita que é o cliente devolvendo (reembolsando) um valor — não é faturamento. */
 export function isRepasseReceita(r: FinRowExt): boolean {
   if (r.tipo !== "receita") return false;
-  return /reembols|repasse/.test(norm(r.categoria)) || /reembols|repasse/.test(norm(r.subtipo_receita));
+  return CATEGORIA_REPASSE.test(norm(r.categoria)) || CATEGORIA_REPASSE.test(norm(r.subtipo_receita));
 }
 
 /**
@@ -81,8 +85,10 @@ export function dedupeFinRows<T extends FinRowExt>(rows: T[]): T[] {
     const parc = extractParcela(r.descricao).label || "";
     const desc = String(r.descricao || "").slice(0, 60).toLowerCase();
     const chave = r.asaas_charge_id ? `chg:${r.asaas_charge_id}` : "";
-    const idVenc = `${r.tipo}|${cli}|${valor}|v:${r.data_vencimento || ""}|${parc}|${desc}`;
-    const idPago = r.data_pagamento ? `${r.tipo}|${cli}|${valor}|p:${r.data_pagamento}|${parc}|${desc}` : "";
+    // A identidade usa o VENCIMENTO. Não há chave só por data de pagamento: um cliente atrasado que
+    // paga duas mensalidades iguais no mesmo dia (vencimentos diferentes) não pode virar uma só.
+    const idVenc = `${r.tipo}|${cli}|${valor}|v:${(r.data_vencimento || "").slice(0, 10)}|${parc}|${desc}`;
+    const idPago = "";
 
     if (chave && vistos.has(chave)) continue;
     const mesma = (k: string) => {

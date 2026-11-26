@@ -161,7 +161,7 @@ Deno.serve(async (req) => {
 
     // 2) Cobrança local.
     const agora = new Date().toISOString();
-    await service.from("asaas_charges").update({
+    const { error: chargeErr } = await service.from("asaas_charges").update({
       status: statusDepois,
       last_synced_status: statusDepois,
       last_sync_at: agora,
@@ -171,16 +171,29 @@ Deno.serve(async (req) => {
       raw_payload: respAsaas,
       updated_at: agora,
     }).eq("asaas_id", asaasId);
+    if (chargeErr) {
+      console.error("[asaas-baixa-manual] cobrança local não atualizada", mask(asaasId), chargeErr.message);
+      return json({
+        error: "A baixa foi feita no Asaas, mas a cobrança local não pôde ser atualizada. Repita a operação (é seguro: não baixa duas vezes).",
+        asaas_baixado: baixouNoAsaas,
+      }, 500);
+    }
+
+    // Data que vale para a parcela: se o Asaas JÁ estava pago, vale a data real do pagamento
+    // dele (senão o faturamento mudaria de mês e a data divergiria entre as duas tabelas).
+    const dataEfetiva = jaPagaGateway
+      ? String(p.paymentDate ?? p.confirmedDate ?? p.clientPaymentDate ?? dataPagamento).slice(0, 10)
+      : dataPagamento;
 
     // 3) Parcela(s) da Intranet.
-    const nota = `Baixa manual em ${dataPagamento} (${FORMA_ROTULO[forma]}${contaNome ? ` — conta ${contaNome}` : ""}): ${observacao}`;
+    const nota = `Baixa manual em ${dataEfetiva} (${FORMA_ROTULO[forma]}${contaNome ? ` — conta ${contaNome}` : ""}): ${observacao}`;
     let lancAtualizados = 0;
     for (const l of lista) {
       // Parcela já baixada com data: não sobrescreve data/forma/conta existentes.
       if (["pago", "recebido"].includes(String(l.status)) && l.data_pagamento) continue;
       const upd: Record<string, unknown> = {
         status: "recebido",
-        data_pagamento: l.data_pagamento ?? dataPagamento,
+        data_pagamento: l.data_pagamento ?? dataEfetiva,
         observacoes: [l.observacoes, nota].filter(Boolean).join("\n"),
         updated_at: agora,
       };
@@ -204,7 +217,7 @@ Deno.serve(async (req) => {
       status_anterior: statusAntes,
       status_novo: statusDepois,
       origem: "baixa-manual",
-      payment_date: dataPagamento,
+      payment_date: dataEfetiva,
       paid_value: valorCobranca,
       payment_method: FORMAS[forma] ?? "outro",
       transaction_id: asaasId,

@@ -75,6 +75,8 @@ export async function fetchUnifiedAll(): Promise<{ rows: FinRow[]; centrosMap: R
       .from("fin_view_unificada")
       .select(cols)
       .order("data_vencimento", { ascending: false, nullsFirst: false })
+      // Desempate por id: sem ele, muitas linhas no mesmo vencimento podem repetir ou pular entre páginas.
+      .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
     if (error) throw error;
     const arr = (data || []) as FinRow[];
@@ -136,10 +138,11 @@ export function aggregateByCliente(
     if (isCancel(r.status)) continue;
     const v = Math.abs(Number(r.valor || 0));
     if (v <= 0) continue;
-    const ref = r.data_pagamento || r.data_vencimento;
+    const ref = (r.data_pagamento || r.data_vencimento || "").slice(0, 10) || null;
     // RECEITAS: para "contratado" considera todas as parcelas do cliente cujo
     // venc/pag caia no período (ou parcelas pendentes futuras dentro da janela).
     if (r.tipo === "receita") {
+      if (isRepasseReceita(r)) continue; // reembolso de cliente não é faturamento
       const refDate = ref || "";
       const dentroJanela = !ref || (refDate >= startStr && refDate <= endStr);
       if (!dentroJanela) continue;
@@ -276,17 +279,19 @@ export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DR
     if (v <= 0) continue;
     if (r.tipo === "receita") {
       if (!isPago(r.status) || !r.data_pagamento) continue;
-      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      const dp = r.data_pagamento.slice(0, 10);
+      if (dp < startStr || dp > endStr) continue;
       if (isRepasseReceita(r)) { repasseReceitaTotal += v; continue; }
       receitaTotal += v;
-      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.receita += v;
+      const b = buckets.get(dp.slice(0, 7)); if (b) b.receita += v;
     } else if (r.tipo === "despesa") {
       if (!r.data_pagamento) continue;
-      if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      const dpd = r.data_pagamento.slice(0, 10);
+      if (dpd < startStr || dpd > endStr) continue;
       // Repasse a cliente (despesa reembolsável) NÃO é custo do escritório.
       if (isRepasseDespesa(r)) { repasseDespesaTotal += v; continue; }
       despesaTotal += v;
-      const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.despesa += v;
+      const b = buckets.get(dpd.slice(0, 7)); if (b) b.despesa += v;
     }
   }
   for (const b of buckets.values()) b.lucro = b.receita - b.despesa;
