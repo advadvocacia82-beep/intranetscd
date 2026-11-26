@@ -306,8 +306,10 @@ export default function TransacoesPage() {
   const repasseResumo = useMemo(() => {
     const porCliente = new Map<string, { cliente: string; repassado: number; aRepassar: number; qtd: number }>();
     let repassado = 0, aRepassar = 0;
+    // Pago = está em despesasPagas (mesma regra de status da lib), sem repetir a lista de status aqui.
+    const pagas = new Set(despesasPagas);
     for (const t of repasses) {
-      const pago = t.status === "pago" || t.status === "recebido";
+      const pago = pagas.has(t);
       const key = (t.cliente_nome || "Sem cliente").trim() || "Sem cliente";
       const row = porCliente.get(key.toUpperCase()) ?? { cliente: key, repassado: 0, aRepassar: 0, qtd: 0 };
       if (pago) { row.repassado += t.valor; repassado += t.valor; } else { row.aRepassar += t.valor; aRepassar += t.valor; }
@@ -315,7 +317,7 @@ export default function TransacoesPage() {
       porCliente.set(key.toUpperCase(), row);
     }
     return { repassado, aRepassar, porCliente: [...porCliente.values()].sort((a, b) => b.repassado + b.aRepassar - (a.repassado + a.aRepassar)) };
-  }, [repasses]);
+  }, [repasses, despesasPagas]);
 
   // KPIs
   // KPIs — consideram todos os registros filtrados no período (não a página).
