@@ -710,6 +710,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   // BOTÃO 3: salvar + gerar carnê em UMA ÚNICA chamada Asaas + abrir PDF do carnê
   async function handleSaveAndCarne() {
+    let lancamentosCriados = false;
     if (!selectedClient?.name) {
       toast.error("Selecione um cliente do ADVBox para gerar o carnê.");
       return;
@@ -729,20 +730,24 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
     setSubmitting(true);
     try {
-      // Valida os campos e monta os metadados, mas NÃO grava nada ainda:
-      // as parcelas do carnê nascem das cobranças reais do Asaas (1 boleto = 1 parcela).
-      const built = await buildBaseRow();
-      if (!built) return;
+      // 1) Grava TODAS as parcelas do carnê, cada uma no mês e na data certos (mesmo plano da
+      //    pré-visualização). Depois o carnê é gerado a partir dessas mesmas parcelas.
+      const result = await insertLancamentos("carne");
+      if (!result) return;
+      lancamentosCriados = true;
 
-      const valorParcela = Number((built.valorBase / numParcelas).toFixed(2));
+      const valorParcela = Number((parseBRL(valor) / numParcelas).toFixed(2));
       const cpfDigits = (selectedClient.document || "").replace(/\D/g, "");
       const phoneDigits = (selectedClient.phone || "").replace(/\D/g, "");
 
-      // 1 chamada só → Asaas devolve o installment + URL nativa do carnê PDF
+      // 2) 1 chamada só → Asaas devolve o carnê. O servidor liga cada boleto ao lançamento da
+      //    sua parcela ANTES de o banco criar qualquer lançamento espelho (sem parcela em dobro).
       const { data: chargeData, error: chargeErr } = await supabase.functions.invoke(
         "asaas-create-charge",
         {
           body: {
+            lancamento_id: result.ids[0],
+            lancamento_ids: result.ids,
             customer_name: selectedClient.name,
             customer_cpf_cnpj: cpfDigits,
             customer_email: selectedClient.email || undefined,
@@ -761,42 +766,18 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       if (chargeErr) {
         const msg = await getEdgeFunctionErrorMessage(chargeErr, "Falha ao gerar carnê no Asaas");
-        if (/cota|quota|limite|requisi/i.test(msg)) {
-          toast.error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.", { duration: 8000 });
-        } else {
-          toast.error(msg);
-        }
-        return;
+        throw new Error(/cota|quota|limite|requisi/i.test(msg)
+          ? "Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente de novo pelo botão da parcela."
+          : msg);
       }
 
-      const parcelas: Array<{ asaas_id: string; due_date: string; value: number }> =
-        chargeData?.installment_charges?.length
-          ? chargeData.installment_charges
-          : chargeData?.charge?.asaas_id
-            ? [{ asaas_id: chargeData.charge.asaas_id, due_date: chargeData.charge.due_date, value: chargeData.charge.value }]
-            : [];
-
-      // Enriquece os lançamentos espelhados de cada boleto com os metadados do formulário.
-      // O valor/vencimento/status vêm SEMPRE da cobrança (parcela), nunca do total.
-      const {
-        valor: _v, valor_juros: _vj, data_vencimento: _dv, competencia: _c, status: _s, origem: _o, ...meta
-      } = built.baseRow;
-
-      const lancamentoIds: string[] = [];
-      for (const p of parcelas) {
-        const { data: updated } = await supabase
-          .from("fin_lancamentos")
-          .update({ ...meta, forma_pagamento: "carne", pendente_sync_advbox: true })
-          .eq("asaas_charge_id", p.asaas_id)
-          .select("id");
-        (updated ?? []).forEach((r: any) => lancamentoIds.push(r.id));
+      const parcelas: Array<{ asaas_id: string }> = chargeData?.installment_charges ?? [];
+      if (parcelas.length !== result.ids.length) {
+        throw new Error("O Asaas não devolveu todas as parcelas do carnê. Use 'Atualizar no Asaas' na linha para conferir.");
       }
 
-      if (lancamentoIds.length > 0) {
-        supabase.functions
-          .invoke("push-advbox-transaction", { body: { lancamento_ids: lancamentoIds } })
-          .catch((e) => console.warn("[ADVBox sync carnê]", e));
-      }
+      // Parcelas ficam como carnê (os dados de cada uma já foram gravados no passo 1).
+      await supabase.from("fin_lancamentos").update({ forma_pagamento: "carne" }).in("id", result.ids);
 
       qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
       qc.invalidateQueries({ queryKey: ["asaas_charge"] });
@@ -805,14 +786,23 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
 
       toast.success(
-        `Carnê com ${parcelas.length || numParcelas} parcelas gerado. Use “Imprimir carnê” para conferir os vencimentos antes de baixar.`,
+        `Carnê com ${parcelas.length} parcelas gerado, uma em cada mês. Use “Imprimir carnê” para conferir os vencimentos antes de baixar.`,
       );
       onSaved?.();
       onOpenChange(false);
 
     } catch (e: any) {
       console.error("[NovoLancamentoDialog/saveAndCarne]", e);
-      toast.error(e?.message || "Erro ao gerar carnê");
+      toast.error(e?.message || "Erro ao gerar carnê", { duration: 10000 });
+      if (lancamentosCriados) {
+        // Fecha: tentar de novo aqui gravaria as parcelas outra vez (em dobro).
+        toast.info("As parcelas foram salvas. Gere o carnê pela linha de uma das parcelas em Transações: ele usa essas mesmas parcelas, sem duplicar.", { duration: 10000 });
+        qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
+        qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
+        qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
+        onSaved?.();
+        onOpenChange(false);
+      }
     } finally {
       setSubmitting(false);
     }

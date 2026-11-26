@@ -76,7 +76,8 @@ export function useGerarCobrancaParaLancamento() {
       if (input.forma_pagamento === "carne" && (input.parcelas ?? 1) > 1) {
         const quantidadeParcelas = Math.max(2, input.parcelas ?? 2);
         const valorTotal = Number((input.valor_total ?? input.valor * quantidadeParcelas).toFixed(2));
-        const valorParcelaBase = Number((valorTotal / quantidadeParcelas).toFixed(2));
+        let valorParcelaBase = Number((valorTotal / quantidadeParcelas).toFixed(2));
+        let vencimentoCarne = input.vencimento;
 
         const { data: baseLancamento, error: baseError } = await supabase
           .from("fin_lancamentos")
@@ -85,17 +86,47 @@ export function useGerarCobrancaParaLancamento() {
           .single();
         if (baseError) throw baseError;
 
+        // Série já lançada parcela a parcela (ex.: 5 lançamentos, um por mês, ainda sem cobrança):
+        // o carnê é gerado A PARTIR dessas parcelas. Gerar um carnê "novo" criaria mais 5 em dobro.
+        let lancamentoIds: string[] | undefined;
+        const semNumero = (d: unknown) => String(d ?? "").replace(/\s*\(\d+\/\d+\)\s*$/, "").trim();
+        if ((baseLancamento.repetir_meses ?? 1) > 1) {
+          const { data: candidatos, error: serieError } = await supabase
+            .from("fin_lancamentos")
+            .select("id, descricao, valor, data_vencimento, status, asaas_charge_id")
+            .eq("tipo", "receita")
+            .eq("cliente_nome", baseLancamento.cliente_nome ?? "")
+            .eq("repetir_meses", baseLancamento.repetir_meses)
+            .is("asaas_charge_id", null)
+            .is("deleted_at", null);
+          if (serieError) throw serieError;
+          const serie = (candidatos ?? [])
+            .filter((l: any) => semNumero(l.descricao) === semNumero(baseLancamento.descricao) && !["recebido", "pago", "cancelado"].includes(String(l.status)))
+            .sort((a: any, b: any) => String(a.data_vencimento).localeCompare(String(b.data_vencimento)));
+          if (serie.length >= 2) {
+            if (serie.length !== quantidadeParcelas) {
+              throw new Error(
+                `Esta série já tem ${serie.length} parcelas lançadas (uma por mês). Gere o carnê com ${serie.length} parcelas para usar exatamente essas, sem criar parcelas em dobro.`,
+              );
+            }
+            lancamentoIds = serie.map((l: any) => l.id as string);
+            vencimentoCarne = String(serie[0].data_vencimento).slice(0, 10);
+            valorParcelaBase = Number(Number(serie[0].valor).toFixed(2));
+          }
+        }
+
         const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
             // Sem lancamento_id o servidor não consegue barrar parcela já paga nem reaproveitar cobrança.
             lancamento_id: input.lancamento_id,
+            lancamento_ids: lancamentoIds,
             customer_name: input.cliente_nome || "Cliente",
             customer_cpf_cnpj: input.cliente_cpf_cnpj,
             customer_email: input.cliente_email,
             customer_phone: input.cliente_phone,
             billing_type: "BOLETO",
             value: valorParcelaBase,
-            due_date: input.vencimento,
+            due_date: vencimentoCarne,
             description: input.descricao,
             installment_count: quantidadeParcelas,
             installment_value: valorParcelaBase,

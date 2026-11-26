@@ -68,6 +68,9 @@ Deno.serve(async (req) => {
     installment_count,
     installment_value,
     lancamento_id,
+    // Carnê: ids dos lançamentos JÁ gravados (1 por parcela, em ordem de vencimento). O servidor
+    // liga cada parcela do Asaas ao seu lançamento ANTES de qualquer espelho ser criado pelo banco.
+    lancamento_ids,
   } = body || {};
 
   if (!customer_name || !value || !due_date) {
@@ -143,6 +146,38 @@ Deno.serve(async (req) => {
       // Cobrança antiga inválida/cancelada → segue para regeneração vinculada.
       console.warn("[asaas-create-charge] cobrança anterior inválida, regenerando", mask(parcela.asaas_charge_id));
     }
+  }
+
+  // ── SÉRIE DE LANÇAMENTOS DO CARNÊ ──────────────────────────────────────────
+  // Se o carnê nasce de lançamentos já gravados (1 por parcela), confere TUDO antes de criar
+  // qualquer coisa no Asaas: quantidade, cliente livre de cobrança e nada pago/excluído.
+  let idsSerie: string[] = [];
+  if (Array.isArray(lancamento_ids) && lancamento_ids.length > 0) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const ids = lancamento_ids.map((v: unknown) => String(v));
+    if (!ids.every((v: string) => uuid.test(v)) || new Set(ids).size !== ids.length) {
+      return json({ error: "Lista de lançamentos do carnê inválida.", code: "LANCAMENTOS_INVALIDOS" }, 400);
+    }
+    if (Number(installment_count) !== ids.length) {
+      return json({
+        error: `O carnê tem ${Number(installment_count) || 1} parcela(s), mas foram informados ${ids.length} lançamento(s).`,
+        code: "LANCAMENTOS_INVALIDOS",
+      }, 409);
+    }
+    const { data: serie } = await service
+      .from("fin_lancamentos")
+      .select("id, tipo, status, asaas_charge_id, deleted_at, data_pagamento")
+      .in("id", ids);
+    const ok = (serie ?? []).length === ids.length && (serie ?? []).every((l: any) =>
+      !l.deleted_at && l.tipo === "receita" && !l.asaas_charge_id && !l.data_pagamento &&
+      !["recebido", "pago", "cancelado"].includes(String(l.status)));
+    if (!ok) {
+      return json({
+        error: "Algum lançamento da série já tem cobrança, foi pago, cancelado ou excluído. Nenhum carnê foi criado.",
+        code: "LANCAMENTOS_INVALIDOS",
+      }, 409);
+    }
+    idsSerie = ids;
   }
 
   // ── TRAVA DE PARCELA (independe do lançamento) ─────────────────────────────
@@ -457,6 +492,22 @@ Deno.serve(async (req) => {
     created_by: userId,
   };
 
+  // Liga o lançamento à cobrança ANTES de gravar a cobrança: o gatilho do banco cria um lançamento
+  // "espelho" para cada cobrança nova, e sem esta ligação prévia a parcela aparecia em dobro
+  // (o seu lançamento + o espelho), a duplicada ficando em aberto depois do pagamento.
+  const ligarLancamento = async (lancId: string | null | undefined, chargeId: string) => {
+    if (!lancId) return;
+    const { error: linkErr } = await service
+      .from("fin_lancamentos")
+      .update({ asaas_charge_id: chargeId, origem: "asaas" })
+      .eq("id", lancId)
+      .is("asaas_charge_id", null)
+      .is("deleted_at", null);
+    if (linkErr) console.error("[asaas-create-charge] ligação prévia falhou", mask(lancId), linkErr.message);
+  };
+  if (!installmentId) await ligarLancamento(lancamento_id, p.id);
+  else if (idsSerie.length > 0) await ligarLancamento(idsSerie[0], p.id);
+
   const { error: dbErr } = await service
     .from("asaas_charges")
     .upsert(row, { onConflict: "asaas_id" });
@@ -550,6 +601,8 @@ Deno.serve(async (req) => {
           pix_qr_image: null,
           raw_payload: ip,
         };
+        // Série de lançamentos: parcela i (por vencimento) ↔ lançamento i. A 1ª já foi ligada acima.
+        if (idsSerie.length > 0 && ip.id !== p.id) await ligarLancamento(idsSerie[i], ip.id);
         const { error: pErr } = await service
           .from("asaas_charges")
           .upsert(parcelaRow, { onConflict: "asaas_id" });
