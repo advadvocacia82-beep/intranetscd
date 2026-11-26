@@ -9,6 +9,8 @@
  */
 import { parseISO, startOfDay } from "date-fns";
 import { resolveCustomerName } from "@/lib/customer-name";
+import { isRepasseDespesa } from "@/lib/faturamentoPeriodos";
+import { hojeFortaleza, totalInadimplencia } from "@/lib/inadimplencia";
 
 export type Status = "recebido" | "pago" | "pendente" | "atrasado" | "cancelado";
 export type Tipo = "receita" | "despesa";
@@ -51,15 +53,23 @@ export function mapAsaasStatus(s: string, dueDate: string | null): Status {
     case "RECEIVED":
     case "RECEIVED_IN_CASH":
     case "CONFIRMED":
+    case "DUNNING_RECEIVED": // recebida após negativação: está paga
       return "recebido";
     case "OVERDUE":
       return "atrasado";
     case "REFUNDED":
+    case "REFUND_REQUESTED":
+    case "REFUND_IN_PROGRESS":
     case "CANCELED":
+    case "CANCELLED":
+    case "DELETED": // cobrança excluída no Asaas
+    case "REPROVED": // reprovada na análise de risco
     case "CHARGEBACK_REQUESTED":
     case "CHARGEBACK_DISPUTE":
-    case "DUNNING_REQUESTED":
+    case "AWAITING_CHARGEBACK_REVERSAL":
       return "cancelado";
+    case "DUNNING_REQUESTED": // negativação solicitada: a dívida continua em aberto
+      return dueDate && parseISO(dueDate) < today ? "atrasado" : "pendente";
     case "PENDING":
     default:
       if (dueDate && parseISO(dueDate) < today) return "atrasado";
@@ -136,6 +146,10 @@ export interface BuildInput {
 
 export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasChargeMap, advboxMap }: BuildInput): UnifiedTx[] {
   const linked = new Set(internals.map((i: any) => i.asaas_charge_id).filter(Boolean));
+  // Cobranças SUBSTITUÍDAS por outra (duplicadas): a original não é dívida nem receita.
+  const substituidas = new Set<string>(
+    (asaas as any[]).filter((c: any) => c.replaced_by_charge_id && c.asaas_id).map((c: any) => String(c.asaas_id)),
+  );
 
   const asaasPayDateById = new Map<string, string>();
   const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
@@ -161,6 +175,12 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
     if (data_pagamento && status !== "cancelado") {
       status = tipo === "receita" ? "recebido" : "pago";
+    }
+    if (
+      tipo === "receita" && l.asaas_charge_id && substituidas.has(String(l.asaas_charge_id)) &&
+      status !== "recebido" && status !== "pago"
+    ) {
+      status = "cancelado"; // espelho de cobrança substituída: não conta como pendente/atrasado
     }
     const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
     const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
@@ -195,7 +215,7 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
   });
 
   const fromAsaas: UnifiedTx[] = asaas
-    .filter((c: any) => !linked.has(c.asaas_id))
+    .filter((c: any) => !linked.has(c.asaas_id) && !c.replaced_by_charge_id)
     .map((c: any) => {
       const status = mapAsaasStatus(c.status, c.due_date);
       const rp = c.raw_payload || {};
@@ -362,6 +382,11 @@ export function computeGroups(unified: UnifiedTx[], dateStart: string, dateEnd: 
 }
 
 export interface Kpis {
+  /** Receitas em aberto com vencimento JÁ PASSADO (acumulado, não depende do período). */
+  totalInadimplencia: number;
+  qtdInadimplencia: number;
+  /** Despesas pagas adiantadas para clientes (reembolsáveis): fora de "Despesas". */
+  totalRepassePagas: number;
   totalRecebido: number;
   totalPendenteMes: number;
   totalPendenteHist: number;
@@ -379,19 +404,33 @@ export interface Kpis {
   saldo: number;
 }
 
-export function computeKpisFromGroups(g: Groups): Kpis {
+export function computeKpisFromGroups(g: Groups, hoje: string = hojeFortaleza()): Kpis {
   const sum = (arr: UnifiedTx[]) => arr.reduce((s, t) => s + t.valor, 0);
+  // Despesa reembolsável pelo cliente é REPASSE (dinheiro do cliente), não despesa do escritório.
+  const ehRepasse = (t: UnifiedTx) =>
+    isRepasseDespesa({
+      tipo: "despesa",
+      reembolsavel: t.raw?.reembolsavel,
+      subtipo_despesa: t.raw?.subtipo_despesa,
+      categoria: t.raw?.categoria,
+    } as any);
   const totalRecebido = sum(g.recebidos);
   const totalPendenteMes = sum(g.pendentesMes);
   const totalPendenteHist = sum(g.pendentesHist);
-  const totalDespesasPagas = sum(g.despesasPagas);
-  const totalDespesasPendentes = sum(g.despesasPendentesMes);
-  const vencidas = g.despesasPendentesMes.filter((t) => t.status === "atrasado");
+  const inad = totalInadimplencia(g.pendentesHist, hoje);
+  const despesasEscritorio = g.despesasPagas.filter((t) => !ehRepasse(t));
+  const totalDespesasPagas = sum(despesasEscritorio);
+  const totalRepassePagas = sum(g.despesasPagas.filter(ehRepasse));
+  const totalDespesasPendentes = sum(g.despesasPendentesMes.filter((t) => !ehRepasse(t)));
+  const vencidas = g.despesasPendentesMes.filter((t) => t.status === "atrasado" && !ehRepasse(t));
   const totalVencidas = sum(vencidas);
   const clientesSet = new Set(g.recebidos.map((t) => (t.cliente_nome || "").toUpperCase().trim()).filter(Boolean));
   const qtdLancamentos =
     g.recebidos.length + g.pendentesMes.length + g.despesasPagas.length + g.despesasPendentesMes.length;
   return {
+    totalInadimplencia: inad.valor,
+    qtdInadimplencia: inad.qtd,
+    totalRepassePagas,
     totalRecebido,
     totalPendenteMes,
     totalPendenteHist,
@@ -400,7 +439,7 @@ export function computeKpisFromGroups(g: Groups): Kpis {
     totalVencidas,
     qtdRecebidos: g.recebidos.length,
     qtdPendentes: g.pendentesMes.length,
-    qtdDespesasPagas: g.despesasPagas.length,
+    qtdDespesasPagas: despesasEscritorio.length,
     qtdDespesasPendentes: g.despesasPendentesMes.length,
     qtdVencidas: vencidas.length,
     qtdBoletos: g.boletosMes.length,

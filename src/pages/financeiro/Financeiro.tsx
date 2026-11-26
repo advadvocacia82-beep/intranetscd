@@ -159,16 +159,22 @@ export default function Financeiro() {
       {/* Indicadores — ordem: Recebido, A Receber, Pendente, Inadimplência, Despesas */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         <KpiCard icon={Wallet} label="Recebido" value={BRL(kpi.totalRecebido)}
-          sub={`${kpi.qtdRecebidos} lançamento(s)`} tone="emerald" />
-        <KpiCard icon={TrendingUp} label="A Receber" value={BRL(kpi.totalRecebido + kpi.totalPendenteMes)}
-          sub="Recebido + Pendente" tone="blue" />
+          sub={`${kpi.qtdRecebidos} recebimento(s) pagos no período`} tone="emerald" />
+        <KpiCard icon={TrendingUp} label="Previsto no período" value={BRL(kpi.totalRecebido + kpi.totalPendenteMes)}
+          sub="Recebido + ainda em aberto com vencimento no período" tone="blue" />
         <KpiCard icon={Receipt} label="Pendente" value={BRL(kpi.totalPendenteMes)}
-          sub={`${kpi.qtdPendentes} em aberto`} tone="orange" />
-        <KpiCard icon={AlertTriangle} label="Inadimplência" value={BRL(kpi.totalPendenteHist)}
-          sub="Vencidas acumuladas" tone="rose" />
+          sub={`${kpi.qtdPendentes} em aberto com vencimento no período`} tone="orange" />
+        <KpiCard icon={AlertTriangle} label="Inadimplência" value={BRL(kpi.totalInadimplencia)}
+          sub={`${kpi.qtdInadimplencia} título(s) vencido(s) e não pagos — acumulado até hoje`} tone="rose" />
         <KpiCard icon={TrendingDown} label="Despesas" value={BRL(kpi.totalDespesasPagas)}
-          sub={`${kpi.qtdDespesasPagas} paga(s)`} tone="red" />
+          sub={`${kpi.qtdDespesasPagas} paga(s) pelo escritório`} tone="red" />
       </div>
+      {kpi.totalRepassePagas > 0 && (
+        <p className="-mt-3 mb-5 text-xs text-muted-foreground">
+          Repasse a clientes (despesas reembolsáveis): <strong>{BRL(kpi.totalRepassePagas)}</strong> — não entra em
+          "Despesas", pois é dinheiro do cliente.
+        </p>
+      )}
 
       {isLoading && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
@@ -217,7 +223,7 @@ function ResumoExecutivo({ kpi, className }: { kpi: ReturnType<typeof useUnified
     ["Receita Total", BRL(kpi.totalRecebido), "text-emerald-600 dark:text-emerald-400"],
     ["Despesa Total", BRL(kpi.totalDespesasPagas), "text-red-600 dark:text-red-400"],
     ["Saldo", BRL(kpi.saldo), kpi.saldo >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"],
-    ["Inadimplência", BRL(kpi.totalPendenteHist), "text-red-600 dark:text-red-400"],
+    ["Inadimplência (vencidas)", BRL(kpi.totalInadimplencia), "text-red-600 dark:text-red-400"],
     ["Clientes Pagantes", String(kpi.qtdClientesPagantes)],
     ["Cobranças Pendentes", String(kpi.qtdPendentes)],
     ["Boletos no Período", String(kpi.qtdBoletos)],

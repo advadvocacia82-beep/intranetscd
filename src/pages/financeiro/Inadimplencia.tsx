@@ -1,7 +1,7 @@
 // Financeiro > Inadimplência — layout compacto, filtros inteligentes,
 // varredura completa do Asaas (OVERDUE) via edge function.
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,8 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
-import { fetchAllPaginated } from "@/lib/supabase-paginate";
+import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
+import { diasDeAtraso, hojeFortaleza, isInadimplente } from "@/lib/inadimplencia";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -81,7 +82,9 @@ function periodoRange(k: PeriodoKey, from: string, to: string): { start: string;
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  // Data local (sem toISOString/UTC, que muda o dia dependendo do fuso).
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   if (k === "mes_atual") return { start: iso(new Date(y, m, 1)), end: iso(new Date(y, m + 1, 0)) };
   if (k === "ultimos_3") return { start: iso(new Date(y, m - 2, 1)), end: iso(new Date(y, m + 1, 0)) };
   if (k === "ultimos_6") return { start: iso(new Date(y, m - 5, 1)), end: iso(new Date(y, m + 1, 0)) };
@@ -93,7 +96,8 @@ function periodoRange(k: PeriodoKey, from: string, to: string): { start: string;
 export default function InadimplenciaPage() {
   // Filtros principais
   const [q, setQ] = useState("");
-  const [periodo, setPeriodo] = useState<PeriodoKey>("mes_atual");
+  // Inadimplência é ACUMULADA: por padrão mostra tudo que venceu e não foi pago (não só o mês atual).
+  const [periodo, setPeriodo] = useState<PeriodoKey>("tudo");
   const [clienteFilter, setClienteFilter] = useState("__all__");
   const [tipoFilter, setTipoFilter] = useState("__all__");
   // Avançados (dateFrom/dateTo só valem com periodo=personalizado)
@@ -113,74 +117,72 @@ export default function InadimplenciaPage() {
   const [detalhe, setDetalhe] = useState<Row | null>(null);
   const [historico, setHistorico] = useState<Row | null>(null);
 
-  const { data: rows = [], isLoading, refetch } = useQuery({
-    queryKey: ["inadimplencia-v2"],
+  // MESMA fonte do Painel Financeiro e de Transações: os números nunca divergem entre as telas.
+  // Inadimplente = receita em aberto com vencimento já passado (ver src/lib/inadimplencia.ts).
+  const qc = useQueryClient();
+  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const hoje = hojeFortaleza();
+  const base = useMemo(() => unified.filter((t) => isInadimplente(t, hoje)), [unified, hoje]);
+  const asaasIds = useMemo(
+    () => Array.from(new Set(base.map((t) => t.asaas_charge_id).filter(Boolean))) as string[],
+    [base],
+  );
+
+  // Contato/CPF/links vêm do cadastro da cobrança no Asaas.
+  const { data: asaasMap, isLoading: loadingAsaas } = useQuery({
+    queryKey: ["inadimplencia-asaas-contatos", asaasIds.length, asaasIds[0] ?? "", asaasIds[asaasIds.length - 1] ?? ""],
+    enabled: asaasIds.length > 0,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
-      // "Hoje" no fuso de Fortaleza (toISOString é UTC e vira o dia 3h cedo).
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
-      // Pagina TUDO: o PostgREST corta em 1000 linhas e, ordenando do mais antigo,
-      // as inadimplências recentes sumiam. Desempate por id para não repetir/pular.
-      const base = (await fetchAllPaginated<any>((from, to) =>
-        supabase
-          .from("fin_view_unificada")
-          .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id")
-          .eq("tipo", "receita")
-          .in("status", ["atrasado", "vencido", "pendente", "a_vencer"])
-          .lt("data_vencimento", today)
-          .order("data_vencimento", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to),
-      )) as any[];
-
-      const asaasIds = Array.from(new Set(base.map((r) => r.asaas_charge_id).filter(Boolean)));
-      const asaasMap = new Map<string, any>();
-      if (asaasIds.length > 0) {
-        const CHUNK = 200;
-        for (let i = 0; i < asaasIds.length; i += CHUNK) {
-          const slice = asaasIds.slice(i, i + CHUNK);
-          const { data: ch } = await supabase
-            .from("asaas_charges")
-            .select("asaas_id, status, customer_name, customer_cpf_cnpj, customer_email, customer_phone, invoice_url, bank_slip_url")
-            .in("asaas_id", slice);
-          (ch || []).forEach((c: any) => asaasMap.set(c.asaas_id, c));
-        }
+      const map = new Map<string, any>();
+      const CHUNK = 200;
+      for (let i = 0; i < asaasIds.length; i += CHUNK) {
+        const { data: ch, error } = await supabase
+          .from("asaas_charges")
+          .select("asaas_id, status, customer_name, customer_cpf_cnpj, customer_email, customer_phone, invoice_url, bank_slip_url")
+          .in("asaas_id", asaasIds.slice(i, i + CHUNK));
+        if (error) throw error;
+        (ch || []).forEach((c: any) => map.set(c.asaas_id, c));
       }
-
-      const enriched: Row[] = base.map((r) => {
-        const a = r.asaas_charge_id ? asaasMap.get(r.asaas_charge_id) : null;
-        // Paga OU cobrança morta (excluída/estornada/cancelada): não é inadimplência
-        // nem pode receber botão de cobrar via WhatsApp.
-        if (a && ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DELETED", "REFUNDED", "CHARGEBACK", "REPROVED", "REFUND_REQUESTED", "CANCELED", "CANCELLED"].includes(String(a.status || "").toUpperCase())) return null;
-        const due = r.data_vencimento || today;
-        const diff = Math.max(0, Math.round(
-          (new Date(today + "T00:00:00").getTime() - new Date(due + "T00:00:00").getTime()) / 86400000
-        ));
-        return {
-          id: r.id,
-          cliente_nome: r.cliente_nome || a?.customer_name || null,
-          descricao: r.descricao,
-          valor: Number(r.valor || 0),
-          data_vencimento: r.data_vencimento,
-          status: r.status,
-          origem: r.origem,
-          responsavel: null,
-          asaas_charge_id: r.asaas_charge_id,
-          asaas_status: a?.status || null,
-          invoice_url: a?.invoice_url || null,
-          bank_slip_url: a?.bank_slip_url || null,
-          cpf: a?.customer_cpf_cnpj || null,
-          email: a?.customer_email || null,
-          phone: a?.customer_phone || null,
-          numero_cobranca: r.asaas_charge_id || null,
-          diasAtraso: diff,
-        } as Row;
-      }).filter(Boolean) as Row[];
-
-      return enriched;
+      return map;
     },
   });
+
+  const rows: Row[] = useMemo(
+    () =>
+      base.map((t) => {
+        const a = t.asaas_charge_id ? asaasMap?.get(t.asaas_charge_id) : null;
+        return {
+          id: t.id,
+          cliente_nome: t.cliente_nome || a?.customer_name || null,
+          descricao: t.descricao,
+          valor: Number(t.valor || 0),
+          data_vencimento: t.data_vencimento,
+          status: t.status,
+          origem: String(t.raw?.origem ?? (t.source === "asaas" ? "asaas" : "manual")),
+          responsavel: null,
+          asaas_charge_id: t.asaas_charge_id,
+          asaas_status: a?.status ?? null,
+          invoice_url: a?.invoice_url || t.invoice_url || null,
+          bank_slip_url: a?.bank_slip_url || t.bank_slip_url || null,
+          cpf: a?.customer_cpf_cnpj || t.raw?.customer_cpf_cnpj || null,
+          email: a?.customer_email || t.customer_email || null,
+          phone: a?.customer_phone || t.raw?.customer_phone || null,
+          numero_cobranca: t.asaas_charge_id || null,
+          diasAtraso: diasDeAtraso(t.data_vencimento, hoje),
+        } as Row;
+      }),
+    [base, asaasMap, hoje],
+  );
+  const isLoading = loadingUnif || loadingAsaas;
+  const refetch = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] }),
+      qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] }),
+      qc.invalidateQueries({ queryKey: ["inadimplencia-asaas-contatos"] }),
+    ]);
+  };
 
   const clientesDisp = useMemo(() => {
     const s = new Set<string>();
@@ -251,7 +253,7 @@ export default function InadimplenciaPage() {
   ].filter(Boolean).length;
 
   function limpar() {
-    setQ(""); setPeriodo("mes_atual"); setClienteFilter("__all__"); setTipoFilter("__all__");
+    setQ(""); setPeriodo("tudo"); setClienteFilter("__all__"); setTipoFilter("__all__");
     setDateFrom(""); setDateTo(""); setStatusFilter("__all__");
     setMinVal(""); setMaxVal(""); setMinDias(""); setMaxDias("");
     setRespFilter("__all__"); setOrigemFilter("__all__");
@@ -269,7 +271,8 @@ export default function InadimplenciaPage() {
       toast.success(
         r?.rate_limited
           ? `Sincronização parcial: ${r?.upserted ?? 0} atualizada(s). Tente novamente em alguns minutos.`
-          : `Asaas sincronizado: ${r?.upserted ?? 0} cobrança(s) em ${r?.pages ?? 0} página(s).`,
+          : `Asaas sincronizado: ${r?.upserted ?? 0} cobrança(s) atualizada(s) (${r?.pagas_atualizadas ?? 0} pagas recentes, ${r?.revalidadas ?? 0} revalidadas).` +
+            (r?.parcial ? " Ainda há cobranças para conferir: clique em Sincronizar de novo." : ""),
         { id: "sync-asaas" }
       );
       const { data: rec } = await supabase.functions.invoke("fin-reconciliar-status", { body: {} });
