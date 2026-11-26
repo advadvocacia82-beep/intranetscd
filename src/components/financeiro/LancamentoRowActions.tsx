@@ -7,7 +7,7 @@
 // - nunca abrimos link antigo como alternativa (era o que levava o cliente à
 //   tela "cobrança anterior aguardando pagamento" e ao pagamento da parcela errada).
 import { useState } from "react";
-import { Pencil, Trash2, Loader2, Barcode, RefreshCw, RotateCcw, Printer } from "lucide-react";
+import { Pencil, Trash2, Loader2, Barcode, RefreshCw, RotateCcw, Printer, HandCoins } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -17,6 +17,7 @@ import {
   CobrancaInvalidaError,
 } from "@/lib/asaas-cobranca";
 import ParcelasCobrancaDialog from "@/components/financeiro/ParcelasCobrancaDialog";
+import BaixaManualDialog from "@/components/financeiro/BaixaManualDialog";
 import { useAsaasCharge } from "@/hooks/useAsaasCharge";
 import {
   AlertDialog,
@@ -53,6 +54,7 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   const isReceita = row?.tipo ? row.tipo === "receita" : true;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [carneOpen, setCarneOpen] = useState(false);
+  const [baixaOpen, setBaixaOpen] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
   const [invalida, setInvalida] = useState(false);
@@ -64,6 +66,12 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
   const vencimento = String(row?.data_vencimento ?? row?.due_date ?? "").slice(0, 10);
   const valor = Number(row?.valor ?? row?.value ?? 0);
   const cliente = row?.cliente_nome ?? row?.customer_name ?? "Cliente";
+  // Baixa manual (pago por fora, ex.: Pix em outra conta): só para receita com
+  // cobrança Asaas ainda em aberto.
+  const statusLinha = String(row?.status ?? "").toLowerCase();
+  const podeBaixaManual =
+    hasAsaas && isReceita && !!lancamentoId && !["pago", "recebido", "cancelado"].includes(statusLinha);
+
   // Conferência extra de identidade só quando a linha vem da própria cobrança Asaas.
   const expect =
     row?.origem === "asaas" ? { due_date: vencimento || null, value: valor || null } : null;
@@ -184,6 +192,37 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
             paymentId={String(row.asaas_charge_id ?? "")}
             lancamentoId={lancamentoId}
             clienteNome={cliente}
+          />
+        </>
+      )}
+
+      {podeBaixaManual && (
+        <>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 rounded-lg px-2"
+                onClick={() => setBaixaOpen(true)}
+                aria-label="Dar baixa — pago por outro meio"
+              >
+                <HandCoins className="h-3.5 w-3.5" />
+                <span className="text-[11px] font-medium">Dar baixa</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p className="text-xs">Cliente pagou por fora do boleto (ex.: Pix em outra conta)</p>
+            </TooltipContent>
+          </Tooltip>
+          <BaixaManualDialog
+            open={baixaOpen}
+            onOpenChange={setBaixaOpen}
+            asaasId={String(row.asaas_charge_id)}
+            lancamentoId={lancamentoId}
+            cliente={cliente}
+            valor={valor}
+            vencimento={vencimento}
           />
         </>
       )}

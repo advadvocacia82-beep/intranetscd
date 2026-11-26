@@ -49,6 +49,9 @@ verify_jwt = true
 [functions.asaas-create-charge]
 verify_jwt = true
 
+[functions.asaas-baixa-manual]
+verify_jwt = true
+
 [functions.asaas-list-charges]
 verify_jwt = true
 
