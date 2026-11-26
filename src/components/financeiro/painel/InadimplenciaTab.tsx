@@ -2,6 +2,7 @@
 // Consome diretamente `asaas_charges` (Asaas) sem depender das tabelas locais.
 // Sub-abas: Inadimplentes | Próximos vencimentos (7d) | Resumo executivo
 
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -66,7 +67,7 @@ type Charge = {
 const OPEN_STATUSES = ["OVERDUE", "PENDING", "AWAITING_PAYMENT", "AWAITING_RISK_ANALYSIS"];
 
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return hojeFortaleza();
 }
 
 function diasEntre(a: string, b: string) {

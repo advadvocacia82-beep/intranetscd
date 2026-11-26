@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
 
   // Atualiza a cobrança (upsert por asaas_id)
   if (asaasPaymentId) {
-    const newStatus = mapEventToStatus(eventType) ?? payment.status ?? "PENDING";
+    let newStatus = mapEventToStatus(eventType) ?? payment.status ?? "PENDING";
     const PAGOS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
     const MORTOS = ["DELETED", "REFUNDED", "CHARGEBACK", "REPROVED"];
     const ABERTOS = ["pendente", "atrasado", "vencido", "a_vencer"];
@@ -162,6 +162,14 @@ Deno.serve(async (req) => {
       .select("status, customer_name")
       .eq("asaas_id", asaasPaymentId)
       .maybeSingle();
+
+    // Eventos podem chegar fora de ordem ou ser reenviados: um PAYMENT_CREATED/OVERDUE/UPDATED ATRASADO
+    // não pode rebaixar uma cobrança já PAGA para "em aberto" (o recebido sumiria e o valor pago seria zerado).
+    // Cancelamentos/estornos reais (MORTOS) continuam valendo.
+    if (antes?.status && PAGOS.includes(String(antes.status).toUpperCase()) && !PAGOS.includes(newStatus) && !MORTOS.includes(newStatus)) {
+      console.warn("[asaas-webhook] evento fora de ordem ignorado (cobrança já paga)", { eventType, de: antes.status, para: newStatus });
+      newStatus = String(antes.status).toUpperCase();
+    }
 
     const update = {
       asaas_id: asaasPaymentId,

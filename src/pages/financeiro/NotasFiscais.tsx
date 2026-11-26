@@ -31,6 +31,10 @@ const fmtBRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "c
 const fmtData = (d?: string | null) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "—");
 const fmtDH = (d?: string | null) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }) : "—");
 const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
+/** Data da nota: a efetiva; sem ela, a de criação NO FUSO DE FORTALEZA (fatiar o timestamp em UTC mudava o dia depois das 21h). */
+const dataDaNota = (n: any): string =>
+  n?.data_efetiva ? String(n.data_efetiva).slice(0, 10)
+    : n?.created_at ? new Date(n.created_at).toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" }) : "";
 
 const STATUS: Record<string, { label: string; v: "default" | "secondary" | "destructive" | "outline" }> = {
   PENDENTE_ENVIO: { label: "Enviando", v: "secondary" },
@@ -262,7 +266,7 @@ function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any;
           <div><p className="text-muted-foreground text-xs">Cliente</p><p>{nota.customer_name ?? "—"}</p></div>
           <div><p className="text-muted-foreground text-xs">Status</p><StatusBadge s={nota.status} /></div>
           <div><p className="text-muted-foreground text-xs">Valor</p><p>{fmtBRL(nota.valor)}</p></div>
-          <div><p className="text-muted-foreground text-xs">Data</p><p>{fmtData(nota.data_efetiva)}</p></div>
+          <div><p className="text-muted-foreground text-xs">Data</p><p>{fmtData(dataDaNota(nota))}</p></div>
           <div><p className="text-muted-foreground text-xs">Vínculo</p><p>{nota.asaas_payment_id ? `Cobrança ${nota.asaas_payment_id}` : "Avulsa"}</p></div>
           <div><p className="text-muted-foreground text-xs">Origem</p><p className="capitalize">{nota.origem}</p></div>
           <div className="col-span-2"><p className="text-muted-foreground text-xs">Serviço</p><p className="whitespace-pre-wrap">{nota.descricao_servico ?? "—"}</p></div>
@@ -494,7 +498,7 @@ export default function NotasFiscais() {
   const filtradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return notas.filter((n: any) => {
-      const d = (n.data_efetiva ?? n.created_at ?? "").slice(0, 10);
+      const d = dataDaNota(n);
       return (statusF === "__all__" || n.status === statusF)
         && (vinculoF === "__all__" || (vinculoF === "cobranca" ? !!n.asaas_payment_id : !n.asaas_payment_id))
         && (!de || d >= de) && (!ate || d <= ate)
@@ -535,7 +539,7 @@ export default function NotasFiscais() {
                 {!isLoading && filtradas.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nenhuma nota fiscal ainda.</TableCell></TableRow>}
                 {filtradas.map((n: any) => (
                   <TableRow key={n.id} className="cursor-pointer" onClick={() => setDetalhe(n)}>
-                    <TableCell>{fmtData(n.data_efetiva ?? n.created_at)}</TableCell>
+                    <TableCell>{fmtData(dataDaNota(n))}</TableCell>
                     <TableCell className="max-w-[240px] truncate">{n.customer_name ?? "—"}</TableCell>
                     <TableCell>{n.numero ?? "—"}</TableCell>
                     <TableCell>{fmtBRL(n.valor)}</TableCell>

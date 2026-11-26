@@ -38,8 +38,8 @@ const PERIODO_LABEL: Record<Periodo, string> = {
   hoje: "Hoje", "7d": "7 dias", "30d": "30 dias", "3m": "3 meses", "6m": "6 meses", "1a": "1 ano", custom: "Personalizado",
 };
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtK = (v: number) => Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k` : `R$ ${v.toFixed(0)}`;
-const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+const fmtK = (v: number) => Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1).replace(".", ",")}k` : `R$ ${v.toFixed(0)}`;
+const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}%`;
 
 function getRange(p: Periodo, custom: { from?: Date; to?: Date }): { start: Date; end: Date } {
   // "Hoje" de Fortaleza, à meia-noite: os limites dos períodos não mudam de dia perto da meia-noite.
@@ -124,7 +124,7 @@ const matchJuridico = (t: any, key: string) => {
 export default function RelatoriosFinanceiros() {
   // Fonte ÚNICA (mesmo pipeline do Painel, Transações e Inadimplência): inclui Asaas, manuais e ADVBox já
   // deduplicados, sem cobranças excluídas/substituídas. Antes lia só a API do ADVBox (limitada a 3.000 linhas).
-  const { unified, isLoading } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const { unified, isLoading } = useUnifiedTransacoes("1900-01-01", "2999-12-31", { groups: false });
   const transactions = useMemo(
     () =>
       unified
@@ -305,8 +305,8 @@ export default function RelatoriosFinanceiros() {
     const out: { tone: "positive" | "negative" | "warning" | "info"; text: string }[] = [];
     if (kpis.dReceitas > 5) out.push({ tone: "positive", text: `Receitas cresceram ${pct(kpis.dReceitas)} vs período anterior.` });
     if (kpis.dReceitas < -5) out.push({ tone: "negative", text: `Receitas caíram ${pct(kpis.dReceitas)} vs período anterior.` });
-    if (kpis.margem >= 20) out.push({ tone: "positive", text: `Margem líquida saudável: ${kpis.margem.toFixed(1)}%.` });
-    if (kpis.margem < 10 && kpis.receitas > 0) out.push({ tone: "warning", text: `Margem líquida apertada: ${kpis.margem.toFixed(1)}%.` });
+    if (kpis.margem >= 20) out.push({ tone: "positive", text: `Margem líquida saudável: ${kpis.margem.toFixed(1).replace(".", ",")}%.` });
+    if (kpis.margem < 10 && kpis.receitas > 0) out.push({ tone: "warning", text: `Margem líquida apertada: ${kpis.margem.toFixed(1).replace(".", ",")}%.` });
     const topLegal = [...breakdownLegal].sort((a, b) => b.value - a.value)[0];
     if (topLegal && topLegal.value > 0) out.push({ tone: "info", text: `Maior receita veio de ${topLegal.name} (${fmt(topLegal.value)}).` });
     if (inadimplentes.length > 0) out.push({ tone: "warning", text: `${inadimplentes.length} cliente(s) inadimplente(s) totalizando ${fmt(inadimplentes.reduce((s, i) => s + i.valor, 0))}.` });
@@ -466,10 +466,10 @@ export default function RelatoriosFinanceiros() {
         <KpiCard icon={ArrowUpRight} label="Entradas Recebidas" value={fmt(kpis.receitas)} delta={kpis.dReceitas} tone="positive" />
         <KpiCard icon={ArrowDownRight} label="Saídas Pagas" value={fmt(kpis.despesas)} delta={kpis.dDespesas} tone="negative" />
         <KpiCard icon={TrendingUp} label="Lucro Líquido" value={fmt(kpis.lucro)} delta={kpis.dLucro} tone={kpis.lucro >= 0 ? "positive" : "negative"} />
-        <KpiCard icon={Wallet} label="Em Aberto" value={fmt(kpis.aberto)} tone="warning" />
+        <KpiCard icon={Wallet} label="A Vencer no Período" value={fmt(kpis.aberto)} tone="warning" />
         <KpiCard icon={AlertTriangle} label="Em Atraso" value={fmt(kpis.atraso)} tone="negative" />
         <KpiCard icon={DollarSign} label="Ticket Médio" value={fmt(kpis.ticket)} tone="neutral" />
-        <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1)}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
+        <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1).replace(".", ",")}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
       </div>
 
       {/* ===== Quick reports ===== */}
@@ -777,7 +777,7 @@ export default function RelatoriosFinanceiros() {
         {/* Indicadores */}
         <TabsContent value="indic" className="mt-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1)}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
+            <KpiCard icon={Target} label="Margem Líquida" value={`${kpis.margem.toFixed(1).replace(".", ",")}%`} tone={kpis.margem >= 15 ? "positive" : "warning"} />
             <KpiCard icon={TrendingUp} label="Crescimento Receita" value={pct(kpis.dReceitas)} tone={kpis.dReceitas >= 0 ? "positive" : "negative"} />
             <KpiCard icon={AlertTriangle} label="Inadimplência" value={fmt(kpis.atraso)} sub={`${inadimplentes.length} cliente(s)`} tone="warning" />
             <KpiCard icon={DollarSign} label="Ticket Médio" value={fmt(kpis.ticket)} tone="info" />

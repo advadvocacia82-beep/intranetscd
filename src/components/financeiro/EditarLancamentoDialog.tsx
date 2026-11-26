@@ -1,3 +1,4 @@
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -256,7 +257,7 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
           // Se mudou para pago, dispara baixa manual no Asaas (receiveInCash)
           if (status === "pago") {
             payload.status = "RECEIVED";
-            payload.payment_date = dataPag || new Date().toISOString().slice(0, 10);
+            payload.payment_date = dataPag || hojeFortaleza();
           }
           const { data: au, error: aerr } = await supabase.functions.invoke("asaas-update-charge", {
             body: payload,

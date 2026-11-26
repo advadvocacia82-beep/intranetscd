@@ -127,7 +127,7 @@ export default function InadimplenciaPage() {
   // MESMA fonte do Painel Financeiro e de Transações: os números nunca divergem entre as telas.
   // Inadimplente = receita em aberto com vencimento já passado (ver src/lib/inadimplencia.ts).
   const qc = useQueryClient();
-  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31", { groups: false });
   const hoje = hojeFortaleza();
   const base = useMemo(() => unified.filter((t) => isInadimplente(t, hoje)), [unified, hoje]);
   const asaasIds = useMemo(

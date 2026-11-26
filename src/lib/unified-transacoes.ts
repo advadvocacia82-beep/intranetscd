@@ -48,7 +48,8 @@ export function extractParcela(desc?: string | null): { label: string | null; re
 }
 
 export function mapAsaasStatus(s: string, dueDate: string | null): Status {
-  const today = startOfDay(new Date());
+  const hoje = hojeFortaleza();
+  const venceuAntesDeHoje = !!dueDate && String(dueDate).slice(0, 10) < hoje;
   switch (s) {
     case "RECEIVED":
     case "RECEIVED_IN_CASH":
@@ -69,11 +70,10 @@ export function mapAsaasStatus(s: string, dueDate: string | null): Status {
     case "AWAITING_CHARGEBACK_REVERSAL":
       return "cancelado";
     case "DUNNING_REQUESTED": // negativação solicitada: a dívida continua em aberto
-      return dueDate && parseISO(dueDate) < today ? "atrasado" : "pendente";
+      return venceuAntesDeHoje ? "atrasado" : "pendente";
     case "PENDING":
     default:
-      if (dueDate && parseISO(dueDate) < today) return "atrasado";
-      return "pendente";
+      return venceuAntesDeHoje ? "atrasado" : "pendente";
   }
 }
 
@@ -151,6 +151,9 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
     (asaas as any[]).filter((c: any) => c.replaced_by_charge_id && c.asaas_id).map((c: any) => String(c.asaas_id)),
   );
 
+  const asaasById = new Map<string, any>();
+  for (const c of asaas as any[]) if (c.asaas_id) asaasById.set(String(c.asaas_id), c);
+
   const asaasPayDateById = new Map<string, string>();
   const asaasLinksById = new Map<string, { invoice_url: string | null; bank_slip_url: string | null; email: string | null }>();
   for (const c of asaas as any[]) {
@@ -168,12 +171,25 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
 
   const fromInternal: UnifiedTx[] = internals.map((l: any) => {
     const tipo = (l.tipo as Tipo) || "receita";
+    // Lançamento ligado a uma cobrança do Asaas: o ASAAS é a fonte da verdade de status, valor,
+    // vencimento e pagamento. O lançamento espelho pode estar defasado (recebido/cancelado/outro valor
+    // ou vencimento) e fazia a cobrança aberta SUMIR do Pendente e da Inadimplência.
+    const charge = tipo === "receita" && l.asaas_charge_id ? asaasById.get(String(l.asaas_charge_id)) : null;
     let status = normalizeStatus(tipo, l.status ?? "pendente");
-    const data_vencimento = l.data_vencimento ?? null;
-    const data_pagamento =
+    let data_vencimento = l.data_vencimento ?? null;
+    let valorLinha = Number(l.valor || 0);
+    let data_pagamento =
       (l.data_pagamento ?? null) ||
       (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
-    if (data_pagamento && status !== "cancelado") {
+    if (charge) {
+      const sAsaas = mapAsaasStatus(String(charge.status ?? "PENDING").toUpperCase(), charge.due_date ?? null);
+      status = sAsaas;
+      data_vencimento = charge.due_date ?? data_vencimento;
+      valorLinha = Number(charge.value ?? valorLinha);
+      data_pagamento = sAsaas === "recebido"
+        ? (charge.payment_date || charge.client_payment_date || data_pagamento || null)
+        : null;
+    } else if (data_pagamento && status !== "cancelado") {
       status = tipo === "receita" ? "recebido" : "pago";
     }
     if (
@@ -200,7 +216,7 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       descricao: l.descricao || l.categoria || "—",
       cliente_nome,
       categoria: inferCategoria(l),
-      valor: Number(l.valor || 0),
+      valor: valorLinha,
       status,
       data_vencimento,
       data_pagamento,
@@ -274,9 +290,19 @@ export function normalizeClienteKey(name?: string | null): string {
  */
 export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   const prioritized = [...merged].sort((a, b) => {
+    // 1º: a linha NÃO cancelada vence (uma duplicata cancelada — ex.: espelho de cobrança substituída —
+    // não pode derrubar a dívida aberta/recebida que existe na outra origem).
+    const ca = Number(a.status === "cancelado"), cb = Number(b.status === "cancelado");
+    if (ca !== cb) return ca - cb;
+    // 2º: prioridade de origem (Asaas > ADVBox > manual/importação).
     const pa = a.asaas_charge_id ? 0 : a.source === "asaas" ? 1 : 2;
     const pb = b.asaas_charge_id ? 0 : b.source === "asaas" ? 1 : 2;
-    return pa - pb;
+    if (pa !== pb) return pa - pb;
+    // 3º: entre duplicatas equivalentes, o fato PAGO vence o "em aberto" — o resultado não depende mais da ordem de entrada.
+    const rank = (t: UnifiedTx) => (t.status === "recebido" || t.status === "pago" ? 0 : t.status === "atrasado" ? 1 : 2);
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    // 4º: desempate FIXO pelo id — o conjunto mantido não depende da ordem em que as linhas chegaram.
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 
   const seen = new Set<string>();
@@ -349,10 +375,10 @@ export interface Groups {
 }
 
 export function computeGroups(unified: UnifiedTx[], dateStart: string, dateEnd: string): Groups {
-  const inR = (d?: string | null) => !!d && d >= dateStart && d <= dateEnd;
-  const inPay = (t: UnifiedTx) =>
-    inR(t.data_pagamento) ||
-    (!t.data_pagamento && (inR(t.competencia) || inR(t.data_vencimento) || inR(t.data_lancamento)));
+  // Compara só a data (um timestamp '...T23:59:59' no último dia do período não pode ficar de fora).
+  const inR = (d?: string | null) => !!d && d.slice(0, 10) >= dateStart && d.slice(0, 10) <= dateEnd;
+  // Data do recebimento/pagamento = a do pagamento; sem ela, o vencimento (MESMA regra do Faturamento e do DRE).
+  const inPay = (t: UnifiedTx) => inR(t.data_pagamento || t.data_vencimento);
   const inVenc = (t: UnifiedTx) =>
     inR(t.data_vencimento) ||
     (!t.data_vencimento && (inR(t.competencia) || inR(t.data_pagamento) || inR(t.data_lancamento)));

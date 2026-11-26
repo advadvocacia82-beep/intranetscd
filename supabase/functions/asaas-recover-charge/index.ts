@@ -128,7 +128,31 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Grava/atualiza a cobrança e vincula o lançamento
+    // Liga o lançamento à cobrança ANTES de gravar a cobrança: o gatilho do banco cria um lançamento
+    // "espelho" para cada cobrança nova; ligando depois, o índice único barrava o vínculo (erro só logado) e a
+    // parcela ficava duplicada (o seu lançamento + o espelho).
+    if (lancamentoId) {
+      const { data: ligado, error: preErr } = await service
+        .from("fin_lancamentos")
+        .update({ asaas_charge_id: payment.id, origem: "asaas" })
+        .eq("id", lancamentoId)
+        .is("asaas_charge_id", null)
+        .is("deleted_at", null)
+        .select("id");
+      if (preErr) {
+        console.error("[asaas-recover-charge] vínculo prévio falhou", preErr.message);
+        return json({ linked: false, reason: "Não foi possível vincular a cobrança a este lançamento. Nada foi alterado." });
+      }
+      if (!ligado || ligado.length === 0) {
+        // Já ligado à própria cobrança (reexecução) é ok; qualquer outro caso: não duplica.
+        const { data: atual } = await service.from("fin_lancamentos").select("asaas_charge_id").eq("id", lancamentoId).maybeSingle();
+        if (atual?.asaas_charge_id !== payment.id) {
+          return json({ linked: false, reason: "Este lançamento já tem outra cobrança vinculada. Nada foi alterado." });
+        }
+      }
+    }
+
+    // Grava/atualiza a cobrança
     const row = {
       asaas_id: payment.id,
       asaas_customer_id: payment.customer ?? null,
@@ -157,7 +181,8 @@ Deno.serve(async (req) => {
       const { error: linkErr } = await service
         .from("fin_lancamentos")
         .update({ asaas_charge_id: payment.id, origem: "asaas" })
-        .eq("id", lancamentoId);
+        .eq("id", lancamentoId)
+        .eq("asaas_charge_id", payment.id);
       if (linkErr) console.error("[asaas-recover-charge] link fin_lancamentos", linkErr);
     }
 

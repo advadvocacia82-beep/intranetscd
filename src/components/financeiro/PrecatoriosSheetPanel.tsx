@@ -133,7 +133,10 @@ export default function PrecatoriosSheetPanel({
   const kpis = useMemo(() => {
     let bruto = 0, hon = 0, liquido = 0, recebido = 0, pendente = 0, comValor = 0;
     let qtdRecebido = 0, qtdPendente = 0;
+    let qtdAtivos = 0;
     for (const r of filtrados) {
+      if (r.status === "cancelado") continue; // cancelado não é crédito: fora de Quantidade, Bruto, Honorários, Líquido, Recebido e Pendente
+      qtdAtivos++;
       const b = Number(r.valor_bruto ?? 0);
       const h = Number(r.honorarios ?? 0);
       const l = Number(r.valor_liquido ?? (r.valor_bruto != null ? b - h : 0));
@@ -142,7 +145,7 @@ export default function PrecatoriosSheetPanel({
       if (RECEBIDOS.has(r.status)) { recebido += l; qtdRecebido++; }
       else if (r.status !== "cancelado") { pendente += l; qtdPendente++; }
     }
-    return { qtd: filtrados.length, bruto, hon, liquido, recebido, pendente, comValor, qtdRecebido, qtdPendente };
+    return { qtd: qtdAtivos, bruto, hon, liquido, recebido, pendente, comValor, qtdRecebido, qtdPendente };
   }, [filtrados]);
 
   const filtrosAtivos = [

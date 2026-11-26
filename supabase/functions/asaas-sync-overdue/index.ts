@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
       revalidadas += 1;
       if (r.status === 404) {
         inexistentes += 1;
-        await service.from("asaas_charges").update({ gateway_missing: true, last_validated_at: new Date().toISOString() }).eq("asaas_id", id);
+        await service.from("asaas_charges").update({ gateway_missing: true, last_validated_at: new Date().toISOString(), last_sync_at: new Date().toISOString() }).eq("asaas_id", id);
         continue;
       }
       if (!r.ok || !r.data?.id) { errors.push(`revalidar ${id}: ${r.status}`); continue; }

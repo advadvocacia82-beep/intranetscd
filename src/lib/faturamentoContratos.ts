@@ -17,7 +17,8 @@ export type LancVinculado = {
 };
 export type Vinculo = { contrato_id: string | null; lancamento_id: string; modo?: 'manual' | 'excluido' };
 export type Atribuicao = { contrato_id: string; origem: 'manual' | 'automatico' };
-export const todayISO = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' }).format(new Date());
+const FMT_HOJE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' });
+export const todayISO = () => FMT_HOJE.format(new Date());
 export const normalizarCliente = (s: string | null) => normalize(s).replace(/\s+/g, ' ').toUpperCase();
 const dataLanc = (l: { data_pagamento: string | null; data_vencimento: string | null }) => (l.data_pagamento || l.data_vencimento)?.slice(0, 10) || null;
 const valor = (l: { valor: number | null }) => Math.round(Math.abs(Number(l.valor || 0)) * 100);
@@ -43,7 +44,7 @@ export function atribuirLancamentos(rows: Array<Omit<LancVinculado, 'id'> & { id
     }
     const d = dataLanc(l), nome = normalizarCliente(l.cliente_nome);
     if (!d || !nome) continue;
-    const c = candidatos.find(c => normalizarCliente(c.cliente_nome) === nome && format(subDays(new Date(`${c.data_contrato}T12:00:00`), 30), 'yyyy-MM-dd') <= d);
+    const c = candidatos.find(c => normalizarCliente(c.cliente_nome) === nome && format(subDays(new Date(`${String(c.data_contrato).slice(0, 10)}T12:00:00`), 30), 'yyyy-MM-dd') <= d);
     if (c) result.set(l.id, { contrato_id: c.id, origem: 'automatico' });
   }
   return result;

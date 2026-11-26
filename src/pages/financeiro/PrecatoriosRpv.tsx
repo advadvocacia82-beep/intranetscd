@@ -1,6 +1,7 @@
 // Precatórios, RPVs e Alvarás — 3 abas independentes com dados isolados via tipo_recebimento.
 // Suporte a: cadastro, edição, exclusão lógica, restauração, histórico, filtros,
 // paginação, exportação (PDF/Excel/CSV) e permissões por perfil financeiro.
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -316,7 +317,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
   const alterarStatus = useMutation({
     mutationFn: async ({ row, status }: { row: any; status: string }) => {
       const patch: any = { status };
-      if (STATUS_RECEBIDOS.has(status) && !row.data_pagamento) patch.data_pagamento = new Date().toISOString().slice(0, 10);
+      if (STATUS_RECEBIDOS.has(status) && !row.data_pagamento) patch.data_pagamento = hojeFortaleza();
       if (!STATUS_RECEBIDOS.has(status)) patch.data_pagamento = null;
       const { error } = await supabase.from("fin_lancamentos").update(patch).eq("id", row.id);
       if (error) throw error;

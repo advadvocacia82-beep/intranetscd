@@ -257,7 +257,6 @@ export default function VisaoPorClientePage() {
           : tabAtiva === "rpv"
             ? movsCliente.filter(isJudicial)
             : movsCliente;
-    console.log('[Filter]', tabAtiva, movsCliente.length, '→', filtrados.length);
     return filtrados;
   }, [movsCliente, tabAtiva]);
 

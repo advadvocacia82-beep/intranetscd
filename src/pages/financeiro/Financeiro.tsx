@@ -5,6 +5,7 @@
  * do menu Financeiro → Transações. Nenhum cálculo próprio, nenhuma query
  * paralela. Alterou Transações? O Painel reflete automaticamente.
  */
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -72,7 +73,8 @@ function KpiCard({
 
 export default function Financeiro() {
   const navigate = useNavigate();
-  const now = new Date();
+  // "Hoje" de Fortaleza (à meia-noite local): em outro fuso, depois das 21h o "Mês atual" já virava o mês seguinte.
+  const now = parseISO(hojeFortaleza());
   const [quickPeriod, setQuickPeriod] = useState<QuickPeriod>("mes");
   const [customStart, setCustomStart] = useState(format(startOfMonth(now), "yyyy-MM-dd"));
   const [customEnd, setCustomEnd] = useState(format(endOfMonth(now), "yyyy-MM-dd"));

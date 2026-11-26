@@ -3,6 +3,7 @@
  * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
  * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
  */
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -112,7 +113,7 @@ export default function TransacoesPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab") || "recebidos";
 
-  const now = new Date();
+  const now = parseISO(hojeFortaleza()); // "hoje" de Fortaleza
   const [mes, setMes] = useState<number>(now.getMonth() + 1);
   const [ano, setAno] = useState<number>(now.getFullYear());
   const [categoria, setCategoria] = useState<string>("__all__");
@@ -154,7 +155,7 @@ export default function TransacoesPage() {
 
 
 
-  const { unified, internalQuery, asaasQuery } = useUnifiedTransacoes(dateStart, dateEnd);
+  const { unified, internalQuery, asaasQuery } = useUnifiedTransacoes(dateStart, dateEnd, { groups: false });
 
 
 
@@ -189,10 +190,9 @@ export default function TransacoesPage() {
   // sem sync), usa competência → vencimento → data_lancamento — evitando
   // que registros pagos/recebidos "somem" das abas.
   const inRange = (d?: string | null) =>
-    !!d && d >= dateStart && d <= dateEnd;
-  const inPeriodByPay = (t: UnifiedTx) =>
-    inRange(t.data_pagamento) ||
-    (!t.data_pagamento && (inRange(t.competencia) || inRange(t.data_vencimento) || inRange(t.data_lancamento)));
+    !!d && d.slice(0, 10) >= dateStart && d.slice(0, 10) <= dateEnd;
+  // MESMA regra da lib (computeGroups), do Painel e do Faturamento: data do pagamento; sem ela, o vencimento.
+  const inPeriodByPay = (t: UnifiedTx) => inRange(t.data_pagamento || t.data_vencimento);
   const inPeriodByVenc = (t: UnifiedTx) =>
     inRange(t.data_vencimento) ||
     (!t.data_vencimento && (inRange(t.competencia) || inRange(t.data_pagamento) || inRange(t.data_lancamento)));

@@ -10,7 +10,8 @@
  */
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { aggregateComContratos, contarExitoIndefinido, todayISO, fetchContratosEVinculos } from "@/lib/faturamentoContratos";
+import { todayISO, fetchContratosEVinculos } from "@/lib/faturamentoContratos";
+import { aggregateComContratosFast, contarExitoIndefinidoFast, prepararAgregacao } from "@/lib/faturamentoContratosRapido";
 import ModulePage from "@/components/layout/ModulePage";
 import ManualHelpButton from "@/components/help/ManualHelpButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -81,7 +82,7 @@ export default function FaturamentoPorCliente() {
 
   // MESMA fonte do Painel, Transações e Inadimplência (deduplicada, sem substituídas/excluídas):
   // os totais batem entre as telas. Só o mapa de centros de custo é buscado à parte.
-  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31");
+  const { unified, isLoading: loadingUnif } = useUnifiedTransacoes("1900-01-01", "2999-12-31", { groups: false });
   const { data: centrosMap } = useQuery({
     queryKey: ["centros_custo_map"],
     staleTime: 10 * 60 * 1000,
@@ -122,17 +123,28 @@ export default function FaturamentoPorCliente() {
     [periodo, customRange, mesEspecifico, anoAtual]
   );
 
+  // O que não depende do período nem da busca (atribuição de contratos, eventos, normalização) é preparado UMA vez
+  // e reaproveitado pelas 13 agregações abaixo (antes: 13 vezes, ~20 s com 10 mil linhas).
+  const prep = useMemo(
+    () => (data && contratosData ? prepararAgregacao(rows, data.centrosMap, contratosData.contratos, contratosData.vinculos) : null),
+    [data, rows, contratosData],
+  );
   const fatContratos = useMemo(() => {
-    if (!data || !contratosData) return null;
-    return aggregateComContratos(rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start, end, search: busca });
-  }, [data, rows, contratosData, start, end, busca]);
+    if (!prep) return null;
+    return aggregateComContratosFast(prep, { start, end, search: busca });
+  }, [prep, start, end, busca]);
   const linhas = fatContratos?.linhas ?? [];
   const meses = useMemo(() => Array.from({ length: 12 }, (_, mes) => ({
     nome: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][mes],
-    kpis: data && contratosData ? aggregateComContratos(rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start: new Date(anoTabela, mes, 1), end: new Date(anoTabela, mes + 1, 0), search: busca }).kpis : { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 },
-  })), [data, rows, contratosData, anoTabela, busca]);
+    kpis: prep ? aggregateComContratosFast(prep, { start: new Date(anoTabela, mes, 1), end: new Date(anoTabela, mes + 1, 0), search: busca }).kpis : { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 },
+  })), [prep, anoTabela, busca]);
   const totalMeses = meses.reduce((a,m) => ({ contratado: a.contratado + m.kpis.contratado, recebido: a.recebido + m.kpis.recebido, emAtraso: a.emAtraso + m.kpis.emAtraso }), { contratado: 0, recebido: 0, emAtraso: 0 });
-  const indefinidos = data && contratosData ? contarExitoIndefinido(contratosData.contratos.filter(c => (!busca || c.cliente_nome.toLowerCase().includes(busca.toLowerCase())) && c.data_contrato >= format(start, "yyyy-MM-dd") && c.data_contrato <= format(end, "yyyy-MM-dd")), rows, contratosData.vinculos) : 0;
+  const indefinidos = useMemo(
+    () => (data && contratosData
+      ? contarExitoIndefinidoFast(contratosData.contratos.filter(c => (!busca || c.cliente_nome.toLowerCase().includes(busca.toLowerCase())) && c.data_contrato >= format(start, "yyyy-MM-dd") && c.data_contrato <= format(end, "yyyy-MM-dd")), rows, contratosData.vinculos)
+      : 0),
+    [data, contratosData, rows, busca, start, end],
+  );
 
   const projecao = useMemo(() => (data ? projetar6Meses(rows) : []), [data, rows]);
   const kpisC = fatContratos?.kpis ?? { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 };

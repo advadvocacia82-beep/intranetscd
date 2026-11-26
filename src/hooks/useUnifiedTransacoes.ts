@@ -31,7 +31,8 @@ async function fetchAllRows(table: "fin_view_unificada" | "asaas_charges", order
   return rows;
 }
 
-export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
+/** `opts.groups: false` pula grupos/KPIs (telas que só usam `unified`): evita recalcular a janela inteira a cada mudança. */
+export function useUnifiedTransacoes(dateStart: string, dateEnd: string, opts: { groups?: boolean } = {}) {
   const internalQuery = useQuery({
     queryKey: ["transacoes_v_unif"],
     queryFn: () => fetchAllRows("fin_view_unificada", "data_vencimento"),
@@ -77,7 +78,7 @@ export function useUnifiedTransacoes(dateStart: string, dateEnd: string) {
     [internalQuery.data, asaasQuery.data, asaasExcluidos, asaasMap, asaasChargeMap, advboxMap],
   );
 
-  const groups = useMemo(() => computeGroups(unified, dateStart, dateEnd), [unified, dateStart, dateEnd]);
+  const groups = useMemo(() => computeGroups(opts.groups === false ? [] : unified, dateStart, dateEnd), [unified, dateStart, dateEnd, opts.groups]);
   const kpi = useMemo(() => computeKpisFromGroups(groups), [groups]);
 
   return {

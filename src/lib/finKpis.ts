@@ -5,6 +5,7 @@
 // Recebe linhas vindas da view `fin_view_unificada`
 // (formato `FinLancamento` em src/hooks/useFinanceiroLocal.ts).
 
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { parseISO } from "date-fns";
 
 export type FinKpiRow = {
@@ -37,6 +38,7 @@ export function computeFinKpis(rows: FinKpiRow[]): FinKpis {
   const ativos = rows.filter((l) => l.status !== "cancelado");
 
   let receitas = 0, despesas = 0, recebido = 0, pagas = 0, aReceber = 0;
+  const hojeStrFortaleza = hojeFortaleza();
   let pendValor = 0, pendCount = 0;
   let inadValor = 0, inadCount = 0;
 
@@ -50,7 +52,7 @@ export function computeFinKpis(rows: FinKpiRow[]): FinKpis {
         aReceber += v;
         pendValor += v;
         pendCount += 1;
-        if (l.data_vencimento && parseISO(l.data_vencimento) < today) {
+        if (l.data_vencimento && String(l.data_vencimento).slice(0, 10) < hojeStrFortaleza) {
           inadValor += v;
           inadCount += 1;
         }

@@ -1,6 +1,7 @@
 // Novo lançamento (Painel ADVBOX) — usa cache local + busca em tempo real.
 // Suporta cobrança Asaas: Não gerar / Boleto / Cartão / Pix + carnê.
 
+import { hojeFortaleza } from "@/lib/inadimplencia";
 import { addMonthsISO } from "@/lib/parcelas";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarIcon, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban, CheckCircle2, Copy, Mail, Printer } from "lucide-react";
@@ -37,7 +38,7 @@ type Tipo = "RECEITA" | "DESPESA" | "TRANSFERÊNCIA";
 type BillingChoice = "NONE" | "BOLETO" | "CREDIT_CARD" | "PIX";
 type LoadingStep = "idle" | "saving" | "charging" | "opening";
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+const todayISO = () => hojeFortaleza();
 const BRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const currentMMYYYY = () => {
   const d = new Date();

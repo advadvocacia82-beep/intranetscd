@@ -2,6 +2,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { validarCobranca } from "../_shared/asaas-cobranca.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -19,6 +20,14 @@ Deno.serve(async (req) => {
     const isCron =
       bodyJson?.cron === true ||
       req.headers.get("x-cron-source") === "pg_cron";
+
+    // Modo cron SEM credencial de cron (Bearer do segredo do agendador): continua fazendo a reconciliação
+    // LOCAL (idempotente, só olha o que já está em asaas_charges), mas NÃO consulta o Asaas ao vivo —
+    // senão qualquer pessoa na internet gastaria a cota do Asaas com {cron:true}.
+    let podeConsultarAsaas = true;
+    if (isCron) {
+      try { podeConsultarAsaas = authenticateCronRequest(req) === null; } catch { podeConsultarAsaas = false; }
+    }
 
     if (!isCron) {
       const authHeader = req.headers.get("Authorization") || "";
@@ -54,7 +63,9 @@ Deno.serve(async (req) => {
     const { data: abertas } = await admin.from("asaas_charges")
       .select("asaas_id").in("status", ["PENDING", "OVERDUE"]).lte("due_date", limite)
       .is("replaced_by_charge_id", null)
-      .order("last_validated_at", { ascending: true, nullsFirst: true }).limit(Number(bodyJson?.lote) || 25);
+      .order("last_validated_at", { ascending: true, nullsFirst: true })
+      // teto de 50 por chamada (antes o corpo da requisição definia o tamanho sem limite)
+      .limit(podeConsultarAsaas ? Math.min(Math.max(Number(bodyJson?.lote) || 25, 1), 50) : 0);
     for (const c of abertas || []) {
       try {
         const v = await validarCobranca(admin, { asaasId: c.asaas_id, origem: "reconciliacao-30min" });
@@ -63,15 +74,24 @@ Deno.serve(async (req) => {
     }
 
     // Buscar cobranças pagas no Asaas
-    const paidStatuses = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+    const paidStatuses = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED"];
+    const hojeFortaleza = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
+    // O PostgREST corta em 1000 linhas mesmo com .limit(20000): pagina de verdade (ordem estável).
+    const paginar = async (montar: (from: number, to: number) => any) => {
+      const out: any[] = [];
+      for (let from = 0; from < 50000; from += 1000) {
+        const { data, error } = await montar(from, from + 999);
+        if (error) throw error;
+        out.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      return out;
+    };
     const openLocal = ["pendente", "atrasado", "vencido", "a_vencer"];
 
-    const { data: charges, error: cErr } = await admin
-      .from("asaas_charges")
-      .select("asaas_id, status, payment_date")
-      .in("status", paidStatuses)
-      .limit(20000);
-    if (cErr) throw cErr;
+    const charges = await paginar((from, to) =>
+      admin.from("asaas_charges").select("asaas_id, status, payment_date")
+        .in("status", paidStatuses).order("asaas_id", { ascending: true }).range(from, to));
 
     let updated = 0;
     const CHUNK = 300;
@@ -92,7 +112,7 @@ Deno.serve(async (req) => {
           .from("fin_lancamentos")
           .update({
             status: "recebido",
-            data_pagamento: l.data_pagamento || c.payment_date || new Date().toISOString().slice(0, 10),
+            data_pagamento: l.data_pagamento || c.payment_date || hojeFortaleza,
             updated_at: new Date().toISOString(),
           })
           .eq("id", l.id);
@@ -101,12 +121,10 @@ Deno.serve(async (req) => {
     }
 
     // Cópias vindas do ADVBox (advbox_transaction_id = externalReference do Asaas)
-    const { data: refCharges } = await admin
-      .from("asaas_charges")
-      .select("external_reference, payment_date")
-      .in("status", paidStatuses)
-      .not("external_reference", "is", null)
-      .limit(20000);
+    const refCharges = await paginar((from, to) =>
+      admin.from("asaas_charges").select("external_reference, payment_date")
+        .in("status", paidStatuses).not("external_reference", "is", null)
+        .order("asaas_id", { ascending: true }).range(from, to));
     const refList = (refCharges || []).filter((c: any) => /^\d+$/.test(String(c.external_reference)));
     for (let i = 0; i < refList.length; i += CHUNK) {
       const slice = refList.slice(i, i + CHUNK);
@@ -124,7 +142,7 @@ Deno.serve(async (req) => {
           .from("fin_lancamentos")
           .update({
             status: "recebido",
-            data_pagamento: l.data_pagamento || c.payment_date || new Date().toISOString().slice(0, 10),
+            data_pagamento: l.data_pagamento || c.payment_date || hojeFortaleza,
             updated_at: new Date().toISOString(),
           })
           .eq("id", l.id);

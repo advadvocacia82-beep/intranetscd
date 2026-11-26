@@ -9,8 +9,9 @@
  */
 import type { UnifiedTx } from "@/lib/unified-transacoes";
 
-export const hojeFortaleza = (): string =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
+// Formatador criado UMA vez: criar um novo a cada chamada custava ~44µs e é chamado por linha (100 mil linhas = 4,4 s).
+const FMT_FORTALEZA = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
+export const hojeFortaleza = (): string => FMT_FORTALEZA.format(new Date());
 
 export function isInadimplente(t: Pick<UnifiedTx, "tipo" | "status" | "data_vencimento" | "data_pagamento">, hoje: string): boolean {
   if (t.tipo !== "receita") return false;

@@ -378,7 +378,7 @@ Deno.serve(async (req) => {
     let ignoradas = 0;
     for (const p of pagamentos) {
       if (aborta()) { completo = false; break; }
-      const statusGateway = String(p.status ?? "PENDING").toUpperCase();
+      const statusGateway = p.deleted === true ? "DELETED" : String(p.status ?? "PENDING").toUpperCase();
       if (jaConferida(p, statusGateway)) { ignoradas += 1; continue; }
       const local = locais.get(p.id);
       const novo = !local;
@@ -644,7 +644,9 @@ Deno.serve(async (req) => {
           .replace(/\s+/g, " ").trim().toUpperCase();
       const grupos = new Map<string, any[]>();
       for (const d of dups ?? []) {
-        const k = `${d.customer_cpf_cnpj}|${d.value}|${d.due_date}|${normDesc(d.description)}`;
+        // Sem descrição não dá para afirmar que são a mesma cobrança: cada uma fica no seu grupo.
+        const desc = normDesc(d.description);
+        const k = `${d.customer_cpf_cnpj}|${d.value}|${d.due_date}|${desc || `sem-desc:${d.asaas_id}`}`;
         grupos.set(k, [...(grupos.get(k) ?? []), d]);
       }
       for (const [, itens] of grupos) {

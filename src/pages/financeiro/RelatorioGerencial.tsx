@@ -26,8 +26,8 @@ import { hojeFortaleza, totalInadimplencia } from "@/lib/inadimplencia";
 import { dataRecebimento, isRepasseDespesa, isRepasseReceita, resumirPeriodo, unifiedToFinRow } from "@/lib/faturamentoPeriodos";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const PCT = (v: number) => `${(v * 100).toFixed(1)}%`;
-const DT = (d?: string | null) => (d ? new Date(d + "T00:00:00").toLocaleDateString("pt-BR") : "—");
+const PCT = (v: number) => `${(v * 100).toFixed(1).replace(".", ",")}%`;
+const DT = (d?: string | null) => (d ? new Date(String(d).slice(0, 10) + "T00:00:00").toLocaleDateString("pt-BR") : "—");
 
 type Periodo = "mes" | "3m" | "6m" | "ano" | "custom";
 
@@ -54,8 +54,11 @@ function range(k: Periodo, custom: { from: string; to: string }) {
 }
 
 function monthsBetween(from: string, to: string) {
-  const a = new Date(from), b = new Date(to);
-  return Math.max(1, (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()) + 1);
+  // Meses calendário entre duas datas YYYY-MM-DD, lidas como TEXTO (new Date('YYYY-MM-DD') é UTC e, em
+  // Fortaleza, 01/11 virava 31/10: "Mês atual" contava 2 meses e o custo fixo mensal saía pela metade).
+  const [ya, ma] = from.slice(0, 7).split("-").map(Number);
+  const [yb, mb] = to.slice(0, 7).split("-").map(Number);
+  return Math.max(1, (yb - ya) * 12 + (mb - ma) + 1);
 }
 
 // status "vivo" (não cancelado/estornado)
@@ -159,7 +162,7 @@ export default function RelatorioGerencial() {
 
   // Fonte ÚNICA (mesmo pipeline do Painel, Transações e Inadimplência): deduplicado, sem cobranças
   // excluídas/substituídas. As linhas do período são recortadas aqui; a inadimplência usa o acumulado.
-  const { unified, isLoading, refetch } = useUnifiedTransacoes(r.from, r.to);
+  const { unified, isLoading, refetch } = useUnifiedTransacoes(r.from, r.to, { groups: false });
   const dataUpdatedAt = useMemo(() => Date.now(), [unified]);
   const todas = useMemo(() => unified.map(unifiedToFinRow) as unknown as Row[], [unified]);
 

@@ -901,7 +901,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 const pago = v === "pago";
                 setAPagar(pago);
                 if (pago && !dataPagamentoDespesa) {
-                  setDataPagamentoDespesa(new Date().toISOString().slice(0, 10));
+                  setDataPagamentoDespesa(hojeFortaleza());
                 }
                 if (!pago) setDataPagamentoDespesa("");
               }}

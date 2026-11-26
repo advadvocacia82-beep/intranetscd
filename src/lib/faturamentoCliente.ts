@@ -14,6 +14,7 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { dataRecebimento, isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
+import { hojeFortaleza } from "@/lib/inadimplencia";
 
 export type FinRow = {
   id: string | null;
@@ -48,7 +49,7 @@ export const PERIODO_LABEL: Record<Periodo, string> = {
 };
 
 export function rangeFor(p: Periodo, custom?: { from?: Date; to?: Date }): { start: Date; end: Date } {
-  const today = new Date();
+  const today = parseISO(hojeFortaleza()); // "hoje" de Fortaleza
   switch (p) {
     case "mes": return { start: startOfMonth(today), end: endOfMonth(today) };
     case "3m": return { start: startOfMonth(addMonths(today, -2)), end: endOfMonth(today) };

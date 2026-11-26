@@ -1,4 +1,5 @@
-import { classificarCobrancaAsaas, hojeFortaleza } from "@/lib/inadimplencia";
+import { ASAAS_PAGOS, classificarCobrancaAsaas, hojeFortaleza } from "@/lib/inadimplencia";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
@@ -126,7 +127,7 @@ export default function CobrancasAsaas() {
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
   const [openReceive, setOpenReceive] = useState<Charge | null>(null);
-  const [receiveDate, setReceiveDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [receiveDate, setReceiveDate] = useState<string>(hojeFortaleza());
   const [receivingNow, setReceivingNow] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [resolvingNames, setResolvingNames] = useState(false);
@@ -325,8 +326,8 @@ export default function CobrancasAsaas() {
    * - Outros → due_date como fallback
    */
   function asaasCompetencia(c: Charge): string | null {
-    if (c.status === "RECEIVED" || c.status === "CONFIRMED") {
-      return c.payment_date || c.due_date || null;
+    if (ASAAS_PAGOS.includes(String(c.status).toUpperCase())) {
+      return c.payment_date || c.client_payment_date || c.due_date || null;
     }
     return c.due_date || c.payment_date || null;
   }
@@ -358,6 +359,23 @@ export default function CobrancasAsaas() {
     (advValMax ? 1 : 0) +
     (advVinculo !== "ALL" ? 1 : 0);
 
+  // Cobranças excluídas na Intranet (o cache local pode continuar existindo): não aparecem aqui nem nos totais,
+  // igual ao Painel e a Transações (era uma das causas de "Boletos mostra mais que o Painel").
+  const { data: exclusoes } = useQuery({
+    queryKey: ["fin_exclusoes_ativas"],
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("fin_sync_exclusions").select("source, external_id");
+      if (error) throw error;
+      return (data ?? []) as { source: string; external_id: string }[];
+    },
+  });
+  const asaasExcluidos = useMemo(
+    () => new Set((exclusoes ?? []).filter((e) => e.source === "asaas").map((e) => String(e.external_id))),
+    [exclusoes],
+  );
+
   const filteredCharges = useMemo(() => {
     const q = search.trim().toLowerCase();
     const min = advValMin ? Number(advValMin) : null;
@@ -365,6 +383,7 @@ export default function CobrancasAsaas() {
     const list = enrichedCharges.filter((c: any) => {
       // Cobrança substituída por outra (duplicada) não existe para fins de cobrança nem de totais.
       if (c.replaced_by_charge_id) return false;
+      if (asaasExcluidos.has(String(c.asaas_id))) return false;
       const classe = classificarCobrancaAsaas(c.status, c.due_date, hojeStr);
       // Cobrança excluída/estornada/cancelada só aparece se o filtro de status pedir.
       if (classe === "morta" && !["REFUNDED", "CANCELED"].includes(statusFilter)) return false;
@@ -400,7 +419,7 @@ export default function CobrancasAsaas() {
     });
     // Ordenação padrão: vencimento ASC (mais antigos primeiro)
     return list.sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
-  }, [enrichedCharges, dateRange, search, statusFilter, hojeStr, advTipo, advValMin, advValMax, advVinculo]);
+  }, [enrichedCharges, dateRange, search, statusFilter, hojeStr, asaasExcluidos, advTipo, advValMin, advValMax, advVinculo]);
 
   const stats = useMemo(() => {
     let received = 0, pending = 0, overdue = 0;
@@ -634,8 +653,12 @@ export default function CobrancasAsaas() {
                       </TableRow>
                     )}
                     {pagedCharges.map((c: any) => {
-                      const st = STATUS_LABEL[c.status] || { label: c.status, className: "" };
-                      const canReceive = c.status !== "RECEIVED" && c.status !== "CONFIRMED" && c.status !== "RECEIVED_IN_CASH";
+                      // O selo segue a DATA (igual aos cartões): PENDING vencido é "Em atraso", mesmo que o status
+                      // gravado ainda não tenha virado OVERDUE.
+                      const classeLinha = classificarCobrancaAsaas(c.status, c.due_date, hojeStr);
+                      const statusExibido = classeLinha === "atrasada" && c.status === "PENDING" ? "OVERDUE" : c.status;
+                      const st = STATUS_LABEL[statusExibido] || { label: statusExibido, className: "" };
+                      const canReceive = classeLinha !== "paga" && classeLinha !== "morta";
                       return (
                         <TableRow key={c.id} className="cursor-pointer text-sm" onClick={() => setOpenDetail(c)}>
                           <TableCell className="max-w-[240px]">
@@ -789,7 +812,7 @@ export default function CobrancasAsaas() {
         open={!!openReceive}
         onOpenChange={(v) => {
           if (!v) setOpenReceive(null);
-          else setReceiveDate(new Date().toISOString().slice(0, 10));
+          else setReceiveDate(hojeFortaleza());
         }}
       >
         <AlertDialogContent>
@@ -1128,7 +1151,7 @@ function EditChargeDialog({
         billing_type: charge.billing_type || "UNDEFINED",
         status: charge.status || "PENDING",
         observations: (charge as any).observations || "",
-        payment_date: (charge as any).payment_date || new Date().toISOString().slice(0, 10),
+        payment_date: (charge as any).payment_date || hojeFortaleza(),
       });
     }
   }, [charge]);
