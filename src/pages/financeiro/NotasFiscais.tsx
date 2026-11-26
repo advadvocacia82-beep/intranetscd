@@ -70,6 +70,13 @@ function num(v: string) { const n = Number(String(v).replace(",", ".")); return 
 
 function ImpostosForm({ valor, onChange }: { valor: Impostos; onChange: (v: Impostos) => void }) {
   const campos: (keyof Impostos)[] = ["iss", "pis", "cofins", "csll", "ir", "inss"];
+  // Lista oficial do Asaas: o código vai exatamente no formato que ele aceita.
+  const { data: nbsAsaas, isLoading: carregandoNbs } = useQuery({
+    queryKey: ["nf-nbs-asaas"], queryFn: () => chamar("asaas-fiscal-info", { action: "nbs" }), staleTime: 60 * 60_000, retry: false,
+  });
+  const opcoesNbs: { codigo: string; rotulo: string }[] = (nbsAsaas?.codigos ?? []).length
+    ? nbsAsaas.codigos.map((c: any) => ({ codigo: c.codigo, rotulo: `${c.codigo} — ${c.descricao}` }))
+    : NBS_ADVOCACIA;
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2"><Switch checked={valor.retainIss} onCheckedChange={(c) => onChange({ ...valor, retainIss: c })} /><Label>ISS retido pelo tomador</Label></div>
@@ -82,9 +89,12 @@ function ImpostosForm({ valor, onChange }: { valor: Impostos; onChange: (v: Impo
       <div className="max-w-md"><Label className="text-xs">Código NBS do serviço desta nota *</Label>
         <select className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
           value={valor.nbsCode ?? ""} onChange={(e) => onChange({ ...valor, nbsCode: e.target.value || undefined })}>
-          <option value="">Selecione o tipo de serviço…</option>
-          {NBS_ADVOCACIA.map((o) => <option key={o.codigo} value={o.codigo}>{o.rotulo}</option>)}
-        </select></div>
+          <option value="">{carregandoNbs ? "Carregando códigos do Asaas…" : "Selecione o tipo de serviço…"}</option>
+          {opcoesNbs.map((o) => <option key={o.codigo} value={o.codigo}>{o.rotulo}</option>)}
+        </select>
+        {!carregandoNbs && !(nbsAsaas?.codigos ?? []).length && (
+          <p className="text-xs text-destructive mt-1">Não foi possível carregar a lista de códigos NBS do Asaas; os códigos abaixo podem ser recusados.</p>
+        )}</div>
     </div>
   );
 }

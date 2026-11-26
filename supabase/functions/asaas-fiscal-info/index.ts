@@ -59,6 +59,22 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "nbs") {
+      // Códigos NBS exatamente no formato aceito pelo Asaas (GET /v3/fiscalInfo/nbsCodes).
+      const termos = ["1.1301", "11301", "jurídic"];
+      const vistos = new Map<string, any>();
+      let ultimoErro: unknown = null;
+      for (const t of termos) {
+        const r = await asaasFetch(`/fiscalInfo/nbsCodes?limit=100&codeDescription=${encodeURIComponent(t)}`);
+        if (!r.ok) { ultimoErro = r.data?.errors ?? r.data; continue; }
+        for (const c of r.data?.data ?? []) {
+          const codigo = String(c.code ?? c.nbsCode ?? c.id ?? "");
+          if (codigo && !vistos.has(codigo)) vistos.set(codigo, { codigo, descricao: c.description ?? c.name ?? "", bruto: c });
+        }
+      }
+      return json({ codigos: [...vistos.values()], erro: vistos.size ? null : ultimoErro });
+    }
+
     if (action === "salvar") {
       if (role !== "manager") return json({ error: "Só o gestor financeiro altera os dados fiscais." }, 403);
       const p = Salvar.safeParse(raw);
