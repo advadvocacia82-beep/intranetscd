@@ -34,7 +34,7 @@ const Emitir = z.object({
   confirmacao_producao: z.literal(true, { errorMap: () => ({ message: "Confirme a emissão em produção." }) }),
 }).refine((v) => !!v.payment || !!v.customer, "Informe a cobrança ou o cliente")
   .refine((v) => !!v.municipal_service_code || !!v.municipal_service_id, "Informe o código do serviço");
-const PorNota = z.object({ action: z.enum(["consultar", "cancelar"]), nota_id: z.string().uuid() });
+const PorNota = z.object({ action: z.enum(["consultar", "cancelar", "emitir_agora"]), nota_id: z.string().uuid() });
 const Config = z.object({
   action: z.literal("salvar_config"),
   emissao_automatica: z.boolean(),
@@ -173,21 +173,24 @@ Deno.serve(async (req) => {
       const r = await emitirNota(sb, input, "manual", ctx.userId);
       return json(r, r.ok ? 200 : (r as any).duplicada ? 409 : 422);
     }
-    if (action === "consultar" || action === "cancelar") {
+    if (action === "consultar" || action === "cancelar" || action === "emitir_agora") {
       const p = PorNota.safeParse(raw);
       if (!p.success) return json({ error: "Nota inválida" }, 400);
       const { data: n } = await sb.from("fin_notas_fiscais").select("id, asaas_invoice_id, status").eq("id", p.data.nota_id).maybeSingle();
       if (!n?.asaas_invoice_id) return json({ error: "Nota ainda não registrada no Asaas." }, 404);
       if (action === "cancelar" && role !== "manager") return json({ error: "Só o gestor financeiro pode cancelar notas." }, 403);
+      if (action === "emitir_agora" && !ctx.isAdmin) return json({ error: "Só administradores podem antecipar a emissão." }, 403);
       const r = action === "consultar"
         ? await asaasFetch(`/invoices/${n.asaas_invoice_id}`)
-        : await asaasFetch(`/invoices/${n.asaas_invoice_id}/cancel`, { method: "POST", body: "{}" });
+        : action === "emitir_agora"
+          ? await asaasFetch(`/invoices/${n.asaas_invoice_id}/authorize`, { method: "POST", body: "{}" })
+          : await asaasFetch(`/invoices/${n.asaas_invoice_id}/cancel`, { method: "POST", body: "{}" });
       if (!r.ok) {
         const msg = JSON.stringify(r.data?.errors ?? r.data);
-        await registrarEvento(sb, { nota_id: n.id, asaas_invoice_id: n.asaas_invoice_id, tipo: action === "cancelar" ? "CANCELAMENTO_RECUSADO" : "CONSULTA_FALHOU", mensagem: msg, user_id: ctx.userId });
+        await registrarEvento(sb, { nota_id: n.id, asaas_invoice_id: n.asaas_invoice_id, tipo: action === "cancelar" ? "CANCELAMENTO_RECUSADO" : action === "emitir_agora" ? "EMISSAO_IMEDIATA_RECUSADA" : "CONSULTA_FALHOU", mensagem: msg, user_id: ctx.userId });
         return json({ error: msg }, r.status);
       }
-      const ap = await aplicarInvoice(sb, r.data, action === "cancelar" ? "CANCELAMENTO_SOLICITADO" : "CONSULTA", null, ctx.userId);
+      const ap = await aplicarInvoice(sb, r.data, action === "cancelar" ? "CANCELAMENTO_SOLICITADO" : action === "emitir_agora" ? "EMISSAO_IMEDIATA_SOLICITADA" : "CONSULTA", null, ctx.userId);
       return json({ ok: true, status: ap.status });
     }
     if (action === "salvar_config") {

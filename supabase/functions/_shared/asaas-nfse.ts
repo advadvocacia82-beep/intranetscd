@@ -124,5 +124,17 @@ export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" 
   }
   await sb.from("fin_notas_fiscais").update({ asaas_invoice_id: r.data.id }).eq("id", nota.id);
   await aplicarInvoice(sb, r.data, "AGENDADA", null, userId);
+  // Emissão imediata (como no Emissor Nacional): antecipa a nota agendada (POST /invoices/{id}/authorize).
+  // Se a antecipação falhar, a nota segue agendada no Asaas e o erro fica no histórico — nunca recria a nota.
+  try {
+    const a = await asaasFetch(`/invoices/${r.data.id}/authorize`, { method: "POST", body: "{}" });
+    if (a.ok) {
+      const ap = await aplicarInvoice(sb, a.data, "EMISSAO_IMEDIATA_SOLICITADA", null, userId);
+      return { ok: true, nota_id: nota.id, status: ap.status };
+    }
+    await registrarEvento(sb, { nota_id: nota.id, asaas_invoice_id: r.data.id, tipo: "EMISSAO_IMEDIATA_RECUSADA", mensagem: erroAsaas(a.data), user_id: userId });
+  } catch (e) {
+    await registrarEvento(sb, { nota_id: nota.id, asaas_invoice_id: r.data.id, tipo: "EMISSAO_IMEDIATA_SEM_RESPOSTA", mensagem: (e as Error).message, user_id: userId });
+  }
   return { ok: true, nota_id: nota.id, status: r.data.status };
 }

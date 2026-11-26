@@ -244,11 +244,11 @@ function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any;
     queryKey: ["nf-eventos", nota?.id], enabled: !!nota,
     queryFn: async () => (await sbAny.from("fin_notas_fiscais_eventos").select("*").eq("nota_id", nota.id).order("created_at", { ascending: false }).limit(100)).data ?? [],
   });
-  const acao = async (action: "consultar" | "cancelar") => {
+  const acao = async (action: "consultar" | "cancelar" | "emitir_agora") => {
     setOcupado(true);
     try {
       const r = await chamar("asaas-invoices", { action, nota_id: nota.id });
-      toast.success(action === "cancelar" ? "Cancelamento solicitado." : `Status: ${STATUS[r.status]?.label ?? r.status}`);
+      toast.success(action === "cancelar" ? "Cancelamento solicitado." : action === "emitir_agora" ? `Emissão enviada à prefeitura. Status: ${STATUS[r.status]?.label ?? r.status}` : `Status: ${STATUS[r.status]?.label ?? r.status}`);
       qc.invalidateQueries({ queryKey: ["notas-fiscais"] }); qc.invalidateQueries({ queryKey: ["nf-eventos", nota.id] });
       onClose();
     } catch (e: any) { toast.error(e.message); } finally { setOcupado(false); setConfirmar(false); }
@@ -272,6 +272,7 @@ function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any;
           {nota.pdf_url && <Button asChild size="sm" variant="outline"><a href={nota.pdf_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />PDF</a></Button>}
           {nota.xml_url && <Button asChild size="sm" variant="outline"><a href={nota.xml_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />XML</a></Button>}
           {podeEditar && nota.asaas_invoice_id && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => acao("consultar")}><RefreshCw className="h-4 w-4 mr-1" />Atualizar status</Button>}
+          {podeCancelar && nota.asaas_invoice_id && nota.status === "SCHEDULED" && <Button size="sm" disabled={ocupado} onClick={() => acao("emitir_agora")}><FileText className="h-4 w-4 mr-1" />Emitir agora</Button>}
           {podeCancelar && nota.asaas_invoice_id && ["AUTHORIZED", "SCHEDULED", "SYNCHRONIZED", "CANCELLATION_DENIED"].includes(nota.status) &&
             <Button size="sm" variant="destructive" disabled={ocupado} onClick={() => setConfirmar(true)}><Ban className="h-4 w-4 mr-1" />Cancelar nota</Button>}
         </div>
