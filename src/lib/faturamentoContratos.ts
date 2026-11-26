@@ -1,6 +1,6 @@
 /** Contract-only accounting. Transactions are read-only. */
 import { supabase } from '@/integrations/supabase/client';
-import { format, subDays } from 'date-fns';
+import { format } from 'date-fns';
 import { normalize, type FinRow, type ClienteFatRow } from '@/lib/faturamentoCliente';
 import { dataRecebimento, isRepasseDespesa, isRepasseReceita } from '@/lib/faturamentoPeriodos';
 
@@ -18,6 +18,15 @@ export type LancVinculado = {
 export type Vinculo = { contrato_id: string | null; lancamento_id: string; modo?: 'manual' | 'excluido' };
 export type Atribuicao = { contrato_id: string; origem: 'manual' | 'automatico' };
 const FMT_HOJE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Fortaleza' });
+/** Início da janela de atribuição automática (data do contrato − 30 dias); null se a data for inválida. */
+export const limiteContrato = (dc: unknown): string | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dc ?? ""));
+  if (!m) return null;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]) - 30 * 864e5;
+  if (Number.isNaN(t)) return null;
+  const d = new Date(t), p2 = (n: number) => String(n).padStart(2, '0');
+  return `${String(d.getUTCFullYear()).padStart(4, '0')}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
+};
 export const todayISO = () => FMT_HOJE.format(new Date());
 export const normalizarCliente = (s: string | null) => normalize(s).replace(/\s+/g, ' ').toUpperCase();
 const dataLanc = (l: { data_pagamento: string | null; data_vencimento: string | null }) => (l.data_pagamento || l.data_vencimento)?.slice(0, 10) || null;
@@ -44,7 +53,7 @@ export function atribuirLancamentos(rows: Array<Omit<LancVinculado, 'id'> & { id
     }
     const d = dataLanc(l), nome = normalizarCliente(l.cliente_nome);
     if (!d || !nome) continue;
-    const c = candidatos.find(c => normalizarCliente(c.cliente_nome) === nome && format(subDays(new Date(`${String(c.data_contrato).slice(0, 10)}T12:00:00`), 30), 'yyyy-MM-dd') <= d);
+    const c = candidatos.find(c => { const lim = limiteContrato(c.data_contrato); return !!lim && normalizarCliente(c.cliente_nome) === nome && lim <= d; });
     if (c) result.set(l.id, { contrato_id: c.id, origem: 'automatico' });
   }
   return result;

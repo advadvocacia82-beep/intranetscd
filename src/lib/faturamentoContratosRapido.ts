@@ -5,11 +5,11 @@
  * preparado UMA vez. Mesmas entradas/saídas das originais (que continuam em faturamentoContratos.ts como
  * referência); a equivalência exata é provada em src/lib/__audit__/equivalencia.test.ts.
  */
-import { format, subDays } from "date-fns";
+import { format } from "date-fns";
 import { normalize, type FinRow, type ClienteFatRow } from "@/lib/faturamentoCliente";
 import { dataRecebimento, isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 import {
-  isCancelado, isRecebido, normalizarCliente, todayISO, valorFixo,
+  isCancelado, isRecebido, limiteContrato, normalizarCliente, todayISO, valorFixo,
   type Atribuicao, type Contrato, type EventoContratado, type KPIsContratos, type LancVinculado, type Vinculo,
 } from "@/lib/faturamentoContratos";
 
@@ -39,7 +39,7 @@ export function atribuirLancamentosFast(rows: Array<Omit<LancVinculado, "id"> & 
     const k = norm(c.cliente_nome);
     let arr = porNome.get(k);
     if (!arr) porNome.set(k, (arr = []));
-    arr.push({ id: c.id, lim: format(subDays(new Date(`${String(c.data_contrato).slice(0, 10)}T12:00:00`), 30), "yyyy-MM-dd") }); // mantém a ordem de prioridade
+    { const lim = limiteContrato(c.data_contrato); if (lim) arr.push({ id: c.id, lim }); } // mantém a ordem de prioridade
   }
   for (const l of rows) {
     if (!l.id || (l.tipo && l.tipo !== "receita") || isCancelado(l)) continue;

@@ -66,10 +66,19 @@ const aCentavos = (v: number) => Math.round(v * 100);
 const aReais = (c: number) => c / 100;
 
 /** Monta a lista de lançamentos: [entrada] + n parcelas mensais. */
+export const MAX_PARCELAS = 600;
+
 export function montarPlano(inp: PlanoInput): PlanoResultado {
+  if (!Number.isFinite(Number(inp.total)) || !Number.isFinite(Number(inp.parcelas))) {
+    return { ok: false, erro: "Valor total ou número de parcelas inválido.", itens: [] };
+  }
+  if (Math.floor(inp.parcelas) > MAX_PARCELAS) {
+    return { ok: false, erro: `Máximo de ${MAX_PARCELAS} parcelas.`, itens: [] };
+  }
   const totalC = aCentavos(inp.total);
   const n = Math.max(1, Math.floor(inp.parcelas));
   if (!(totalC > 0)) return { ok: false, erro: "Valor total inválido.", itens: [] };
+  if (!ISO.test(String(inp.primeiroVencimento ?? ""))) return { ok: false, erro: "Informe o primeiro vencimento.", itens: [] };
 
   let entradaC = 0;
   if (inp.entrada) {

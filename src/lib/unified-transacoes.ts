@@ -79,7 +79,7 @@ export function mapAsaasStatus(s: string, dueDate: string | null): Status {
 }
 
 const PAID_ALIASES = new Set([
-  "pago", "paga", "quitado", "quitada", "quitada.", "concluido", "concluída", "concluido.",
+  "pago", "paga", "quitado", "quitada", "concluido", "concluida",
   "liquidado", "liquidada", "recebido", "recebida",
 ]);
 const CANCELLED_ALIASES = new Set([
@@ -90,6 +90,7 @@ export function normalizeStatus(tipo: Tipo, statusRaw: any): Status {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[.\s]+$/, "")
     .trim();
   if (PAID_ALIASES.has(s)) return tipo === "receita" ? "recebido" : "pago";
   if (CANCELLED_ALIASES.has(s)) return "cancelado";
