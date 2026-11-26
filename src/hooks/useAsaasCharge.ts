@@ -87,6 +87,8 @@ export function useGerarCobrancaParaLancamento() {
 
         const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
+            // Sem lancamento_id o servidor não consegue barrar parcela já paga nem reaproveitar cobrança.
+            lancamento_id: input.lancamento_id,
             customer_name: input.cliente_nome || "Cliente",
             customer_cpf_cnpj: input.cliente_cpf_cnpj,
             customer_email: input.cliente_email,
@@ -158,6 +160,7 @@ export function useGerarCobrancaParaLancamento() {
 
       const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
         body: {
+          lancamento_id: input.lancamento_id,
           customer_name: input.cliente_nome || "Cliente",
           customer_cpf_cnpj: input.cliente_cpf_cnpj,
           customer_email: input.cliente_email,

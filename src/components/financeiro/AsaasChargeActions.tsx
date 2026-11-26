@@ -17,6 +17,7 @@ import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
 import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { useQueryClient } from "@tanstack/react-query";
+import { addMonthsISO } from "@/lib/parcelas";
 
 interface Props {
   row: {
@@ -31,6 +32,7 @@ interface Props {
     forma_pagamento?: string | null;
     repetir_meses?: number | null;
     parent_lancamento_id?: string | null;
+    status?: string | null;
   };
 }
 
@@ -128,6 +130,15 @@ export default function AsaasChargeActions({ row }: Props) {
 
   // Despesa: nada
   if (row.tipo !== "receita") {
+    return <span className="text-xs text-muted-foreground">—</span>;
+  }
+
+  // Parcela já paga/cancelada e SEM cobrança: não oferece "Gerar no Asaas". Era o que
+  // permitia criar uma cobrança nova depois que o cliente já tinha pago.
+  if (
+    !row.asaas_charge_id &&
+    ["pago", "recebido", "cancelado"].includes(String(row.status ?? "").toLowerCase())
+  ) {
     return <span className="text-xs text-muted-foreground">—</span>;
   }
 
@@ -457,17 +468,14 @@ export default function AsaasChargeActions({ row }: Props) {
           const totalNum = parseFloat(carneTotal.replace(",", ".")) || 0;
           const qtdNum = Math.max(0, parseInt(carneQtd) || 0);
           const valorParcela = qtdNum > 0 ? totalNum / qtdNum : 0;
-          const base = carnePrimeiroVenc ? new Date(carnePrimeiroVenc + "T00:00:00") : null;
-          const previews = qtdNum > 0 && base && !isNaN(base.getTime())
-            ? Array.from({ length: Math.min(qtdNum, 12) }, (_, i) => {
-                const d = new Date(base);
-                d.setMonth(d.getMonth() + i);
-                return {
-                  n: i + 1,
-                  data: d.toLocaleDateString("pt-BR"),
-                  valor: valorParcela,
-                };
-              })
+          const baseOk = /^\d{4}-\d{2}-\d{2}$/.test(carnePrimeiroVenc || "");
+          const previews = qtdNum > 0 && baseOk
+            ? Array.from({ length: Math.min(qtdNum, 12) }, (_, i) => ({
+                n: i + 1,
+                // sem estourar o mês (dia 31 + 1 mês = último dia do mês curto)
+                data: addMonthsISO(carnePrimeiroVenc, i).split("-").reverse().join("/"),
+                valor: valorParcela,
+              }))
             : [];
           return (
             <div className="space-y-2 rounded-md border border-dashed p-2.5 bg-muted/30">

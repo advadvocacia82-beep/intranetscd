@@ -24,6 +24,8 @@ import { useAdvboxClientsLocal, useAdvboxLawsuitsLocal } from "@/hooks/useAdvbox
 import CurrencyInputBRL from "@/components/financeiro/painel/CurrencyInputAdvbox";
 import HelpTip from "@/components/ui/HelpTip";
 import { parseBRL, formatBRL } from "@/lib/currency-brl";
+import { montarPlano, hojeFortaleza, type ParcelaPlano } from "@/lib/parcelas";
+import { normalizarCliente } from "@/lib/faturamentoContratos";
 import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
 
 type Tipo = "receita" | "despesa";
@@ -74,8 +76,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [valor, setValor] = useState("");
   const [parcelar, setParcelar] = useState(false);
   const [parcelas, setParcelas] = useState("2");
-  const [vencimento, setVencimento] = useState(() => new Date().toISOString().slice(0, 10));
-  const [competencia, setCompetencia] = useState(() => new Date().toISOString().slice(0, 10));
+  // Entrada + parcelas (receita parcelada): a entrada é um lançamento próprio.
+  const [entradaAtiva, setEntradaAtiva] = useState(false);
+  const [entradaValor, setEntradaValor] = useState("");
+  const [entradaVenc, setEntradaVenc] = useState(() => hojeFortaleza());
+  // Contrato de honorários (opcional) ao qual os lançamentos serão vinculados.
+  const [contratoId, setContratoId] = useState<string>("");
+  const [vencimento, setVencimento] = useState(() => hojeFortaleza());
+  const [competencia, setCompetencia] = useState(() => hojeFortaleza());
   const [dataPagamentoDespesa, setDataPagamentoDespesa] = useState<string>("");
   const [descricao, setDescricao] = useState("");
   const [observacoes, setObservacoes] = useState("");
@@ -111,6 +119,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setReembolsavel(false); setFuncionarioNome("");
         setAdicionarJuros(false);
         setParcelar(false); setParcelas("2");
+        setEntradaAtiva(false); setEntradaValor(""); setEntradaVenc(hojeFortaleza());
+        setContratoId("");
         setDataPagamentoDespesa("");
         setSubmitting(false);
         setShowNewCentro(false); setShowNewCategoria(false);
@@ -207,16 +217,44 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   // Parcelar -> vira Carnê automaticamente (somente receita). Editável depois.
   useEffect(() => {
     if (tipo !== "receita") return;
-    if (parcelar && formaPagamento !== "carne") {
+    if (parcelar && entradaAtiva) {
+      // Com entrada, cada parcela é uma cobrança própria (carnê do Asaas só aceita parcelas iguais).
+      if (formaPagamento === "carne") setFormaPagamento("boleto");
+    } else if (parcelar && formaPagamento !== "carne") {
       setFormaPagamento("carne");
     } else if (!parcelar && formaPagamento === "carne") {
       setFormaPagamento("pix");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parcelar, tipo]);
+  }, [parcelar, tipo, entradaAtiva]);
+
+  // Trocar de cliente invalida o contrato escolhido.
+  useEffect(() => { setContratoId(""); }, [selectedClient?.advbox_id, selectedClient?.name]);
 
   const { data: clientes } = useAdvboxClientsLocal({ search: pessoaSearch, pageSize: 50 });
   const docValidation = validateDoc(selectedClient?.document ?? "");
+
+  // Contratos de honorários ATIVOS do cliente selecionado (vínculo opcional).
+  const { data: contratosCliente = [] } = useQuery({
+    queryKey: ["fin_contratos_cliente_form", selectedClient?.advbox_id ?? null, selectedClient?.name ?? null],
+    enabled: open && tipo === "receita" && !!selectedClient?.name,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("fin_contratos")
+        .select("id, cliente_nome, cliente_advbox_id, descricao, valor_total, data_contrato, status")
+        .is("deleted_at", null)
+        .eq("status", "ativo")
+        .order("data_contrato", { ascending: false });
+      if (error) throw error;
+      const nome = normalizarCliente(selectedClient?.name ?? "");
+      return (data ?? []).filter(
+        (c: any) =>
+          (selectedClient?.advbox_id != null && c.cliente_advbox_id === selectedClient.advbox_id) ||
+          normalizarCliente(c.cliente_nome) === nome,
+      );
+    },
+  });
 
   // Busca processos: se cliente selecionado, traz TODOS dele; senão, busca textual ampla
   const { data: lawsuits } = useQuery({
@@ -266,6 +304,20 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
   const numParcelas = parcelar ? Math.max(2, parseInt(parcelas) || 2) : 1;
   const valorParcela = numParcelas > 1 ? valorComJuros.total / numParcelas : valorComJuros.total;
+  // Plano real (entrada + parcelas, datas mês a mês, centavos fechando no total).
+  const planoPreview = useMemo(() => {
+    if (!parcelar) return null;
+    return montarPlano({
+      total: parseBRL(valor) || 0,
+      parcelas: numParcelas,
+      primeiroVencimento: vencimento,
+      competencia,
+      entrada: entradaAtiva ? { valor: parseBRL(entradaValor) || 0, vencimento: entradaVenc || vencimento } : null,
+    });
+  }, [parcelar, valor, numParcelas, vencimento, competencia, entradaAtiva, entradaValor, entradaVenc]);
+  const valorParcelaExibida = planoPreview?.ok
+    ? (planoPreview.itens.find((i) => !i.ehEntrada)?.valor ?? valorParcela)
+    : valorParcela;
 
   async function ensureCentroCustoId(nome: string | null): Promise<string | null> {
     if (!nome || !user) return null;
@@ -356,7 +408,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    * Monta a linha-base do lançamento (já com valor POR PARCELA quando parcelado).
    * Retorna null quando a validação falha (toast já exibido).
    */
-  async function buildBaseRow(): Promise<{ baseRow: any; valorBase: number; totalParcelas: number } | null> {
+  async function buildBaseRow(): Promise<{ baseRow: any; valorBase: number; totalParcelas: number; plano: ParcelaPlano[] } | null> {
     if (!user) return null;
     const valorNum = parseBRL(valor);
     if (!valor || !Number.isFinite(valorNum) || valorNum <= 0) {
@@ -377,13 +429,27 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     );
     const contaOrigemId = await resolveContaOrigemId();
 
-    const totalParcelas = numParcelas;
     const valorBase = valorNum;
+    // Plano de parcelas (entrada + parcelas mensais). Datas sem pular mês e valores
+    // que fecham no centavo; cada linha carrega só o valor da própria parcela.
+    let plano: ParcelaPlano[] = [];
+    if (parcelar) {
+      const r = montarPlano({
+        total: valorNum,
+        parcelas: numParcelas,
+        primeiroVencimento: vencimento,
+        competencia,
+        entrada: entradaAtiva ? { valor: parseBRL(entradaValor) || 0, vencimento: entradaVenc || vencimento } : null,
+      });
+      if (!r.ok) {
+        toast.error(r.erro || "Parcelamento inválido.");
+        return null;
+      }
+      plano = r.itens;
+    }
+    const totalParcelas = plano.length > 1 ? plano.length : 1;
     // REGRA CRÍTICA: nunca gravar o valor total do parcelamento em um lançamento.
-    // Cada linha carrega apenas o valor da sua própria parcela.
-    const valorBasePorParcela = totalParcelas > 1
-      ? Number((valorBase / totalParcelas).toFixed(2))
-      : valorBase;
+    const valorBasePorParcela = totalParcelas > 1 ? plano[0].valor : valorBase;
 
     if (tipo === "despesa" && aPagar && !dataPagamentoDespesa) {
       toast.error("Informe a data do pagamento ou mude o status para Pendente / A pagar.");
@@ -427,7 +493,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       created_by: user.id,
     };
 
-    return { baseRow, valorBase, totalParcelas };
+    return { baseRow, valorBase, totalParcelas, plano };
   }
 
   /**
@@ -438,29 +504,22 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
    * - "carne": NÃO insere nada aqui. As parcelas são criadas a partir das
    *   cobranças reais do Asaas (uma por boleto), evitando gravar o valor cheio.
    */
-  async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[] } | null> {
+  async function insertLancamentos(mode: SaveMode): Promise<{ rootId: string; ids: string[]; plano: ParcelaPlano[] } | null> {
     const built = await buildBaseRow();
     if (!built) return null;
-    const { baseRow, totalParcelas } = built;
+    const { baseRow, plano } = built;
 
-    const rows: any[] = [];
-    if (totalParcelas > 1) {
-      const venc = new Date(vencimento);
-      const comp = new Date(competencia);
-      for (let i = 0; i < totalParcelas; i++) {
-        const v = new Date(venc); v.setMonth(v.getMonth() + i);
-        const c = new Date(comp); c.setMonth(c.getMonth() + i);
-        rows.push({
-          ...baseRow,
-          descricao: `${descricao} (${i + 1}/${totalParcelas})`,
-          data_vencimento: v.toISOString().slice(0, 10),
-          competencia: c.toISOString().slice(0, 10),
-        });
-      }
-    } else {
-      rows.push(baseRow);
-    }
-
+    // Uma linha por item do plano: [entrada] + parcelas, cada uma com seu valor e mês.
+    const rows: any[] =
+      plano.length > 1
+        ? plano.map((p) => ({
+            ...baseRow,
+            valor: p.valor,
+            descricao: p.ehEntrada ? `${descricao} (Entrada)` : `${descricao} (${p.rotulo})`,
+            data_vencimento: p.vencimento,
+            competencia: p.competencia,
+          }))
+        : [baseRow];
 
     const { data: inserted, error: insErr } = await supabase
       .from("fin_lancamentos")
@@ -503,7 +562,19 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] });
     qc.invalidateQueries({ queryKey: ["transacoes_v_asaas"] });
     qc.invalidateQueries({ queryKey: ["fin_view_unificada"] });
-    return { rootId: ids[0], ids };
+    // Vínculo opcional com o contrato de honorários (mesma tabela da tela Contratos).
+    if (contratoId && tipo === "receita") {
+      const { error: linkErr } = await (supabase as any)
+        .from("fin_contrato_lancamentos")
+        .upsert(ids.map((id: string) => ({ lancamento_id: id, contrato_id: contratoId, modo: "manual" })), { onConflict: "lancamento_id" });
+      if (linkErr) {
+        toast.warning(`Lançamentos salvos, mas não foi possível vincular ao contrato: ${linkErr.message}`, { duration: 8000 });
+      } else {
+        qc.invalidateQueries({ queryKey: ["fin-contratos"] });
+        qc.invalidateQueries({ queryKey: ["fin-contratos-lancs"] });
+      }
+    }
+    return { rootId: ids[0], ids, plano };
   }
 
   // BOTÃO 1: somente salvar no banco interno
@@ -542,33 +613,41 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       const result = await insertLancamentos("charge");
       if (!result) return;
 
-      // Para parcelado local, gera 1 cobrança por linha. Para à vista, 1 cobrança.
+      // Gera 1 cobrança por lançamento (entrada e cada parcela), com o MESMO valor e
+      // vencimento gravados no lançamento — nunca recalculados aqui.
       const billingForma = formaPagamento === "pix" ? "pix" : "boleto";
       const valorBase = parseBRL(valor);
-      const valorPorLancto = numParcelas > 1
-        ? Number((valorBase / numParcelas).toFixed(2))
-        : valorBase;
-
-      const venc = new Date(vencimento);
+      const itens = result.plano.length > 1 ? result.plano : null;
       const opened: string[] = [];
+      let geradas = 0;
+      const falha = (msg: string) =>
+        new Error(
+          geradas > 0 || result.ids.length > 1
+            ? `${msg} (${geradas} de ${result.ids.length} cobranças geradas. Os lançamentos ficaram salvos: gere as restantes pela linha de cada parcela, sem duplicar.)`
+            : msg,
+        );
 
       for (let i = 0; i < result.ids.length; i++) {
-        const vencParcela = new Date(venc);
-        vencParcela.setMonth(vencParcela.getMonth() + i);
-        const vencStr = vencParcela.toISOString().slice(0, 10);
+        const item = itens ? itens[i] : null;
+        const vencStr = item ? item.vencimento : vencimento;
+        const valorCobranca = item ? item.valor : valorBase;
+        const descCobranca = item
+          ? item.ehEntrada ? `${descricao} (Entrada)` : `${descricao} (${item.rotulo})`
+          : descricao;
 
         const { data, error } = await supabase.functions.invoke("asaas-create-charge", {
           body: {
+            // lancamento_id ativa as travas do servidor: parcela já paga não gera cobrança
+            // nova e uma cobrança pendente existente é reaproveitada (sem duplicar).
+            lancamento_id: result.ids[i],
             customer_name: selectedClient.name,
             customer_cpf_cnpj: (selectedClient.document || "").replace(/\D/g, ""),
             customer_email: selectedClient.email || undefined,
             customer_phone: (selectedClient.phone || "").replace(/\D/g, "") || undefined,
             billing_type: billingForma === "pix" ? "PIX" : "BOLETO",
-            value: valorPorLancto,
+            value: valorCobranca,
             due_date: vencStr,
-            description: result.ids.length > 1
-              ? `${descricao} (${i + 1}/${result.ids.length})`
-              : descricao,
+            description: descCobranca,
             fine_percent: adicionarJuros ? parseFloat(multaPct) || undefined : undefined,
             interest_percent: adicionarJuros ? parseFloat(jurosPct) || undefined : undefined,
           },
@@ -576,9 +655,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         if (error) {
           const msg = await getEdgeFunctionErrorMessage(error, "Falha ao gerar cobrança no Asaas");
           if (/cota|quota|limite|requisi/i.test(msg)) {
-            throw new Error("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.");
+            throw falha("Limite de requisições do Asaas atingido. Aguarde alguns minutos e tente novamente.");
           }
-          throw new Error(msg);
+          throw falha(msg);
         }
         const asaasId = data?.charge?.asaas_id;
         const link = data?.charge?.bank_slip_url || data?.charge?.invoice_url;
@@ -587,6 +666,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             .from("fin_lancamentos")
             .update({ asaas_charge_id: asaasId, origem: "asaas" })
             .eq("id", result.ids[i]);
+          geradas += 1;
         }
         if (link) opened.push(link);
       }
@@ -1190,7 +1270,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {/* Valor */}
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
-              Valor *
+              {parcelar ? "Valor total (entrada + parcelas) *" : "Valor *"}
               <HelpTip text="Digite só os números. O sistema formata como R$ automaticamente. Ex.: digitar 250000 = R$ 2.500,00." />
             </Label>
             <CurrencyInputBRL value={valor} onChange={setValor} placeholder="0,00" />
@@ -1200,7 +1280,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 R$ {formatBRL(parseBRL(valor))}
               </span>
               {parcelar && numParcelas > 1 && (
-                <> · {numParcelas}x de R$ {formatBRL(parseBRL(valor) / numParcelas)}</>
+                <> · {numParcelas}x de R$ {formatBRL(valorParcelaExibida)}</>
               )}
             </p>
           </div>
@@ -1224,9 +1304,9 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 />
                 <p className="text-xs text-muted-foreground">
                   {numParcelas}x de <span className="font-semibold text-foreground">
-                    R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    R$ {valorParcelaExibida.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
-                  {tipo === "receita" && (
+                  {tipo === "receita" && !entradaAtiva && (
                     <> · ativa <span className="font-semibold text-foreground">carnê no Asaas</span> automaticamente (você pode trocar a forma de pagamento abaixo)</>
                   )}
                 </p>
@@ -1235,6 +1315,47 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               <p className="text-xs text-muted-foreground">À vista</p>
             )}
           </div>
+
+          {/* Entrada + resumo real das parcelas (receita parcelada) */}
+          {tipo === "receita" && parcelar && (
+            <div className="md:col-span-2 border rounded-lg p-3 space-y-3 bg-muted/30">
+              <div className="flex items-center justify-between">
+                <Label className="cursor-pointer">Entrada + parcelas</Label>
+                <Switch checked={entradaAtiva} onCheckedChange={setEntradaAtiva} />
+              </div>
+              {entradaAtiva && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Valor da entrada</Label>
+                    <CurrencyInputBRL value={entradaValor} onChange={setEntradaValor} placeholder="0,00" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Vencimento da entrada</Label>
+                    <Input type="date" value={entradaVenc} onChange={(e) => setEntradaVenc(e.target.value)} />
+                  </div>
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    O valor total acima é dividido assim: entrada + o restante em {numParcelas} parcelas mensais,
+                    a primeira no <strong>Vencimento</strong> abaixo. Cada parcela vira um lançamento próprio.
+                  </p>
+                </div>
+              )}
+              {planoPreview && !planoPreview.ok && parseBRL(valor) > 0 && (
+                <p className="text-xs text-destructive">{planoPreview.erro}</p>
+              )}
+              {planoPreview?.ok && (
+                <ul className="space-y-0.5 text-xs">
+                  {planoPreview.itens.map((it) => (
+                    <li key={it.numero} className="flex justify-between gap-3">
+                      <span className="text-muted-foreground">
+                        {it.ehEntrada ? "Entrada" : `Parcela ${it.rotulo}`} · vence {it.vencimento.split("-").reverse().join("/")}
+                      </span>
+                      <span className="font-semibold tabular-nums">R$ {formatBRL(it.valor)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label className="flex items-center gap-2">
@@ -1374,6 +1495,36 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             </div>
           )}
 
+          {/* Contrato de honorários (vínculo opcional) */}
+          {tipo === "receita" && (
+            <div className="space-y-2 md:col-span-2">
+              <Label>Contrato de honorários</Label>
+              <Select
+                value={contratoId || "__none__"}
+                onValueChange={(v) => setContratoId(v === "__none__" ? "" : v)}
+                disabled={!selectedClient?.name}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={selectedClient?.name ? "Vincular a um contrato (opcional)" : "Selecione o cliente primeiro"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Sem contrato</SelectItem>
+                  {contratosCliente.map((c: any) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {(c.descricao || "Contrato de honorários")} · {c.data_contrato?.split("-").reverse().join("/")}
+                      {c.valor_total ? ` · R$ ${formatBRL(Number(c.valor_total))}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {selectedClient?.name && contratosCliente.length === 0
+                  ? "Este cliente não tem contrato ativo. Cadastre em Financeiro → Contratos para poder vincular."
+                  : "Todos os lançamentos criados (entrada e parcelas) ficam vinculados ao contrato escolhido."}
+              </p>
+            </div>
+          )}
+
           {/* Subtipo de Despesa + Reembolsável */}
           {tipo === "despesa" && (
             <>
@@ -1443,7 +1594,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               Valor a salvar: R$ {formatBRL(valorComJuros.total)}
               {numParcelas > 1 && (
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  ({numParcelas}x R$ {formatBRL(valorComJuros.total / numParcelas)})
+                  ({entradaAtiva ? "entrada + " : ""}{numParcelas}x R$ {formatBRL(valorParcelaExibida)})
                 </span>
               )}
             </span>
@@ -1461,7 +1612,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
           {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê e sem parcelamento) */}
           {tipo === "receita"
-            && !parcelar
+            && (!parcelar || entradaAtiva)
             && (formaPagamento === "boleto" || formaPagamento === "pix") && (
             <Button onClick={handleSaveAndCharge} disabled={submitting} className="rounded-xl gap-2">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
@@ -1470,7 +1621,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           )}
 
           {/* Botão 3: gerar carnê em PDF (1 call no Asaas) */}
-          {tipo === "receita" && (parcelar || formaPagamento === "carne") && (
+          {tipo === "receita" && !entradaAtiva && (parcelar || formaPagamento === "carne") && (
             <Button onClick={handleSaveAndCarne} disabled={submitting} className="rounded-xl gap-2">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
               Gerar carnê PDF ({numParcelas}x)

@@ -1,6 +1,7 @@
 // Novo lançamento (Painel ADVBOX) — usa cache local + busca em tempo real.
 // Suporta cobrança Asaas: Não gerar / Boleto / Cartão / Pix + carnê.
 
+import { addMonthsISO } from "@/lib/parcelas";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarIcon, Loader2, X, TrendingUp, TrendingDown, ArrowLeftRight, FileText, CreditCard, QrCode, Ban, CheckCircle2, Copy, Mail, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
@@ -48,9 +49,8 @@ function isoToDDMMYYYY(iso: string) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 function addMonths(iso: string, months: number) {
-  const d = new Date(iso);
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
+  // Dia 31 + 1 mês = último dia do mês curto (antes pulava para o mês seguinte).
+  return addMonthsISO(iso, months);
 }
 
 export default function NovoLancamentoAdvboxDialog({ open, onOpenChange }: Props) {
