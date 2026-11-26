@@ -65,6 +65,7 @@ export function mapAsaasStatus(s: string, dueDate: string | null): Status {
     case "CANCELLED":
     case "DELETED": // cobrança excluída no Asaas
     case "REPROVED": // reprovada na análise de risco
+    case "CHARGEBACK":
     case "CHARGEBACK_REQUESTED":
     case "CHARGEBACK_DISPUTE":
     case "AWAITING_CHARGEBACK_REVERSAL":
@@ -182,13 +183,25 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       (l.data_pagamento ?? null) ||
       (l.asaas_charge_id ? asaasPayDateById.get(String(l.asaas_charge_id)) ?? null : null);
     if (charge) {
-      const sAsaas = mapAsaasStatus(String(charge.status ?? "PENDING").toUpperCase(), charge.due_date ?? null);
-      status = sAsaas;
-      data_vencimento = charge.due_date ?? data_vencimento;
-      valorLinha = Number(charge.value ?? valorLinha);
-      data_pagamento = sAsaas === "recebido"
-        ? (charge.payment_date || charge.client_payment_date || data_pagamento || null)
-        : null;
+      const stCharge = String(charge.status ?? "PENDING").toUpperCase();
+      const sAsaas = mapAsaasStatus(stCharge, charge.due_date ?? null);
+      const localPago = (status === "recebido" || status === "pago") && !!l.data_pagamento && String(l.data_pagamento).slice(0, 10) <= hojeFortaleza(); // baixa com data futura não vale
+      const estornada = stCharge.startsWith("REFUND") || stCharge.startsWith("CHARGEBACK") || stCharge === "AWAITING_CHARGEBACK_REVERSAL";
+      if (sAsaas === "recebido") {
+        status = sAsaas;
+        data_vencimento = charge.due_date ?? data_vencimento;
+        // valor negociado/baixado no lançamento prevalece quando ambos estão pagos
+        valorLinha = localPago && Number(l.valor) > 0 ? Number(l.valor) : Number(charge.value ?? valorLinha);
+        data_pagamento = charge.payment_date || charge.client_payment_date || data_pagamento || null;
+      } else if (localPago && !estornada) {
+        // Baixa manual (Pix em outra conta etc.): o Asaas ainda mostra aberto/cancelado, mas o dinheiro entrou.
+        status = tipo === "receita" ? "recebido" : "pago";
+      } else {
+        status = sAsaas;
+        data_vencimento = charge.due_date ?? data_vencimento;
+        valorLinha = Number(charge.value ?? valorLinha);
+        data_pagamento = null;
+      }
     } else if (data_pagamento && status !== "cancelado") {
       status = tipo === "receita" ? "recebido" : "pago";
     }
@@ -199,7 +212,7 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       status = "cancelado"; // espelho de cobrança substituída: não conta como pendente/atrasado
     }
     const links = l.asaas_charge_id ? asaasLinksById.get(String(l.asaas_charge_id)) ?? null : null;
-    const data_lancamento = l.created_at ? String(l.created_at).slice(0, 10) : null;
+    const data_lancamento = dataFortaleza(l.created_at);
     const cliente_nome = resolveCustomerName({
       saved: l.cliente_nome,
       asaasCustomerId: l.asaas_customer_id ?? null,
@@ -238,7 +251,7 @@ export function buildUnifiedTransacoes({ internals, asaas, asaasMap, asaasCharge
       const data_pagamento =
         c.payment_date || c.client_payment_date || rp.paymentDate || rp.confirmedDate || null;
       const data_vencimento = c.due_date ?? null;
-      const data_lancamento = c.created_at ? String(c.created_at).slice(0, 10) : null;
+      const data_lancamento = dataFortaleza(c.created_at);
       const cliente_nome = resolveCustomerName({
         saved: c.customer_name,
         asaasCustomerId: c.asaas_customer_id,
@@ -288,18 +301,30 @@ export function normalizeClienteKey(name?: string | null): string {
  * Quando o cliente não é identificado, a descrição entra na chave para não
  * fundir registros de clientes diferentes.
  */
+const FMT_DIA_FORTALEZA = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Fortaleza" });
+/** Data (YYYY-MM-DD) em Fortaleza de um timestamp; datas puras passam direto. */
+function dataFortaleza(ts: unknown): string | null {
+  if (!ts) return null;
+  const str = String(ts);
+  if (str.length <= 10) return str;
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? str.slice(0, 10) : FMT_DIA_FORTALEZA.format(d);
+}
+
 export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   const prioritized = [...merged].sort((a, b) => {
-    // 1º: a linha NÃO cancelada vence (uma duplicata cancelada — ex.: espelho de cobrança substituída —
-    // não pode derrubar a dívida aberta/recebida que existe na outra origem).
-    const ca = Number(a.status === "cancelado"), cb = Number(b.status === "cancelado");
-    if (ca !== cb) return ca - cb;
-    // 2º: prioridade de origem (Asaas > ADVBox > manual/importação).
+    // 1º: o fato PAGO vence o "em aberto" (ex.: baixa feita só no ADVBox após Pix em outra conta).
+    const rank = (t: UnifiedTx) => (t.status === "recebido" || t.status === "pago" ? 0 : t.status === "atrasado" ? 1 : 2);
+    const pagoA = rank(a) === 0 ? 0 : 1, pagoB = rank(b) === 0 ? 0 : 1;
+    if (pagoA !== pagoB) return pagoA - pagoB;
+    // 2º: prioridade de origem (Asaas > ADVBox > manual/importação). Asaas cancelado/excluído suprime a
+    // cópia ADVBox antiga em aberto (espelho de cobrança substituída é tratado em `substituidas`).
     const pa = a.asaas_charge_id ? 0 : a.source === "asaas" ? 1 : 2;
     const pb = b.asaas_charge_id ? 0 : b.source === "asaas" ? 1 : 2;
     if (pa !== pb) return pa - pb;
-    // 3º: entre duplicatas equivalentes, o fato PAGO vence o "em aberto" — o resultado não depende mais da ordem de entrada.
-    const rank = (t: UnifiedTx) => (t.status === "recebido" || t.status === "pago" ? 0 : t.status === "atrasado" ? 1 : 2);
+    // 3º: na mesma origem, a linha NÃO cancelada vence; depois atrasado antes de pendente.
+    const ca = Number(a.status === "cancelado"), cb = Number(b.status === "cancelado");
+    if (ca !== cb) return ca - cb;
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
     // 4º: desempate FIXO pelo id — o conjunto mantido não depende da ordem em que as linhas chegaram.
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -454,7 +479,7 @@ export function computeKpisFromGroups(g: Groups, hoje: string = hojeFortaleza())
   const totalDespesasPendentes = sum(g.despesasPendentesMes.filter((t) => !ehRepasse(t)));
   const vencidas = g.despesasPendentesMes.filter((t) => t.status === "atrasado" && !ehRepasse(t));
   const totalVencidas = sum(vencidas);
-  const clientesSet = new Set(g.recebidos.map((t) => (t.cliente_nome || "").toUpperCase().trim()).filter(Boolean));
+  const clientesSet = new Set(recebidosFaturamento.map((t) => (t.cliente_nome || "").toUpperCase().trim()).filter(Boolean));
   const qtdLancamentos =
     g.recebidos.length + g.pendentesMes.length + g.despesasPagas.length + g.despesasPendentesMes.length;
   return {

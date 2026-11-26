@@ -67,7 +67,7 @@ export function eventosContratadosFast(rows: FinRow[], contratos: Contrato[], vi
     const fixo = Math.round(valorFixo(c) * 100);
     if (fixo) eventos.push({ cliente: c.cliente_nome, data: c.data_contrato, centavos: fixo });
   }
-  const receitas = rows.filter((r) => r.tipo === "receita" && !isCancelado(r)).slice()
+  const receitas = rows.filter((r) => r.tipo === "receita" && !isCancelado(r) && !isRepasseReceita(r)).slice()
     .sort((a, b) => COL.compare(dataLanc(a) || "", dataLanc(b) || "") || COL.compare(a.id || "", b.id || ""));
   for (const r of receitas) {
     const a = r.id ? atribuicoes.get(r.id) : undefined;
@@ -133,7 +133,8 @@ export function aggregateComContratosFast(prep: PrepAgregacao, opts: { start: Da
       else if (r.venc && r.venc < hoje && inRange(r.venc)) get(r.key, r.nome).emAtraso += v;
     } else if (!r.repasse && r.ccMatch && inRange(r.dl)) get(r.key, r.nome).despesas += v;
   }
-  const linhas = Array.from(map.values()).map((c) => ({ ...c, aReceber: Math.max(c.contratado - c.recebido, 0), lucro: c.recebido - c.despesas }))
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const linhas = Array.from(map.values()).map((c0) => { const c = { ...c0, contratado: r2(c0.contratado), recebido: r2(c0.recebido), emAtraso: r2(c0.emAtraso), despesas: r2(c0.despesas) }; return { ...c, aReceber: Math.max(r2(c.contratado - c.recebido), 0), lucro: r2(c.recebido - c.despesas) }; })
     .filter((c) => c.contratado > 0 || c.recebido > 0 || c.emAtraso > 0).sort((a, b) => b.contratado - a.contratado);
   const contratado = linhas.reduce((a, c) => a + c.contratado, 0), recebido = linhas.reduce((a, c) => a + c.recebido, 0), emAtraso = linhas.reduce((a, c) => a + c.emAtraso, 0);
   return { linhas, kpis: { contratado, recebido, saldo: Math.max(contratado - recebido, 0), emAtraso } };

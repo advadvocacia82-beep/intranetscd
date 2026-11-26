@@ -147,7 +147,19 @@ Deno.serve(async (req) => {
         // Já ligado à própria cobrança (reexecução) é ok; qualquer outro caso: não duplica.
         const { data: atual } = await service.from("fin_lancamentos").select("asaas_charge_id").eq("id", lancamentoId).maybeSingle();
         if (atual?.asaas_charge_id !== payment.id) {
-          return json({ linked: false, reason: "Este lançamento já tem outra cobrança vinculada. Nada foi alterado." });
+          // Vínculo atual aponta para cobrança morta/inexistente? Então pode religar (lançamento "órfão").
+          let orfao = false;
+          if (atual?.asaas_charge_id) {
+            const { data: ant } = await service.from("asaas_charges").select("status, gateway_missing").eq("asaas_id", atual.asaas_charge_id).maybeSingle();
+            const st = String(ant?.status ?? "").toUpperCase();
+            orfao = !ant || !!ant.gateway_missing || ["DELETED", "CANCELED", "CANCELLED", "REFUNDED", "REPROVED"].includes(st);
+          }
+          if (!orfao) {
+            return json({ linked: false, reason: "Este lançamento já tem outra cobrança vinculada. Nada foi alterado." });
+          }
+          const { error: reErr } = await service.from("fin_lancamentos")
+            .update({ asaas_charge_id: payment.id, origem: "asaas" }).eq("id", lancamentoId).eq("asaas_charge_id", atual.asaas_charge_id);
+          if (reErr) return json({ linked: false, reason: "Não foi possível religar o lançamento. Nada foi alterado." });
         }
       }
     }
@@ -175,7 +187,14 @@ Deno.serve(async (req) => {
     const { error: upErr } = await service
       .from("asaas_charges")
       .upsert(row, { onConflict: "asaas_id" });
-    if (upErr) console.error("[asaas-recover-charge] upsert asaas_charges", upErr);
+    if (upErr) {
+      console.error("[asaas-recover-charge] upsert asaas_charges", upErr);
+      // Desfaz o vínculo prévio: sem a cobrança gravada, o lançamento ficaria apontando para algo que o sistema não conhece.
+      if (lancamentoId) {
+        await service.from("fin_lancamentos").update({ asaas_charge_id: null }).eq("id", lancamentoId).eq("asaas_charge_id", payment.id);
+      }
+      return json({ linked: false, reason: "Não foi possível gravar a cobrança. Nada foi alterado." });
+    }
 
     if (lancamentoId) {
       const { error: linkErr } = await service

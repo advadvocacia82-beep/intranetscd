@@ -27,6 +27,7 @@ Deno.serve(async (req) => {
     let podeConsultarAsaas = true;
     if (isCron) {
       try { podeConsultarAsaas = authenticateCronRequest(req) === null; } catch { podeConsultarAsaas = false; }
+      if (!podeConsultarAsaas) console.warn("[fin-reconciliar-status] modo cron sem credencial: só reconciliação local (confira o Bearer do agendador)");
     }
 
     if (!isCron) {
@@ -152,6 +153,7 @@ Deno.serve(async (req) => {
 
     // Log em fin_audit_log (melhor esforço)
     try {
+      if (isCron && !podeConsultarAsaas) throw new Error("skip-audit");
       await admin.from("fin_audit_log").insert({
         action: "reconciliar_status_asaas",
         details: { updated, cron: isCron, at: new Date().toISOString() } as any,

@@ -289,6 +289,9 @@ describe("(3) Boletos & Cobranças (só Asaas) x Painel: Asaas aberto <= pendent
     for (const c of w.charges) {
       if (c.replaced_by_charge_id) continue;
       if (w.excluded.includes(c.asaas_id)) continue; // Boletos passou a aplicar fin_sync_exclusions
+      // Baixa manual local (espelho recebido com data_pagamento): o dinheiro entrou; o Painel respeita (decisão de negócio).
+      if (w.lancs.some((l: any) => l.asaas_charge_id === c.asaas_id && !l.deleted_at && /^(pago|recebido|quitado)$/i.test(String(l.status)) && l.data_pagamento
+        && !/^(REFUND|CHARGEBACK)/.test(String(c.status)))) continue;
       const cl = classificarCobrancaAsaas(c.status, c.due_date, HOJE);
       const base = String(c.due_date || "").slice(0, 10);
       if (cl === "morta" || cl === "paga" || !base || base < INI || base > FIM) continue;
@@ -396,9 +399,9 @@ describe("(4) dedupeCrossSource", () => {
       for (const t of xs) if (t.raw.origem === "manual" && !t.asaas_charge_id) expect(out.some((o) => o.id === t.id), `manual perdido seed ${s}`).toBe(true);
       const chg = out.map((t) => t.asaas_charge_id).filter(Boolean);
       expect(new Set(chg).size, `chg duplicada seed ${s}`).toBe(chg.length);
-      // Duas cobranças VIVAS de ids diferentes nunca se fundem. Uma cobrança CANCELADA pode ser absorvida por
+      // Duas cobranças VIVAS de ids diferentes nunca se fundem (salvo cobrança viva ABERTA absorvida por duplicata PAGA). Uma cobrança CANCELADA pode ser absorvida por
       // uma duplicata viva (é o que impede o espelho cancelado de derrubar a dívida aberta na outra origem).
-      const vivas = new Set(xs.filter((t) => t.status !== "cancelado").map((t) => t.asaas_charge_id).filter(Boolean));
+      const vivas = new Set(xs.filter((t) => t.status === "recebido" || t.status === "pago").map((t) => t.asaas_charge_id).filter(Boolean));
       const mantidas = new Set(out.map((t) => t.asaas_charge_id).filter(Boolean));
       for (const id of vivas) expect(mantidas.has(id), `cobrança viva fundida seed ${s}: ${id}`).toBe(true);
     }
@@ -435,7 +438,8 @@ describe("(4) dedupeCrossSource", () => {
     for (let s = 1; s <= 4000 && !cx; s++) {
       const r = mulberry32(s); const xs = genTx(r, { n: int(r, 2, 5) });
       const out = dedupeCrossSource(xs); const kept = new Set(out.map((t) => t.id));
-      for (const d of xs.filter((t) => !kept.has(t.id) && t.tipo === "receita" && t.status !== "cancelado")) {
+      // Decisão: Asaas cancelado/excluído SUPRIME a cópia ADVBox aberta (origem manda); só o PAGO vence a origem.
+      for (const d of xs.filter((t) => !kept.has(t.id) && t.tipo === "receita" && (t.status === "recebido" || t.status === "pago"))) {
         const k = out.find((o) => idOf(o) === idOf(d) && !(o.asaas_charge_id && d.asaas_charge_id));
         if (k && k.status === "cancelado") cx = { s, descartada: { id: d.id, st: d.status, o: d.raw.origem, v: d.valor }, mantida: { id: k.id, st: k.status, chg: k.asaas_charge_id } };
       }

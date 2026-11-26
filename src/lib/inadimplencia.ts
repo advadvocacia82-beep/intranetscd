@@ -48,7 +48,7 @@ export const ASAAS_PAGOS = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNIN
 /** Status do Asaas que NÃO são dívida nem receita: excluída, estornada, cancelada, reprovada, chargeback. */
 export const ASAAS_MORTOS = [
   "DELETED", "REFUNDED", "REFUND_REQUESTED", "REFUND_IN_PROGRESS", "CANCELED", "CANCELLED", "REPROVED",
-  "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL",
+  "CHARGEBACK", "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL",
 ];
 
 export type ClasseCobranca = "paga" | "atrasada" | "pendente" | "morta";

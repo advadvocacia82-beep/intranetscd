@@ -166,9 +166,14 @@ Deno.serve(async (req) => {
     // Eventos podem chegar fora de ordem ou ser reenviados: um PAYMENT_CREATED/OVERDUE/UPDATED ATRASADO
     // não pode rebaixar uma cobrança já PAGA para "em aberto" (o recebido sumiria e o valor pago seria zerado).
     // Cancelamentos/estornos reais (MORTOS) continuam valendo.
-    if (antes?.status && PAGOS.includes(String(antes.status).toUpperCase()) && !PAGOS.includes(newStatus) && !MORTOS.includes(newStatus)) {
+    if (
+      antes?.status && PAGOS.includes(String(antes.status).toUpperCase()) && !PAGOS.includes(newStatus) &&
+      !MORTOS.includes(newStatus) && eventType !== "PAYMENT_RECEIVED_IN_CASH_UNDONE"
+    ) {
       console.warn("[asaas-webhook] evento fora de ordem ignorado (cobrança já paga)", { eventType, de: antes.status, para: newStatus });
-      newStatus = String(antes.status).toUpperCase();
+      // Não regrava: o payload antigo traria payment_date/valor defasados e sobrescreveria os dados do pagamento.
+      await supabase.from("asaas_webhook_events").update({ processed: true }).eq("event_id", eventId);
+      return ok({ ok: true, ignored: "out_of_order" });
     }
 
     const update = {

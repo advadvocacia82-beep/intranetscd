@@ -118,7 +118,7 @@ export function aggregateByCliente(
 ): ClienteFatRow[] {
   const startStr = format(opts.start, "yyyy-MM-dd");
   const endStr = format(opts.end, "yyyy-MM-dd");
-  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const todayStr = hojeFortaleza();
   const q = normalize(opts.search || "");
   const map = new Map<string, ClienteFatRow>();
 
