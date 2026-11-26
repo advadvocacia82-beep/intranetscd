@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   AlertTriangle, Users, Wallet, Clock, FileText, FileSpreadsheet, FileDown,
   RefreshCw, Search, MoreVertical, ExternalLink, Eye, MessageCircle, User as UserIcon,
-  History, SlidersHorizontal, X, Download, Hash,
+  History, SlidersHorizontal, X, Download, Hash, ChevronDown, ChevronRight, Receipt,
 } from "lucide-react";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
@@ -30,6 +30,9 @@ import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
 import { useUnifiedTransacoes } from "@/hooks/useUnifiedTransacoes";
 import { diasDeAtraso, hojeFortaleza, isInadimplente } from "@/lib/inadimplencia";
+import {
+  agruparPorCliente, pertenceFaixa, resumoFaixas, toneAtraso, type FaixaKey, type GrupoCliente,
+} from "@/lib/inadimplenciaView";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -114,6 +117,10 @@ export default function InadimplenciaPage() {
   const [sortKey, setSortKey] = useState<"venc_asc" | "atraso_desc" | "valor_desc">("venc_asc");
   // Ações
   const [syncing, setSyncing] = useState(false);
+  // Visão: "cliente" junta os títulos de cada devedor (mais fácil para cobrar); "titulo" lista um por linha.
+  const [visao, setVisao] = useState<"cliente" | "titulo">("cliente");
+  const [faixa, setFaixa] = useState<FaixaKey>("todas");
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const [detalhe, setDetalhe] = useState<Row | null>(null);
   const [historico, setHistorico] = useState<Row | null>(null);
 
@@ -129,7 +136,7 @@ export default function InadimplenciaPage() {
   );
 
   // Contato/CPF/links vêm do cadastro da cobrança no Asaas.
-  const { data: asaasMap, isLoading: loadingAsaas } = useQuery({
+  const { data: asaasMap } = useQuery({
     queryKey: ["inadimplencia-asaas-contatos", asaasIds.length, asaasIds[0] ?? "", asaasIds[asaasIds.length - 1] ?? ""],
     enabled: asaasIds.length > 0,
     staleTime: 5 * 60 * 1000,
@@ -175,7 +182,8 @@ export default function InadimplenciaPage() {
       }),
     [base, asaasMap, hoje],
   );
-  const isLoading = loadingUnif || loadingAsaas;
+  // A lista aparece assim que os títulos carregam; CPF/telefone/links do Asaas entram logo depois.
+  const isLoading = loadingUnif;
   const refetch = async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["transacoes_v_unif"] }),
@@ -198,7 +206,7 @@ export default function InadimplenciaPage() {
 
   const range = useMemo(() => periodoRange(periodo, dateFrom, dateTo), [periodo, dateFrom, dateTo]);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     const t = q.trim().toLowerCase();
     const min = Number(minVal || 0);
     const max = maxVal ? Number(maxVal) : Infinity;
@@ -237,6 +245,11 @@ export default function InadimplenciaPage() {
     return list;
   }, [rows, q, clienteFilter, tipoFilter, statusFilter, origemFilter, respFilter, range, minVal, maxVal, minDias, maxDias, sortKey]);
 
+  // Faixas de atraso: os números de cada faixa respeitam os demais filtros.
+  const resumoFaixa = useMemo(() => resumoFaixas(baseFiltered), [baseFiltered]);
+  const filtered = useMemo(() => baseFiltered.filter((r) => pertenceFaixa(r.diasAtraso, faixa)), [baseFiltered, faixa]);
+  const grupos = useMemo(() => agruparPorCliente(filtered, sortKey), [filtered, sortKey]);
+
   const kpis = useMemo(() => {
     const total = filtered.reduce((s, r) => s + r.valor, 0);
     const clientes = new Set(filtered.map((r) => (r.cpf || r.cliente_nome || r.id).toLowerCase())).size;
@@ -252,12 +265,15 @@ export default function InadimplenciaPage() {
     origemFilter !== "__all__" ? "o" : "",
   ].filter(Boolean).length;
 
+  const temFiltro = !!q || periodo !== "tudo" || clienteFilter !== "__all__" || tipoFilter !== "__all__" || faixa !== "todas" || advCount > 0;
+
   function limpar() {
     setQ(""); setPeriodo("tudo"); setClienteFilter("__all__"); setTipoFilter("__all__");
     setDateFrom(""); setDateTo(""); setStatusFilter("__all__");
     setMinVal(""); setMaxVal(""); setMinDias(""); setMaxDias("");
     setRespFilter("__all__"); setOrigemFilter("__all__");
     setSortKey("venc_asc");
+    setFaixa("todas");
   }
 
 
@@ -355,81 +371,132 @@ export default function InadimplenciaPage() {
     a.click(); URL.revokeObjectURL(url);
   }
 
+  const alternar = (key: string) =>
+    setAbertos((prev) => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; });
+
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 p-4 font-[Inter,Roboto,system-ui] text-[14px]">
-      <div className="flex items-center justify-between">
-        <div>
+    <div className="mx-auto max-w-[1440px] space-y-4 p-3 text-[14px] sm:p-4">
+      {/* Cabeçalho: título à esquerda, ações principais à direita */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">Inadimplência</h1>
-          <p className="text-sm text-muted-foreground">Cobranças em atraso — sincronizadas em tempo real com o Asaas.</p>
+          <p className="text-sm text-muted-foreground">
+            Títulos vencidos e ainda não pagos, atualizados com o Asaas.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button onClick={sincronizarAsaas} disabled={syncing} className="h-10">
+            <RefreshCw size={15} className={cn("mr-2", syncing && "animate-spin")} />
+            {syncing ? "Sincronizando…" : "Sincronizar Asaas"}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="h-10" disabled={!filtered.length}>
+                <Download size={15} className="mr-2" /> Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={exportPdf}><FileText size={14} className="mr-2" /> PDF</DropdownMenuItem>
+              <DropdownMenuItem onClick={exportXlsx}><FileSpreadsheet size={14} className="mr-2" /> Excel</DropdownMenuItem>
+              <DropdownMenuItem onClick={exportCsv}><FileDown size={14} className="mr-2" /> CSV</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      {/* KPIs compactos */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <KPI icon={Wallet} label="Total inadimplente" value={BRL(kpis.total)} tone="danger" />
-        <KPI icon={Users} label="Clientes" value={String(kpis.clientes)} tone="danger" />
-        <KPI icon={FileText} label="Títulos" value={String(kpis.qtd)} tone="warning" />
-        <KPI icon={AlertTriangle} label="Valor médio" value={BRL(kpis.media)} tone="warning" />
-        <KPI icon={Clock} label="Dias médios" value={`${kpis.diasMed}d`} tone="warning" />
+      {/* Indicadores (rótulos completos, sem texto cortado) */}
+      <div className="grid grid-cols-3 gap-3 xl:grid-cols-5">
+        <KPI icon={Wallet} label="Total em atraso" value={BRL(kpis.total)} tone="danger" className="col-span-3 xl:col-span-1" />
+        <KPI icon={Users} label="Clientes devedores" value={String(kpis.clientes)} tone="danger" />
+        <KPI icon={FileText} label="Títulos vencidos" value={String(kpis.qtd)} tone="warning" />
+        <KPI icon={Receipt} label="Valor médio" value={BRL(kpis.media)} tone="warning" className="hidden xl:block" />
+        <KPI icon={Clock} label="Atraso médio" value={`${kpis.diasMed} dias`} tone="warning" />
       </div>
 
-      {/* Barra de ações */}
+      {/* Faixas de atraso: clique para filtrar. Mostra quanto há em cada faixa. */}
       <Card>
-        <CardContent className="flex flex-wrap items-center gap-2 p-3">
-          <div className="relative min-w-[260px] flex-1">
-            <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <CardContent className="p-3">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">Tempo de atraso — clique para filtrar</p>
+          <div className="flex gap-2 overflow-x-auto pb-1 xl:grid xl:grid-cols-5 xl:overflow-visible xl:pb-0">
+            {resumoFaixa.map((f) => {
+              const ativo = faixa === f.k;
+              return (
+                <button
+                  key={f.k}
+                  type="button"
+                  onClick={() => setFaixa(f.k)}
+                  aria-pressed={ativo}
+                  className={cn(
+                    "min-w-[150px] shrink-0 rounded-lg border px-3 py-2 text-left transition-colors xl:min-w-0",
+                    ativo ? "border-primary bg-primary/10 ring-1 ring-primary" : "hover:bg-muted/60",
+                  )}
+                >
+                  <span className="block text-xs text-muted-foreground">{f.label}</span>
+                  <span className="block text-base font-semibold tabular-nums">{BRL(f.total)}</span>
+                  <span className="block text-[11px] text-muted-foreground">{f.qtd} título(s)</span>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Busca e filtros */}
+      <Card>
+        <CardContent className="space-y-3 p-3">
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Cliente, CPF/CNPJ, e-mail, telefone, descrição, nº cobrança…"
-              className="h-9 pl-7 text-sm"
+              placeholder="Buscar por cliente, CPF/CNPJ, telefone, e-mail ou nº da cobrança"
+              className="h-10 pl-9 text-sm"
             />
           </div>
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto_auto]">
+            <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoKey)}>
+              <SelectTrigger className="h-10 text-sm"><SelectValue placeholder="Vencimento" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mes_atual">Venceu neste mês</SelectItem>
+                <SelectItem value="ultimos_3">Venceu nos últimos 3 meses</SelectItem>
+                <SelectItem value="ultimos_6">Venceu nos últimos 6 meses</SelectItem>
+                <SelectItem value="ano_atual">Venceu neste ano</SelectItem>
+                <SelectItem value="tudo">Todo o histórico</SelectItem>
+                <SelectItem value="personalizado">Personalizado…</SelectItem>
+              </SelectContent>
+            </Select>
 
-          <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodoKey)}>
-            <SelectTrigger className="h-9 w-[170px] text-sm"><SelectValue placeholder="Período" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="mes_atual">Mês atual</SelectItem>
-              <SelectItem value="ultimos_3">Últimos 3 meses</SelectItem>
-              <SelectItem value="ultimos_6">Últimos 6 meses</SelectItem>
-              <SelectItem value="ano_atual">Ano atual</SelectItem>
-              <SelectItem value="tudo">Todo o histórico</SelectItem>
-              <SelectItem value="personalizado">Personalizado…</SelectItem>
-            </SelectContent>
-          </Select>
+            <Select value={clienteFilter} onValueChange={setClienteFilter}>
+              <SelectTrigger className="h-10 text-sm"><SelectValue placeholder="Cliente" /></SelectTrigger>
+              <SelectContent className="max-h-72">
+                <SelectItem value="__all__">Todos os clientes</SelectItem>
+                {clientesDisp.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
 
-          <Select value={clienteFilter} onValueChange={setClienteFilter}>
-            <SelectTrigger className="h-9 w-[180px] text-sm"><SelectValue placeholder="Cliente" /></SelectTrigger>
-            <SelectContent className="max-h-72">
-              <SelectItem value="__all__">Todos os clientes</SelectItem>
-              {clientesDisp.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-            </SelectContent>
-          </Select>
+            <Select value={tipoFilter} onValueChange={setTipoFilter}>
+              <SelectTrigger className="h-10 text-sm"><SelectValue placeholder="Origem" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Todas as origens</SelectItem>
+                <SelectItem value="asaas">Asaas</SelectItem>
+                <SelectItem value="manual">Manual</SelectItem>
+                <SelectItem value="advbox">ADVBox</SelectItem>
+              </SelectContent>
+            </Select>
 
-          <Select value={tipoFilter} onValueChange={setTipoFilter}>
-            <SelectTrigger className="h-9 w-[130px] text-sm"><SelectValue placeholder="Tipo" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todos os tipos</SelectItem>
-              <SelectItem value="asaas">Asaas</SelectItem>
-              <SelectItem value="manual">Manual</SelectItem>
-              <SelectItem value="advbox">ADVBox</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={sortKey} onValueChange={(v) => setSortKey(v as any)}>
-            <SelectTrigger className="h-9 w-[180px] text-sm"><SelectValue placeholder="Ordenar" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="venc_asc">Vencimento (mais antigo)</SelectItem>
-              <SelectItem value="atraso_desc">Maior atraso</SelectItem>
-              <SelectItem value="valor_desc">Maior valor</SelectItem>
-            </SelectContent>
-          </Select>
-
+            <Select value={sortKey} onValueChange={(v) => setSortKey(v as any)}>
+              <SelectTrigger className="h-10 text-sm"><SelectValue placeholder="Ordenar" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="valor_desc">Maior valor primeiro</SelectItem>
+                <SelectItem value="atraso_desc">Maior atraso primeiro</SelectItem>
+                <SelectItem value="venc_asc">Vencimento mais antigo</SelectItem>
+              </SelectContent>
+            </Select>
 
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" variant="outline" className="h-9">
-                <SlidersHorizontal size={14} className="mr-1" /> Filtros
+              <Button size="sm" variant="outline" className="h-10">
+                <SlidersHorizontal size={14} className="mr-1" /> Mais filtros
                 {advCount > 0 && <Badge className="ml-2 h-5 px-1.5">{advCount}</Badge>}
               </Button>
             </PopoverTrigger>
@@ -489,33 +556,40 @@ export default function InadimplenciaPage() {
             </PopoverContent>
           </Popover>
 
-          <Button size="sm" variant="ghost" onClick={limpar} className="h-9">
-            <X size={14} className="mr-1" /> Limpar
-          </Button>
-
-          <Button size="sm" onClick={sincronizarAsaas} disabled={syncing} className="h-9">
-            <RefreshCw size={14} className={cn("mr-1", syncing && "animate-spin")} /> Sincronizar Asaas
-          </Button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" className="h-9" disabled={!filtered.length}>
-                <Download size={14} className="mr-1" /> Exportar
+            {temFiltro && (
+              <Button variant="ghost" onClick={limpar} className="h-10">
+                <X size={14} className="mr-1" /> Limpar filtros
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={exportPdf}><FileText size={14} className="mr-2" /> PDF</DropdownMenuItem>
-              <DropdownMenuItem onClick={exportXlsx}><FileSpreadsheet size={14} className="mr-2" /> Excel</DropdownMenuItem>
-              <DropdownMenuItem onClick={exportCsv}><FileDown size={14} className="mr-2" /> CSV</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+            )}
+          </div>
         </CardContent>
       </Card>
 
-      {/* Tabela */}
+      {/* Resultado */}
       <Card>
-        <CardHeader className="py-3">
-          <CardTitle className="text-sm">Cobranças em atraso <span className="ml-2 text-xs font-normal text-muted-foreground">({filtered.length})</span></CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 py-3">
+          <CardTitle className="text-sm">
+            {visao === "cliente" ? `${grupos.length} cliente(s)` : `${filtered.length} título(s)`}
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {visao === "cliente" ? `${filtered.length} título(s) em atraso` : `de ${kpis.clientes} cliente(s)`}
+            </span>
+          </CardTitle>
+          <div className="inline-flex rounded-lg border p-0.5" role="group" aria-label="Forma de exibição">
+            {([["cliente", "Por cliente"], ["titulo", "Por título"]] as const).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setVisao(k)}
+                aria-pressed={visao === k}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  visao === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -523,31 +597,48 @@ export default function InadimplenciaPage() {
               <TableHeader>
                 <TableRow className="text-xs">
                   <TableHead>Cliente</TableHead>
-                  <TableHead>CPF/CNPJ</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Vencimento</TableHead>
+                  <TableHead className="hidden xl:table-cell">Descrição</TableHead>
+                  <TableHead className="hidden whitespace-nowrap xl:table-cell">Vencimento</TableHead>
                   <TableHead>Atraso</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Origem</TableHead>
-                  <TableHead>Status</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">Carregando…</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">Carregando…</TableCell></TableRow>
                 ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">Nenhuma inadimplência encontrada. 🎉</TableCell></TableRow>
-                ) : filtered.map((r) => (
-                  <InadRow key={r.id} r={r} onView={() => setDetalhe(r)} onHist={() => setHistorico(r)} />
-                ))}
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                      {temFiltro ? "Nenhum título com esses filtros." : "Nenhuma inadimplência encontrada. 🎉"}
+                      {temFiltro && (
+                        <Button variant="link" size="sm" onClick={limpar}>Limpar filtros</Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : visao === "titulo" ? (
+                  filtered.map((r) => (
+                    <InadRow key={r.id} r={r} onView={() => setDetalhe(r)} onHist={() => setHistorico(r)} />
+                  ))
+                ) : (
+                  grupos.map((g) => (
+                    <GrupoRows
+                      key={g.key}
+                      g={g}
+                      aberto={abertos.has(g.key)}
+                      onToggle={() => alternar(g.key)}
+                      onView={(r) => setDetalhe(r)}
+                      onHist={(r) => setHistorico(r)}
+                    />
+                  ))
+                )}
               </TableBody>
             </Table>
           </div>
           {filtered.length > 0 && (
             <div className="flex items-center justify-end gap-4 border-t px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Total filtrado:</span>
-              <span className="font-mono text-base font-semibold">{BRL(kpis.total)}</span>
+              <span className="text-muted-foreground">Total em atraso (filtrado):</span>
+              <span className="text-base font-semibold tabular-nums">{BRL(kpis.total)}</span>
             </div>
           )}
         </CardContent>
@@ -559,40 +650,127 @@ export default function InadimplenciaPage() {
   );
 }
 
-function KPI({ icon: Icon, label, value, tone }: any) {
+function KPI({ icon: Icon, label, value, tone, className }: any) {
   const ring = tone === "danger" ? "border-red-200 dark:border-red-900/40" : "border-amber-200 dark:border-amber-900/40";
   const c = tone === "danger" ? "text-red-600" : "text-amber-600";
   return (
-    <Card className={cn("border", ring)}>
-      <CardContent className="flex items-center justify-between p-3">
-        <div className="min-w-0">
-          <p className="truncate text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-          <p className="mt-0.5 font-mono text-lg font-semibold">{value}</p>
+    <Card className={cn("border", ring, className)}>
+      <CardContent className="p-3">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <Icon size={14} className={cn("shrink-0", c)} />
+          <span>{label}</span>
         </div>
-        <Icon size={18} className={c} />
+        <p className="mt-1 break-words text-lg font-semibold tabular-nums sm:text-xl">{value}</p>
       </CardContent>
     </Card>
   );
 }
 
-function InadRow({ r, onView, onHist }: { r: Row; onView: () => void; onHist: () => void }) {
-  const badge = r.diasAtraso < 30 ? "bg-amber-100 text-amber-800"
-    : r.diasAtraso <= 60 ? "bg-orange-100 text-orange-800"
-    : "bg-red-100 text-red-800";
+const TOM_ATRASO: Record<string, string> = {
+  amber: "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  orange: "bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300",
+  red: "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300",
+};
 
+function AtrasoBadge({ dias }: { dias: number }) {
+  return (
+    <Badge className={cn("whitespace-nowrap font-normal", TOM_ATRASO[toneAtraso(dias)])}>
+      <Clock size={10} className="mr-1" />{dias === 1 ? "1 dia" : `${dias} dias`}
+    </Badge>
+  );
+}
+
+/** Abre o WhatsApp com a cobrança de UM título. */
+function whatsTitulo(r: Row) {
+  const phone = (r.phone || "").replace(/\D/g, "");
+  if (!phone) return toast.warning("Cliente sem telefone cadastrado.");
+  const num = phone.length <= 11 ? `55${phone}` : phone;
   const link = r.bank_slip_url || r.invoice_url || "";
+  const msg =
+    `Olá, ${r.cliente_nome || "cliente"}.\n\n` +
+    `Identificamos uma cobrança em aberto no valor de ${BRL(r.valor)}, vencida em ${fmtDate(r.data_vencimento)} (${r.diasAtraso} dia(s) de atraso).\n\n` +
+    (link ? `Segue o link para pagamento:\n${link}\n\n` : "") +
+    `Em caso de dúvidas estamos à disposição.`;
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+}
 
-  function cobrarWhats() {
-    const phone = (r.phone || "").replace(/\D/g, "");
-    if (!phone) return toast.warning("Cliente sem telefone.");
-    const num = phone.length <= 11 ? `55${phone}` : phone;
-    const msg =
-      `Olá, ${r.cliente_nome || "cliente"}.\n\n` +
-      `Identificamos uma cobrança em aberto no valor de ${BRL(r.valor)}, vencida em ${fmtDate(r.data_vencimento)} (${r.diasAtraso} dia(s) de atraso).\n\n` +
-      (link ? `Segue o link para pagamento:\n${link}\n\n` : "") +
-      `Em caso de dúvidas estamos à disposição.`;
-    window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
-  }
+/** Abre o WhatsApp com a cobrança de TODOS os títulos em atraso do cliente. */
+function whatsGrupo(g: GrupoCliente<Row>) {
+  const phone = (g.phone || "").replace(/\D/g, "");
+  if (!phone) return toast.warning("Cliente sem telefone cadastrado.");
+  const num = phone.length <= 11 ? `55${phone}` : phone;
+  const MAX = 6;
+  const linhas = g.titulos.slice(0, MAX).map((t) => {
+    const link = t.bank_slip_url || t.invoice_url || "";
+    return `• ${fmtDate(t.data_vencimento)} — ${BRL(t.valor)} (${t.diasAtraso} dia(s))${link ? `\n  ${link}` : ""}`;
+  });
+  const resto = g.titulos.length > MAX ? `\n… e mais ${g.titulos.length - MAX} cobrança(s).` : "";
+  const msg =
+    `Olá, ${g.nome}.\n\n` +
+    `Identificamos ${g.titulos.length} cobrança(s) em aberto, totalizando ${BRL(g.total)}:\n\n` +
+    `${linhas.join("\n")}${resto}\n\n` +
+    `Em caso de dúvidas estamos à disposição.`;
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+}
+
+function BotaoWhats({ onClick, disabled, titulo }: { onClick: () => void; disabled?: boolean; titulo: string }) {
+  return (
+    <Button
+      size="icon"
+      variant="ghost"
+      className="h-9 w-9 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40"
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      disabled={disabled}
+      title={disabled ? "Cliente sem telefone" : titulo}
+      aria-label={titulo}
+    >
+      <MessageCircle size={16} />
+    </Button>
+  );
+}
+
+function GrupoRows({
+  g, aberto, onToggle, onView, onHist,
+}: { g: GrupoCliente<Row>; aberto: boolean; onToggle: () => void; onView: (r: Row) => void; onHist: (r: Row) => void }) {
+  const unico = g.titulos.length === 1;
+  return (
+    <>
+      <TableRow className="cursor-pointer bg-muted/30 text-sm hover:bg-muted/60" onClick={onToggle}>
+        <TableCell>
+          <div className="flex items-start gap-2">
+            {aberto ? <ChevronDown size={16} className="mt-0.5 shrink-0" /> : <ChevronRight size={16} className="mt-0.5 shrink-0" />}
+            <div className="min-w-0">
+              <p className="font-semibold leading-tight">{g.nome}</p>
+              <p className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{fmtDoc(g.cpf)}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {g.titulos.length} título(s) · desde {fmtDate(g.vencMaisAntigo)}
+              </p>
+            </div>
+          </div>
+        </TableCell>
+        <TableCell className="hidden text-xs text-muted-foreground xl:table-cell">
+          {unico ? (g.titulos[0].descricao || "Sem descrição") : `${g.titulos.length} cobranças — clique para ver`}
+        </TableCell>
+        <TableCell className="hidden whitespace-nowrap text-xs xl:table-cell">
+          {fmtDate(g.vencMaisAntigo)}
+          <span className="block text-[10px] text-muted-foreground">mais antigo</span>
+        </TableCell>
+        <TableCell><AtrasoBadge dias={g.maxAtraso} /></TableCell>
+        <TableCell className="text-right text-base font-semibold tabular-nums">{BRL(g.total)}</TableCell>
+        <TableCell className="text-right">
+          <BotaoWhats onClick={() => whatsGrupo(g)} disabled={!g.phone} titulo="Cobrar todos os títulos pelo WhatsApp" />
+        </TableCell>
+      </TableRow>
+      {aberto && g.titulos.map((t) => (
+        <InadRow key={t.id} r={t} filho onView={() => onView(t)} onHist={() => onHist(t)} />
+      ))}
+    </>
+  );
+}
+
+function InadRow({ r, onView, onHist, filho = false }: { r: Row; onView: () => void; onHist: () => void; filho?: boolean }) {
+  const link = r.bank_slip_url || r.invoice_url || "";
+  const desc = r.descricao || "Sem descrição";
 
   function abrirCliente() {
     const doc = (r.cpf || "").replace(/\D/g, "");
@@ -608,32 +786,49 @@ function InadRow({ r, onView, onHist }: { r: Row; onView: () => void; onHist: ()
   }
 
   return (
-    <TableRow className="text-sm">
-      <TableCell className="font-medium">{r.cliente_nome || "—"}</TableCell>
-      <TableCell className="font-mono text-xs">{fmtDoc(r.cpf)}</TableCell>
-      <TableCell className="max-w-[280px] truncate text-xs" title={r.descricao || ""}>{r.descricao || "—"}</TableCell>
-      <TableCell className="whitespace-nowrap">{fmtDate(r.data_vencimento)}</TableCell>
-      <TableCell><Badge className={cn("font-normal", badge)}><Clock size={10} className="mr-1" />{r.diasAtraso}d</Badge></TableCell>
-      <TableCell className="text-right font-mono">{BRL(r.valor)}</TableCell>
-      <TableCell><Badge variant="outline" className="text-[10px] uppercase">{r.origem || "—"}</Badge></TableCell>
-      <TableCell><Badge variant="secondary" className="text-[10px]">{STATUS_LABEL[r.status] || r.status}</Badge></TableCell>
+    <TableRow className={cn("text-sm", filho && "bg-background")}>
+      <TableCell className={cn(filho && "pl-10")}>
+        {filho ? (
+          <div className="text-xs text-muted-foreground">
+            <span className="xl:hidden">Venc. {fmtDate(r.data_vencimento)} · {desc}</span>
+            <span className="hidden xl:inline">Título</span>
+            <Badge variant="outline" className="ml-2 text-[10px] uppercase">{r.origem || "—"}</Badge>
+          </div>
+        ) : (
+          <div className="min-w-0">
+            <p className="font-medium leading-tight">{r.cliente_nome || "—"}</p>
+            <p className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{fmtDoc(r.cpf)}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground xl:hidden">Venc. {fmtDate(r.data_vencimento)}</p>
+            <p className="truncate text-[11px] text-muted-foreground xl:hidden">{desc}</p>
+          </div>
+        )}
+      </TableCell>
+      <TableCell className="hidden max-w-[320px] text-xs xl:table-cell" title={r.descricao || ""}>
+        <span className={cn("block truncate", !r.descricao && "text-muted-foreground")}>{desc}</span>
+        {!filho && <Badge variant="outline" className="mt-1 text-[10px] uppercase">{r.origem || "—"}</Badge>}
+      </TableCell>
+      <TableCell className="hidden whitespace-nowrap text-xs xl:table-cell">{fmtDate(r.data_vencimento)}</TableCell>
+      <TableCell><AtrasoBadge dias={r.diasAtraso} /></TableCell>
+      <TableCell className="text-right font-semibold tabular-nums">{BRL(r.valor)}</TableCell>
       <TableCell className="text-right">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="ghost" className="h-8 w-8"><MoreVertical size={14} /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Ações</DropdownMenuLabel>
-            <DropdownMenuItem onClick={onView}><Eye size={14} className="mr-2" /> Visualizar</DropdownMenuItem>
-            <DropdownMenuItem onClick={abrirCliente}><UserIcon size={14} className="mr-2" /> Abrir cliente</DropdownMenuItem>
-            <DropdownMenuItem onClick={abrirAsaas} disabled={!r.asaas_charge_id}>
-              <ExternalLink size={14} className="mr-2" /> Abrir cobrança no Asaas
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={cobrarWhats}><MessageCircle size={14} className="mr-2" /> Enviar cobrança (WhatsApp)</DropdownMenuItem>
-            <DropdownMenuItem onClick={onHist}><History size={14} className="mr-2" /> Ver histórico</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex items-center justify-end gap-0.5">
+          <BotaoWhats onClick={() => whatsTitulo(r)} disabled={!r.phone} titulo="Cobrar pelo WhatsApp" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Mais ações"><MoreVertical size={16} /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Ações</DropdownMenuLabel>
+              <DropdownMenuItem onClick={onView}><Eye size={14} className="mr-2" /> Ver detalhes</DropdownMenuItem>
+              <DropdownMenuItem onClick={abrirCliente}><UserIcon size={14} className="mr-2" /> Abrir cliente</DropdownMenuItem>
+              <DropdownMenuItem onClick={abrirAsaas} disabled={!r.asaas_charge_id}>
+                <ExternalLink size={14} className="mr-2" /> Abrir boleto / cobrança
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onHist}><History size={14} className="mr-2" /> Ver histórico</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </TableCell>
     </TableRow>
   );
