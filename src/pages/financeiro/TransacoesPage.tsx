@@ -18,6 +18,7 @@ import {
   Mail,
   ExternalLink,
   Wallet,
+  Clock,
   AlertCircle,
   TrendingDown,
   FileText,
@@ -296,6 +297,26 @@ export default function TransacoesPage() {
     [filteredBase],
   );
 
+  // Aba "Repasse a clientes": tudo que é dinheiro do cliente saindo do escritório (repasse ao cliente + custas reembolsáveis).
+  const repasses = useMemo(
+    () => [...despesasPagas, ...despesasPendentes].filter(ehRepasseTx).sort((a, b) =>
+      String(b.data_pagamento || b.data_vencimento || "").localeCompare(String(a.data_pagamento || a.data_vencimento || ""))),
+    [despesasPagas, despesasPendentes],
+  );
+  const repasseResumo = useMemo(() => {
+    const porCliente = new Map<string, { cliente: string; repassado: number; aRepassar: number; qtd: number }>();
+    let repassado = 0, aRepassar = 0;
+    for (const t of repasses) {
+      const pago = t.status === "pago" || t.status === "recebido";
+      const key = (t.cliente_nome || "Sem cliente").trim() || "Sem cliente";
+      const row = porCliente.get(key.toUpperCase()) ?? { cliente: key, repassado: 0, aRepassar: 0, qtd: 0 };
+      if (pago) { row.repassado += t.valor; repassado += t.valor; } else { row.aRepassar += t.valor; aRepassar += t.valor; }
+      row.qtd += 1;
+      porCliente.set(key.toUpperCase(), row);
+    }
+    return { repassado, aRepassar, porCliente: [...porCliente.values()].sort((a, b) => b.repassado + b.aRepassar - (a.repassado + a.aRepassar)) };
+  }, [repasses]);
+
   // KPIs
   // KPIs — consideram todos os registros filtrados no período (não a página).
   const kpi = useMemo(() => {
@@ -305,14 +326,8 @@ export default function TransacoesPage() {
       .reduce((s, t) => s + t.valor, 0);
     const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
     const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
-    // Despesa reembolsável pelo cliente é REPASSE (dinheiro do cliente), não despesa do escritório.
-    const ehRepasse = (t: any) =>
-      isRepasseDespesa({
-        tipo: "despesa",
-        reembolsavel: t.raw?.reembolsavel,
-        subtipo_despesa: t.raw?.subtipo_despesa,
-        categoria: t.raw?.categoria,
-      } as any);
+    // Despesa reembolsável pelo cliente / repasse ao cliente é dinheiro do cliente, não despesa do escritório.
+    const ehRepasse = ehRepasseTx;
     const totalDespesasPagas = despesasPagas.filter((t) => !ehRepasse(t)).reduce((s, t) => s + t.valor, 0);
     const totalRepassePagas = despesasPagas.filter(ehRepasse).reduce((s, t) => s + t.valor, 0);
     const totalDespesasPendentes = despesasPendentesMes.filter((t) => !ehRepasse(t)).reduce((s, t) => s + t.valor, 0);
@@ -883,6 +898,9 @@ export default function TransacoesPage() {
             <TabsTrigger value="despesas_pendentes" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-orange-700 dark:data-[state=active]:text-orange-400 font-medium">
               Despesas pendentes <span className="ml-1.5 text-[10px] opacity-60">{despesasPendentes.length}</span>
             </TabsTrigger>
+            <TabsTrigger value="repasses" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-teal-700 dark:data-[state=active]:text-teal-400 font-medium">
+              Repasse a clientes <span className="ml-1.5 text-[10px] opacity-60">{repasses.length}</span>
+            </TabsTrigger>
             <TabsTrigger value="boletos" className="text-xs h-8 px-3.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-violet-700 dark:data-[state=active]:text-violet-400 font-medium">
               Boletos <span className="ml-1.5 text-[10px] opacity-60">{boletosMes.length}</span>
             </TabsTrigger>
@@ -916,6 +934,37 @@ export default function TransacoesPage() {
         </TabsContent>
         <TabsContent value="despesas_pendentes">
           <TxTable rows={despesasPendentes} loading={isLoading} dateLabel="Vence em" dateKey="data_vencimento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
+        </TabsContent>
+        <TabsContent value="repasses">
+          <div className="grid gap-3 sm:grid-cols-2 mb-3">
+            <KpiCard icon={Wallet} label="Repassado aos clientes" value={fmt(repasseResumo.repassado)} subValue="pago no período" tone="emerald" />
+            <KpiCard icon={Clock} label="A repassar" value={fmt(repasseResumo.aRepassar)} subValue="pendente no período" tone="amber" />
+          </div>
+          {repasseResumo.porCliente.length > 0 && (
+            <Card className="rounded-2xl mb-3 border-border/60">
+              <CardContent className="p-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-[11px] uppercase text-muted-foreground">
+                    <th className="py-1.5 pr-3">Cliente</th><th className="py-1.5 pr-3 text-right">Repassado</th><th className="py-1.5 pr-3 text-right">A repassar</th><th className="py-1.5 text-right">Lançamentos</th>
+                  </tr></thead>
+                  <tbody>
+                    {repasseResumo.porCliente.map((c) => (
+                      <tr key={c.cliente} className="border-t border-border/40">
+                        <td className="py-1.5 pr-3 font-medium">{c.cliente}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums">{fmt(c.repassado)}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums">{fmt(c.aRepassar)}</td>
+                        <td className="py-1.5 text-right tabular-nums">{c.qtd}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          )}
+          <p className="text-[11px] text-muted-foreground mb-2">
+            Dinheiro do cliente saindo do escritório (repasse ao cliente e custas reembolsáveis). Não entra em "Despesas". Para lançar, use <strong>Nova transação → Despesa → Repasse para cliente</strong>.
+          </p>
+          <TxTable rows={repasses} loading={isLoading} dateLabel="Data" dateKey="data_pagamento" onEdit={handleEdit} onDelete={handleDelete} deletingId={deletingId} />
         </TabsContent>
         <TabsContent value="boletos">
           <BoletosTable
@@ -951,6 +1000,16 @@ export default function TransacoesPage() {
     </ModulePage>
 
   );
+}
+
+/** Despesa que é repasse ao cliente ou custa reembolsável (não é despesa do escritório). */
+function ehRepasseTx(t: any): boolean {
+  return isRepasseDespesa({
+    tipo: "despesa",
+    reembolsavel: t.raw?.reembolsavel,
+    subtipo_despesa: t.raw?.subtipo_despesa,
+    categoria: t.raw?.categoria,
+  } as any);
 }
 
 function KpiCard({
@@ -1050,7 +1109,7 @@ function TxTable({
                 (t.status === "recebido" ? "text-emerald-600 dark:text-emerald-400" : "");
               return (
                 <TableRow key={t.id} className="hover:bg-muted/40 transition-colors">
-                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t[dateKey])}</TableCell>
+                  <TableCell className="text-xs text-center tabular-nums">{fmtDate(t[dateKey] || t.data_vencimento)}</TableCell>
                   <TableCell className="text-sm">
                     <div className="font-medium">{t.cliente_nome || "—"}</div>
                     {(() => { const p = extractParcela(t.descricao); return (

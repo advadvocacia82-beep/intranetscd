@@ -37,6 +37,7 @@ describe("repasse de cliente", () => {
   it("reconhece o subtipo reembolsavel_cliente e categoria de repasse", () => {
     expect(isRepasseDespesa(row({ tipo: "despesa", subtipo_despesa: "reembolsavel_cliente" }))).toBe(true);
     expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Despesa Reembolsável" }))).toBe(true);
+    expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Repasse ao cliente" }))).toBe(true); // categoria gravada pela opção "Repasse para cliente"
     expect(isRepasseDespesa(row({ tipo: "despesa", categoria: "Internet" }))).toBe(false);
   });
   it("reembolso recebido do cliente não entra no faturamento", () => {

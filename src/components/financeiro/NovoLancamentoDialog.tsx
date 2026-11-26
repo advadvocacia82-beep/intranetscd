@@ -67,6 +67,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
   const [subtipoReceita, setSubtipoReceita] = useState<SubtipoReceita | "">("");
   const [subtipoDespesa, setSubtipoDespesa] = useState<SubtipoDespesa | "">("");
   const [reembolsavel, setReembolsavel] = useState(false);
+  const [repasseCliente, setRepasseCliente] = useState(false); // saída: dinheiro devolvido/repassado ao cliente
   const [funcionarioNome, setFuncionarioNome] = useState("");
   const [centroCustoAdvboxId, setCentroCustoAdvboxId] = useState<number | null>(null);
   const [pessoaSearch, setPessoaSearch] = useState("");
@@ -116,7 +117,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
         setCentroCustoNome("__none__"); setCategoria("");
         setCategoriaAdvboxId(null); setCentroCustoAdvboxId(null);
         setSubtipoReceita(""); setSubtipoDespesa("");
-        setReembolsavel(false); setFuncionarioNome("");
+        setReembolsavel(false); setRepasseCliente(false); setFuncionarioNome("");
         setAdicionarJuros(false);
         setParcelar(false); setParcelas("2");
         setEntradaAtiva(false); setEntradaValor(""); setEntradaVenc(hojeFortaleza());
@@ -451,6 +452,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
     // REGRA CRÍTICA: nunca gravar o valor total do parcelamento em um lançamento.
     const valorBasePorParcela = totalParcelas > 1 ? plano[0].valor : valorBase;
 
+    if (tipo === "despesa" && repasseCliente && !selectedClient) {
+      toast.error("Selecione o cliente que vai receber o repasse.");
+      return null;
+    }
+
     if (tipo === "despesa" && aPagar && !dataPagamentoDespesa) {
       toast.error("Informe a data do pagamento ou mude o status para Pendente / A pagar.");
       return null;
@@ -470,11 +476,11 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       data_pagamento: tipo === "despesa" && aPagar ? (dataPagamentoDespesa || null) : null,
       competencia,
       status: baseStatus,
-      categoria: categoria || null,
-      advbox_category_id: categoriaAdvboxId,
+      categoria: tipo === "despesa" && repasseCliente ? "Repasse ao cliente" : (categoria || null),
+      advbox_category_id: tipo === "despesa" && repasseCliente ? null : categoriaAdvboxId,
       subtipo_receita: tipo === "receita" && subtipoReceita ? subtipoReceita : null,
       subtipo_despesa: tipo === "despesa" && subtipoDespesa ? subtipoDespesa : null,
-      reembolsavel: tipo === "despesa" ? reembolsavel : false,
+      reembolsavel: tipo === "despesa" && !repasseCliente ? reembolsavel : false,
       funcionario_nome: tipo === "despesa" && subtipoDespesa === "salario" && funcionarioNome ? funcionarioNome : null,
       sigilo: tipo === "despesa" && subtipoDespesa === "retirada_socio",
       cliente_advbox_id: selectedClient?.advbox_id || null,
@@ -1569,7 +1575,24 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                 </div>
               )}
 
-              {selectedClient && (
+              <div className="md:col-span-2 flex items-center justify-between p-3 border rounded-md bg-teal-50 dark:bg-teal-950/20">
+                <div>
+                  <Label className="cursor-pointer" htmlFor="repasse-cliente-switch">
+                    Repasse para cliente{selectedClient ? ` (${selectedClient.name})` : ""}
+                  </Label>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Dinheiro que pertence ao cliente e está sendo repassado a ele. Não conta como despesa do escritório e aparece na aba Repasse a clientes.
+                    {!selectedClient && " Selecione o cliente acima."}
+                  </p>
+                </div>
+                <Switch
+                  id="repasse-cliente-switch"
+                  checked={repasseCliente}
+                  onCheckedChange={(v) => { setRepasseCliente(v); if (v) setReembolsavel(false); }}
+                />
+              </div>
+
+              {selectedClient && !repasseCliente && (
                 <div className="md:col-span-2 flex items-center justify-between p-3 border rounded-md bg-amber-50 dark:bg-amber-950/20">
                   <div>
                     <Label className="cursor-pointer" htmlFor="reembolsavel-switch">
