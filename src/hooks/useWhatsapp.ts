@@ -370,22 +370,8 @@ export function useAgents() {
 
   const createAgent = useMutation({
     mutationFn: async (agent: Partial<WhatsappAgent> & { name: string }) => {
-      // Auto-fill Z-API credentials from first existing agent that has them
-      let zapiData: Partial<WhatsappAgent> = {};
-      if (!agent.zapi_instance_id && !agent.zapi_token) {
-        const { data: existingAgents } = await supabase
-          .from("whatsapp_agents")
-          .select("zapi_instance_id, zapi_token, zapi_client_token")
-          .not("zapi_instance_id", "is", null)
-          .limit(1);
-        if (existingAgents?.length) {
-          zapiData = {
-            zapi_instance_id: existingAgents[0].zapi_instance_id,
-            zapi_token: existingAgents[0].zapi_token,
-            zapi_client_token: existingAgents[0].zapi_client_token,
-          };
-        }
-      }
+      // Não copia credenciais Z-API de outro agente: isso podia fazer uma conta usar a instância da outra.
+      const zapiData: Partial<WhatsappAgent> = {};
       const { data, error } = await supabase
         .from("whatsapp_agents")
         .insert({ ...zapiData, ...agent, user_id: user!.id })
@@ -460,7 +446,7 @@ export function useWhatsAppAIPackAgents(sector?: "atendimento" | "comercial") {
   useEffect(() => {
     if (!user) return;
     const channel = supabase
-      .channel(`whatsapp_ai_agents_pack_${sector || "all"}`)
+      .channel(`whatsapp_ai_agents_pack_${sector || "all"}_${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "whatsapp_ai_agents_pack" },
@@ -534,13 +520,15 @@ export function useConversations(sector: "atendimento" | "comercial", channel = 
           .from("whatsapp_conversations")
           .select("*")
           .order("last_message_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: true }) // desempate: sem isso, linhas somem/repetem entre páginas
           .range(from, to);
         q = q.eq("sector", sector).eq("channel", channel);
         q = q.or("hidden_due_to_merge.is.null,hidden_due_to_merge.eq.false");
         return q as any;
       });
 
-      const convs = (data || []) as WConversation[];
+      // Remove duplicatas por id (garantia extra contra repetição entre páginas).
+      const convs = Array.from(new Map(((data || []) as WConversation[]).map((c) => [c.id, c])).values());
 
       // Enriquecer com nomes/fotos da tabela whatsapp_contacts para conversas incompletas
       const missingProfilePhones = convs
@@ -550,10 +538,17 @@ export function useConversations(sector: "atendimento" | "comercial", channel = 
         .map((c) => c.contact_phone);
 
       if (missingProfilePhones.length > 0) {
-        const { data: contacts } = await supabase
-          .from("whatsapp_contacts")
-          .select("phone, name, profile_picture_url")
-          .in("phone", missingProfilePhones);
+        // Em lotes: milhares de telefones numa única consulta estouram o tamanho da URL e o erro era ignorado.
+        const contacts: Array<{ phone: string; name: string | null; profile_picture_url: string | null }> = [];
+        const uniquePhones = Array.from(new Set(missingProfilePhones));
+        for (let i = 0; i < uniquePhones.length; i += 150) {
+          const { data: part, error: partErr } = await supabase
+            .from("whatsapp_contacts")
+            .select("phone, name, profile_picture_url")
+            .in("phone", uniquePhones.slice(i, i + 150));
+          if (partErr) { console.warn("[useConversations] enriquecimento de contatos falhou", partErr.message); continue; }
+          contacts.push(...((part || []) as any[]));
+        }
 
         if (contacts?.length) {
           const contactMap: Record<
@@ -608,14 +603,24 @@ export function useConversations(sector: "atendimento" | "comercial", channel = 
             );
             return;
           }
-          const row = payload.new as WConversation;
+          const row = payload.new as WConversation & { hidden_due_to_merge?: boolean | null };
+          // Conversa mesclada (oculta) ou de outro canal nunca entra na lista; se já estava, sai.
+          if (row.hidden_due_to_merge || (row as any).channel !== channel) {
+            queryClient.setQueryData(
+              ["whatsapp_conversations", sector, user.id],
+              (old: any) => (Array.isArray(old) ? old.filter((c) => c.id !== row.id) : old),
+            );
+            return;
+          }
+          // Campos nulos do payload não podem apagar nome/foto já enriquecidos.
+          const rowSemNulos = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null && v !== undefined));
           queryClient.setQueryData(
             ["whatsapp_conversations", sector, user.id],
             (old: any) => {
               if (!Array.isArray(old)) return old;
               const exists = old.some((c) => c.id === row.id);
               const next = exists
-                ? old.map((c) => (c.id === row.id ? { ...c, ...row } : c))
+                ? old.map((c) => (c.id === row.id ? { ...c, ...rowSemNulos, unread_count: row.unread_count ?? c.unread_count } : c))
                 : [row, ...old];
               return next.sort(
                 (a, b) =>
@@ -729,7 +734,9 @@ export function useMessages(conversationId: string | null) {
               (old: WMessage[] | undefined) => {
                 const current = old || [];
                 if (current.some((m) => m.id === msg.id)) return current;
-                return [...current, msg];
+                return [...current, msg].sort(
+                  (a, b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)),
+                );
               },
             );
             queryClient.setQueriesData(
@@ -741,13 +748,12 @@ export function useMessages(conversationId: string | null) {
                     c.id === conversationId
                       ? {
                           ...c,
-                          last_message: msg.content,
-                          last_message_at: msg.created_at,
-                          unread_count: shouldAutoRead
-                            ? 0
-                            : msg.is_from_contact && !msg.read_at
-                              ? Math.max(0, Number(c.unread_count || 0) + 1)
-                              : c.unread_count,
+                          // Mensagem antiga (importada pelo histórico) não pode rebaixar a "última mensagem".
+                          ...(!c.last_message_at || String(msg.created_at) >= String(c.last_message_at)
+                            ? { last_message: msg.content, last_message_at: msg.created_at }
+                            : {}),
+                          // O contador de não lidas vem do UPDATE da conversa (servidor): somar aqui contava em dobro.
+                          unread_count: shouldAutoRead ? 0 : c.unread_count,
                           is_new_contact: shouldAutoRead
                             ? false
                             : msg.is_from_contact
@@ -1098,8 +1104,9 @@ export function useDeleteMessage() {
       conversationId: string;
       sector?: "atendimento" | "comercial";
     }) => {
+      if (!params.sector) throw new Error("Conta de WhatsApp (setor) não informada.");
       const { data, error } = await supabase.functions.invoke("zapi-delete-message", {
-        body: { messageId: params.messageId, sector: params.sector || "atendimento" },
+        body: { messageId: params.messageId, sector: params.sector },
       });
       if (error) throw error;
       if ((data as any)?.error) throw new Error((data as any).error);
@@ -1132,6 +1139,8 @@ export function useSendMessage() {
       fileName?: string;
       sector?: "atendimento" | "comercial";
     }) => {
+      // Nunca assumir a conta: sem setor, a mensagem poderia sair pelo número errado.
+      if (!params.sector) throw new Error("Conta de WhatsApp (setor) não informada. Recarregue a tela e tente de novo.");
       const { data, error } = await supabase.functions.invoke(
         "zapi-send-message",
         {
@@ -1145,11 +1154,15 @@ export function useSendMessage() {
             fileUrl: params.fileUrl,
             fileName: params.fileName,
             userId: user?.id,
-            sector: params.sector || "atendimento",
+            sector: params.sector,
           },
         },
       );
       if (error) throw error;
+      // A função pode responder 200 com {success:false}: isso é falha, não envio.
+      if ((data as any)?.success === false || (data as any)?.error) {
+        throw new Error(String((data as any)?.error || (data as any)?.message || "Envio não confirmado pelo WhatsApp."));
+      }
       return data;
     },
     onMutate: async (vars) => {
@@ -1698,14 +1711,19 @@ export function useCreateConversation() {
       phone: string;
       name?: string;
       channel?: string;
+      sector?: "atendimento" | "comercial";
     }) => {
-      // Check if exists
-      const { data: existing } = await supabase
+      const sector = params.sector || "atendimento";
+      // Procura na MESMA conta (setor) e canal — sem filtrar por usuário, para não duplicar entre atendentes.
+      const { data: existingList } = await supabase
         .from("whatsapp_conversations")
         .select("id")
         .eq("contact_phone", params.phone)
-        .eq("user_id", user!.id)
-        .maybeSingle();
+        .eq("sector", sector)
+        .eq("channel", params.channel || "whatsapp")
+        .or("hidden_due_to_merge.is.null,hidden_due_to_merge.eq.false")
+        .limit(1);
+      const existing = existingList?.[0];
       if (existing) return existing;
 
       const { data, error } = await supabase
@@ -1715,6 +1733,7 @@ export function useCreateConversation() {
           contact_phone: params.phone,
           contact_name: params.name || null,
           channel: params.channel || "whatsapp",
+          sector,
         })
         .select()
         .single();

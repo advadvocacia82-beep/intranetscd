@@ -271,8 +271,13 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Marca como enviando (otimista)
-  await service.from("whatsapp_send_queue").update({ status: "sending" }).eq("id", item.id);
+  // Marca como enviando de forma ATÔMICA (pending -> sending): duas execuções simultâneas nunca pegam o mesmo
+  // item (antes as duas enviavam a mesma mensagem ao cliente). O ramo de cobrança Asaas já fez essa trava acima.
+  if (!(isAsaasCollection && item.origin_id)) {
+    const { data: claimedItem } = await service.from("whatsapp_send_queue")
+      .update({ status: "sending" }).eq("id", item.id).eq("status", "pending").select("id");
+    if (!claimedItem?.length) return json({ ok: true, skipped: "item já em processamento" });
+  }
 
   // Variação
   const finalItem = { ...item };

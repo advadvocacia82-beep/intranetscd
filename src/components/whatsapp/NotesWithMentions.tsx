@@ -28,19 +28,18 @@ export function extractMentionedUserIds(content: string, profiles: MentionProfil
   const norm = (s: string) =>
     s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const ids = new Set<string>();
-  const regex = /@([A-Za-zÀ-ſ][\wÀ-ſ\s]+?)(?=[\s\W]|$)/g;
-  const matches = content.match(regex) || [];
-  for (const raw of matches) {
-    const candidate = norm(raw.slice(1));
-    // tenta achar um profile cujo nome inteiro casa OU cujo nome começa com o candidato
-    let found = profiles.find((p) => norm(p.full_name) === candidate);
-    if (!found) {
-      // tenta prefixo mais longo
-      found = profiles
-        .filter((p) => candidate.startsWith(norm(p.full_name)))
-        .sort((a, b) => b.full_name.length - a.full_name.length)[0];
+  // Procura "@Nome Completo" de cada perfil dentro do texto (a regex antiga parava no 1º espaço/acento
+  // e não reconhecia nomes compostos como "Maria Silva" ou "João Pedro").
+  const texto = norm(content);
+  for (const p of profiles) {
+    const nome = norm(p.full_name);
+    if (!nome) continue;
+    let i = texto.indexOf("@" + nome);
+    while (i !== -1) {
+      const depois = texto[i + 1 + nome.length];
+      if (depois === undefined || !/[a-z0-9_]/.test(depois)) { ids.add(p.user_id); break; }
+      i = texto.indexOf("@" + nome, i + 1);
     }
-    if (found) ids.add(found.user_id);
   }
   return Array.from(ids);
 }

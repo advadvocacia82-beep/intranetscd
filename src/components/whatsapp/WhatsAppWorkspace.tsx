@@ -52,6 +52,7 @@ import {
   Settings,
   Activity,
   AlertTriangle,
+  Clock,
   Pencil,
   Paperclip,
   Mic,
@@ -1400,13 +1401,25 @@ function initials(name: string | null | undefined, phone: string) {
       .toUpperCase() || "—"
   );
 }
+const TZ_FORT = "America/Fortaleza";
+const diaFort = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: TZ_FORT });
+const horaFort = (d: Date) => d.toLocaleTimeString("pt-BR", { timeZone: TZ_FORT, hour: "2-digit", minute: "2-digit" });
+const diaMesFort = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: TZ_FORT, day: "2-digit", month: "2-digit" });
+/** Lista de conversas: hora se for hoje, senão dd/mm — sempre no fuso de Fortaleza. */
 function fmtTime(iso: string | null) {
   if (!iso) return "";
   const d = new Date(iso);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString())
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  if (Number.isNaN(d.getTime())) return "";
+  if (diaFort(d) === diaFort(new Date())) return horaFort(d);
+  return diaMesFort(d);
+}
+/** Balão de mensagem: sempre mostra a hora; em outros dias mostra também a data. */
+function fmtMsgTime(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const hora = horaFort(d);
+  return diaFort(d) === diaFort(new Date()) ? hora : `${diaMesFort(d)} ${hora}`;
 }
 function leadColor(status: string) {
   return (
@@ -1808,9 +1821,15 @@ function BubbleInner({ m, showAvatar, isGroup, onForward }: { m: WMessage; showA
           }`}
         >
           {isEdited && <span className="italic opacity-80">editada</span>}
-          <span>{fmtTime(m.created_at)}</span>
+          <span>{fmtMsgTime(m.created_at)}</span>
           {mine &&
-            (m.read_at ? (
+            (m.status === "failed" ? (
+              <span className="flex items-center gap-0.5 font-medium text-red-200" title="Falhou ao enviar">
+                <AlertTriangle className="h-3 w-3" /> Falhou
+              </span>
+            ) : m.status === "sending" ? (
+              <Clock className="h-3 w-3 opacity-70" />
+            ) : m.read_at ? (
               <CheckCheck className="h-3 w-3" />
             ) : m.delivered_at ? (
               <CheckCheck className="h-3 w-3 opacity-70" />
@@ -1956,16 +1975,36 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   // Rascunho guardado no navegador: se a tela recarregar ou travar, o texto não se perde.
-  const draftKey = `wa_draft_${cfg.sector}`;
-  const [draft, setDraft] = useState(() => {
-    try { return sessionStorage.getItem(draftKey) || ""; } catch { return ""; }
+  // O rascunho é POR CONVERSA: o texto digitado para um cliente nunca vai para outro ao trocar de conversa.
+  const draftsKey = `wa_drafts_${cfg.sector}`;
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => {
+    try { return JSON.parse(sessionStorage.getItem(draftsKey) || "{}") || {}; } catch { return {}; }
   });
   useEffect(() => {
     const t = setTimeout(() => {
-      try { draft ? sessionStorage.setItem(draftKey, draft) : sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+      try {
+        Object.keys(drafts).length ? sessionStorage.setItem(draftsKey, JSON.stringify(drafts)) : sessionStorage.removeItem(draftsKey);
+      } catch { /* ignore */ }
     }, 300);
     return () => clearTimeout(t);
-  }, [draft, draftKey]);
+  }, [drafts, draftsKey]);
+  const draft = activeId ? drafts[activeId] ?? "" : "";
+  const setDraft = (v: string) => {
+    if (!activeId) return;
+    setDrafts((d) => {
+      const n = { ...d };
+      if (v) n[activeId] = v; else delete n[activeId];
+      return n;
+    });
+  };
+  /** Limpa o rascunho da conversa só se o texto ainda for o que foi enviado (não apaga o que o usuário digitou depois). */
+  const clearDraftIf = (convId: string, sentText: string) =>
+    setDrafts((d) => {
+      if (d[convId] === undefined || d[convId].trim() !== sentText.trim()) return d;
+      const n = { ...d };
+      delete n[convId];
+      return n;
+    });
   const send = useSendMessage();
   const [forwarding, setForwarding] = useState<WMessage | null>(null);
   // Conversas lidas no celular deixam de aparecer como não lidas aqui.
@@ -1992,17 +2031,21 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const convs = useMemo(() => {
     const list = allConvs as Array<WConversation & { sector?: string | null }>;
     const q = search.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, "");
     if (!q) return list;
     return list.filter(
       (c) =>
         (c.contact_name || "").toLowerCase().includes(q) ||
-        (c.contact_phone || "").toLowerCase().includes(q),
+        (c.contact_phone || "").toLowerCase().includes(q) ||
+        String((c as any).canonical_chat_id || "").toLowerCase().includes(q) ||
+        (qDigits.length >= 3 && String(c.contact_phone || "").replace(/\D/g, "").includes(qDigits)),
     );
   }, [allConvs, search]);
 
+  // A conversa aberta NÃO depende do filtro da busca (digitar na busca não pode "fechar" a conversa).
   const active = useMemo(
-    () => convs.find((c) => c.id === activeId) || null,
-    [convs, activeId],
+    () => (allConvs as WConversation[]).find((c) => c.id === activeId) || null,
+    [allConvs, activeId],
   );
 
   const { data: messages = [] } = useMessages(activeId);
@@ -2042,6 +2085,11 @@ function Workspace({ extras }: { extras?: ReactNode }) {
         variant: "destructive",
       }),
   });
+
+  // Voltar para a lista libera a conversa: reabrir a mesma conversa volta a marcar como lida.
+  useEffect(() => {
+    if (!activeId) lastOpenedConversationRef.current = null;
+  }, [activeId]);
 
   // Ao abrir conversa: zera badge instantâneo + busca mensagens/perfil novos sem reload.
   useEffect(() => {
@@ -2162,6 +2210,8 @@ function Workspace({ extras }: { extras?: ReactNode }) {
 
   const handleSend = () => {
     if (!active || !draft.trim() || send.isPending) return;
+    const convId = active.id;
+    const sent = draft.trim();
     send.mutate(
       {
         conversationId: active.id,
@@ -2171,7 +2221,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
         sector: cfg.sector,
       },
       {
-        onSuccess: () => setDraft(""),
+        onSuccess: () => clearDraftIf(convId, sent),
       },
     );
   };
@@ -2181,6 +2231,8 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
+  const recordingConvIdRef = useRef<string | null>(null);
+  const discardRecordingRef = useRef(false);
 
   const blobToBase64 = (blob: Blob) =>
     new Promise<string>((resolve, reject) => {
@@ -2213,9 +2265,10 @@ function Workspace({ extras }: { extras?: ReactNode }) {
       const file = files[i];
       try {
         const base64 = await blobToBase64(file);
-        let messageType: "image" | "video" | "document" = "document";
+        let messageType: "image" | "video" | "audio" | "document" = "document";
         if (file.type.startsWith("image/")) messageType = "image";
         else if (file.type.startsWith("video/")) messageType = "video";
+        else if (file.type.startsWith("audio/")) messageType = "audio";
         await send.mutateAsync({
           conversationId: active.id,
           phone: active.contact_phone,
@@ -2226,7 +2279,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
           fileName: file.name,
           sector: cfg.sector,
         });
-        if (i === 0 && caption) setDraft("");
+        if (i === 0 && caption) clearDraftIf(active.id, caption);
       } catch {
         failed++;
       }
@@ -2246,21 +2299,25 @@ function Workspace({ extras }: { extras?: ReactNode }) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mr = new MediaRecorder(stream);
       audioChunksRef.current = [];
+      discardRecordingRef.current = false;
       mr.ondataavailable = (ev) => {
         if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
+      const convDoAudio = active;
+      recordingConvIdRef.current = convDoAudio.id;
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        if (discardRecordingRef.current) { discardRecordingRef.current = false; return; }
+        const blob = new Blob(audioChunksRef.current, { type: mr.mimeType || "audio/webm" });
         if (blob.size < 1024) {
           toast({ title: "Áudio vazio", description: "Grave novamente.", variant: "destructive" });
           return;
         }
         const base64 = await blobToBase64(blob);
         send.mutate({
-          conversationId: active.id,
-          phone: active.contact_phone,
-          lid: active.contact_lid,
+          conversationId: convDoAudio.id,
+          phone: convDoAudio.contact_phone,
+          lid: convDoAudio.contact_lid,
           content: "",
           messageType: "audio",
           fileBase64: base64,
@@ -2278,8 +2335,22 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const stopRecording = () => {
     mediaRecorderRef.current?.stop();
     mediaRecorderRef.current = null;
+    recordingConvIdRef.current = null;
     setRecording(false);
   };
+  // Trocar de conversa (ou sair da tela) durante a gravação descarta o áudio e libera o microfone.
+  useEffect(() => {
+    if (recording && recordingConvIdRef.current && recordingConvIdRef.current !== activeId) {
+      discardRecordingRef.current = true;
+      stopRecording();
+      toast({ title: "Gravação cancelada", description: "Você trocou de conversa durante a gravação." });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
+  useEffect(() => () => {
+    discardRecordingRef.current = true;
+    try { mediaRecorderRef.current?.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+  }, []);
 
 
   // Status leve para o cabeçalho premium
@@ -2663,7 +2734,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                         fileBase64: base64,
                         fileName: file.name || "imagem.png",
                         sector: cfg.sector,
-                      }, { onSuccess: () => setDraft("") });
+                      }, { onSuccess: () => clearDraftIf(active.id, draft) });
                     })();
                   }}
                   placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}

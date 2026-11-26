@@ -167,7 +167,9 @@ function detectEventType(payload: any): string {
   if (
     payload.type === "ReceivedCallback" &&
     hasMessageContent &&
-    payload.phone !== "status@broadcast"
+    payload.phone !== "status@broadcast" &&
+    !/@newsletter|@broadcast/i.test(String(payload.phone || "")) &&
+    payload.broadcast !== true
   )
     return "message";
   if (
@@ -531,6 +533,9 @@ serve(async (req) => {
           .eq("user_id", userId)
           .eq("sector", sector)
           .eq("contact_lid", lidDigits)
+          .is("merged_into_id", null)
+          .order("created_at", { ascending: true })
+          .limit(1)
           .maybeSingle();
         if (data) lidResolvedConv = data;
 
@@ -559,6 +564,9 @@ serve(async (req) => {
               .eq("user_id", userId)
               .eq("sector", sector)
               .eq("contact_phone", resolvedPhone)
+              .is("merged_into_id", null)
+              .order("created_at", { ascending: true })
+              .limit(1)
               .maybeSingle();
             if (byPhone) {
               lidResolvedConv = byPhone;
@@ -632,7 +640,7 @@ serve(async (req) => {
       // não lidas nem mover a conversa para o topo.
       if (messageId) {
         const { data: dup } = await supabase
-          .from("whatsapp_messages").select("id").eq("zapi_message_id", messageId).maybeSingle();
+          .from("whatsapp_messages").select("id").eq("zapi_message_id", messageId).eq("sector", sector).limit(1).maybeSingle();
         if (dup) {
           await finishLog("duplicate");
           return new Response(JSON.stringify({ ok: true, skipped: "duplicate" }), {
@@ -686,12 +694,27 @@ serve(async (req) => {
         };
         if (sector === "comercial") newConversationPayload.ai_disabled = false;
 
-        const { data: newConv } = await supabase
+        const { data: newConv, error: convInsertError } = await supabase
           .from("whatsapp_conversations")
           .insert(newConversationPayload)
           .select("id, ai_disabled, sector")
           .single();
         conv = newConv;
+        if (convInsertError) {
+          console.error("[zapi-multi-webhook] conversation insert failed", convInsertError.code, convInsertError.message);
+          if (convInsertError.code === "23505") {
+            // Corrida: outra entrega criou a conversa no mesmo instante. Reaproveita a existente.
+            const { data: again } = await supabase
+              .from("whatsapp_conversations")
+              .select("id, ai_disabled, sector")
+              .eq("sector", sector)
+              .eq(isGroup ? "group_id" : "contact_phone", isGroup ? rawPhone : (newConversationPayload.contact_phone as string))
+              .is("merged_into_id", null)
+              .order("created_at", { ascending: true })
+              .limit(1);
+            conv = again?.[0] || null;
+          }
+        }
         console.log(
           `[zapi-multi-webhook] created conversation=${conv?.id} sector=${sector}`,
         );
@@ -739,9 +762,12 @@ serve(async (req) => {
       }
 
       if (!conv?.id) {
+        // Erro (não 200): a Z-API reenvia o evento; a deduplicação por messageId torna o reenvio seguro.
+        await finishLog("conv_insert_failed");
         return new Response(
           JSON.stringify({ ok: false, error: "Failed to create conversation" }),
           {
+            status: 500,
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           },
         );
@@ -753,6 +779,8 @@ serve(async (req) => {
           .from("whatsapp_messages")
           .select("id")
           .eq("zapi_message_id", messageId)
+          .eq("sector", sector)
+          .limit(1)
           .maybeSingle();
         if (existing) {
           await finishLog("duplicate");
@@ -797,6 +825,19 @@ serve(async (req) => {
           `[zapi-multi-webhook] message insert failed id=${messageId || "none"} sector=${sector}`,
           insertMessageError,
         );
+        if (insertMessageError.code === "23505") {
+          // Já existe (reentrega ou eco): não é perda.
+          await finishLog("duplicate");
+          return new Response(JSON.stringify({ ok: true, skipped: "duplicate" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        // Falha real ao gravar: responde 500 para a Z-API reenviar em vez de perder a mensagem.
+        await finishLog("insert_failed");
+        return new Response(JSON.stringify({ ok: false, error: "message_insert_failed" }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
 
       if (!isGroup && (senderName || profilePicUrl)) {

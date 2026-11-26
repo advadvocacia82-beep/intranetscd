@@ -193,6 +193,7 @@ function WebhookTab() {
     const { data } = await supabase
       .from("whatsapp_webhook_logs" as any)
       .select("*")
+      .eq("sector", "atendimento") // só eventos desta conta (antes misturava o Comercial)
       .order("received_at", { ascending: false })
       .limit(20);
     setWebhookLogs(data || []);
@@ -246,6 +247,7 @@ function WebhookTab() {
       const { data, error } = await supabase
         .from("whatsapp_webhook_logs" as any)
         .select("received_at, event_type")
+        .eq("sector", "atendimento")
         .order("received_at", { ascending: false })
         .limit(1);
       if (error) throw error;
@@ -282,7 +284,7 @@ function WebhookTab() {
     if (!user) return;
     const ch = supabase
       .channel("webhook_logs_tab")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "whatsapp_webhook_logs" }, () => {
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "whatsapp_webhook_logs", filter: "sector=eq.atendimento" }, () => {
         fetchLogs();
       })
       .subscribe();
@@ -958,18 +960,14 @@ export default function ConfiguracoesTab() {
           <TabsTrigger value="instancias"><Server size={13} className="mr-1" />Instâncias</TabsTrigger>
           <TabsTrigger value="status"><Activity size={13} className="mr-1" />Status</TabsTrigger>
           <TabsTrigger value="webhook"><Webhook size={13} className="mr-1" />Webhook</TabsTrigger>
-          <TabsTrigger value="geral">Geral</TabsTrigger>
           <TabsTrigger value="identificacao">Identificação</TabsTrigger>
-          <TabsTrigger value="avancado">Avançado</TabsTrigger>
           <TabsTrigger value="respostas">Respostas Rápidas</TabsTrigger>
           <TabsTrigger value="templates">Templates</TabsTrigger>
           <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
         </TabsList>
         <TabsContent value="instancias"><InstanciasTab /></TabsContent>
         <TabsContent value="status"><StatusPanel /></TabsContent>
-        <TabsContent value="geral"><GeralTab /></TabsContent>
         <TabsContent value="identificacao"><IdentificacaoColaboradorCard sector="atendimento" /></TabsContent>
-        <TabsContent value="avancado"><AvancadoTab /></TabsContent>
         <TabsContent value="webhook"><WebhookTab /></TabsContent>
         <TabsContent value="respostas"><RespostasRapidasTab /></TabsContent>
         <TabsContent value="templates"><TemplatesTab /></TabsContent>

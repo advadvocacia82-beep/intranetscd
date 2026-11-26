@@ -30,8 +30,9 @@ export default function ComercialWhatsAppConfiguracoes() {
     const { data, error } = await supabase
       .from("whatsapp_human_config")
       .select("*")
-      .eq("active", true)
-      .maybeSingle();
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(); // sem filtrar active: desativar não pode fazer a configuração "sumir" da tela
     if (error) console.error(error);
     if (data) {
       setId(data.id);
@@ -62,7 +63,8 @@ export default function ComercialWhatsAppConfiguracoes() {
         if (error) throw error;
       } else {
         // Garante unicidade: desativa outros antes
-        await supabase.from("whatsapp_human_config").update({ active: false }).eq("active", true);
+        const { error: offErr } = await supabase.from("whatsapp_human_config").update({ active: false }).eq("active", true);
+        if (offErr) throw offErr;
         const { error } = await supabase
           .from("whatsapp_human_config")
           .insert({ phone_number: normalized, label, active: true });

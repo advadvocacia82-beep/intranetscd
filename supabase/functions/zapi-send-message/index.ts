@@ -43,7 +43,22 @@ serve(async (req) => {
     const body = await req.json();
 
     // ─── Roteamento por sector (FASE 5 v2) ────────────────────────────────────
-    const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
+    let sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
+    // Quando a mensagem pertence a uma conversa, a conta (setor) é a DA CONVERSA — nunca a do pedido:
+    // chamadas antigas/internas sem "sector" mandavam conversa do Comercial pelo número do Escritório.
+    if (body?.conversationId) {
+      const { data: convSetor } = await supabase
+        .from("whatsapp_conversations")
+        .select("sector")
+        .eq("id", body.conversationId)
+        .maybeSingle();
+      if (convSetor?.sector === "comercial" || convSetor?.sector === "atendimento") {
+        if (sectorRaw !== convSetor.sector) {
+          console.warn(`[zapi-send-message] sector do pedido (${sectorRaw}) difere da conversa (${convSetor.sector}); usando o da conversa`);
+        }
+        sectorRaw = convSetor.sector;
+      }
+    }
     const sector: "atendimento" | "comercial" =
       birthdayMessageSector(body?.birthdayLog, sectorRaw);
 
@@ -346,7 +361,8 @@ serve(async (req) => {
           }
           return { ok: false, data, endpoint, body, latency: Date.now() - started, http: res.status };
         } catch (e: any) {
-          lastData = { error: String(e?.message || e) };
+          // A URL da Z-API contém o token: nunca devolver/gravar o erro cru.
+          lastData = { error: String(e?.message || e).replace(/\/token\/[^/\s)"']+/g, "/token/***") };
           console.error(`[zapi] ${endpoint} erro rede tentativa ${attempt}:`, lastData.error);
           if (attempt < maxAttempts) {
             await new Promise((r) => setTimeout(r, 1500 * attempt));
@@ -742,7 +758,7 @@ serve(async (req) => {
     });
   } catch (error) {
     console.error("Send message error:", error);
-    return new Response(JSON.stringify({ error: String(error) }), {
+    return new Response(JSON.stringify({ error: String(error).replace(/\/token\/[^/\s)"']+/g, "/token/***") }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

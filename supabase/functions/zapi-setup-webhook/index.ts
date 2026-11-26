@@ -34,8 +34,11 @@ function maskUrl(u: string | null | undefined): string | null {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  try { await requireApprovedUser(req); }
+  let ctx: Awaited<ReturnType<typeof requireApprovedUser>>;
+  try { ctx = await requireApprovedUser(req); }
   catch (resp) { if (resp instanceof Response) return resp; throw resp; }
+  // Reconfigura os callbacks da instância: só administrador.
+  if (!ctx.isAdmin) return new Response(JSON.stringify({ error: "Forbidden: apenas administradores" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   try {
     const body = await req.json().catch(() => ({}));

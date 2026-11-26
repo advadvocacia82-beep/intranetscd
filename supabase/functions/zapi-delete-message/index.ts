@@ -35,7 +35,7 @@ serve(async (req) => {
     const rawZapiId = String(body?.zapiMessageId || "").trim();
     const rawPhone = String(body?.phone || "").trim();
     const sectorRaw = (body?.sector || "atendimento").toString().toLowerCase();
-    const sector = sectorRaw === "comercial" ? "comercial" : "atendimento";
+    let sector: "comercial" | "atendimento" = sectorRaw === "comercial" ? "comercial" : "atendimento";
 
     if (!messageId && !(rawZapiId && rawPhone)) {
       return json({ error: "messageId obrigatório" }, 400);
@@ -60,10 +60,15 @@ serve(async (req) => {
       msg = data as typeof msg;
       const { data: c } = await supabase
         .from("whatsapp_conversations")
-        .select("contact_phone")
+        .select("contact_phone, sector")
         .eq("id", (data as Record<string, string>).conversation_id)
         .maybeSingle();
-      if (c) conv = c as { contact_phone: string };
+      if (c) {
+        conv = { contact_phone: (c as { contact_phone: string }).contact_phone };
+        // A conta é a da conversa da mensagem, não a do pedido (evita apagar pela instância errada).
+        const cs = (c as { sector?: string }).sector;
+        if (cs === "comercial" || cs === "atendimento") sector = cs;
+      }
     } else {
       msg = { id: null, zapi_message_id: rawZapiId, channel_message_id: null, is_from_contact: false };
     }
@@ -106,7 +111,7 @@ serve(async (req) => {
               break outer;
             }
           } catch (e) {
-            attempts.push({ phone, owner, error: String(e) });
+            attempts.push({ phone, owner, error: String(e).replace(/\/token\/[^/\s)"']+/g, "/token/***") });
             console.error("[zapi-delete-message] falha Z-API", e);
           }
         }
@@ -134,6 +139,6 @@ serve(async (req) => {
     return json({ ok: true, deleted_for_everyone: true, attempts });
   } catch (e) {
     console.error("[zapi-delete-message]", e);
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    return json({ error: (e instanceof Error ? e.message : String(e)).replace(/\/token\/[^/\s)"']+/g, "/token/***") }, 500);
   }
 });

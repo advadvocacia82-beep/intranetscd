@@ -36,7 +36,7 @@ export function useInternalNotes(conversationId: string | null) {
   useEffect(() => {
     if (!conversationId || !user) return;
     const ch = supabase
-      .channel(`wa_notes_${conversationId}`)
+      .channel(`wa_notes_${conversationId}_${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         {

@@ -5,9 +5,11 @@ import { Fragment, type ReactNode } from "react";
  * ```mono```) em vez de mostrar os asteriscos na tela.
  */
 const PADROES: Array<{ re: RegExp; render: (inner: ReactNode, key: string) => ReactNode }> = [
-  { re: /\*([^*\n]+)\*/, render: (i, k) => <strong key={k}>{i}</strong> },
-  { re: /_([^_\n]+)_/, render: (i, k) => <em key={k}>{i}</em> },
-  { re: /~([^~\n]+)~/, render: (i, k) => <s key={k}>{i}</s> },
+  // Como no WhatsApp: o marcador precisa estar colado ao texto e fora de palavra/URL
+  // (assim "arquivo_final_v2.pdf", links com "_" e "2 * 3 * 4" não são formatados por engano).
+  { re: /(?<![\w*])\*(?=\S)([^*\n]*[^*\s])\*(?![\w*])/, render: (i, k) => <strong key={k}>{i}</strong> },
+  { re: /(?<![\w/_])_(?=\S)([^_\n]*[^_\s])_(?![\w])/, render: (i, k) => <em key={k}>{i}</em> },
+  { re: /(?<![\w~])~(?=\S)([^~\n]*[^~\s])~(?![\w~])/, render: (i, k) => <s key={k}>{i}</s> },
   { re: /```([^`]+)```/, render: (i, k) => <code key={k} className="font-mono text-[0.95em]">{i}</code> },
 ];
 

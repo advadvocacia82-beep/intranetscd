@@ -8,7 +8,10 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  try { await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
+  let ctx: Awaited<ReturnType<typeof requireApprovedUser>>;
+  try { ctx = await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
+  // O probe faz PUT em vários endpoints da instância: só administrador.
+  if (!ctx.isAdmin) return new Response(JSON.stringify({ error: "Forbidden: apenas administradores" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
   const INSTANCE = Deno.env.get("ZAPI_INSTANCE_ID")!;
   const TOKEN = Deno.env.get("ZAPI_TOKEN")!;

@@ -37,7 +37,9 @@ serve(async (req) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${Deno.env.get("SUPABASE_ANON_KEY")}`,
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            // Sem este header a chamada interna recebia 401 e o agendamento não era enviado.
+            "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
           },
           body: JSON.stringify({
             phone: conv?.contact_phone,

@@ -26,8 +26,9 @@ function json(body: unknown, status = 200) {
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  let ctx: Awaited<ReturnType<typeof requireApprovedUser>>;
   try {
-    await requireApprovedUser(req);
+    ctx = await requireApprovedUser(req);
   } catch (resp) {
     if (resp instanceof Response) return resp;
     throw resp;
@@ -57,6 +58,8 @@ serve(async (req) => {
 
   try {
     if (action === "disconnect") {
+      // Desconectar derruba o WhatsApp da conta: só administrador.
+      if (!ctx.isAdmin) return new Response(JSON.stringify({ error: "Forbidden: apenas administradores" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
       const r = await zapiCall(creds, "/disconnect");
       return json({ ok: r.ok, sector, status: "disconnected", raw: r.data });
     }

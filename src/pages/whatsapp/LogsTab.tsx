@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,9 @@ export default function LogsTab() {
 
   const clearLogs = async () => {
     if (!user?.id) return;
-    await supabase.from("agent_logs").delete().eq("user_id", user.id);
+    const { error } = await supabase.from("agent_logs").delete().eq("user_id", user.id);
+    // Sem permissão de exclusão o banco recusa sem exceção: não esvaziar a tela fingindo que apagou.
+    if (error) { toast.error(`Não foi possível limpar os logs: ${error.message}`); return; }
     setLogs([]);
   };
 

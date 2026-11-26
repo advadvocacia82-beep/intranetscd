@@ -39,12 +39,14 @@ export default function AnalyticsTab() {
       const baseFilter = supabase
         .from("whatsapp_messages")
         .select("*", { count: "exact", head: true })
+        .eq("sector", "atendimento") // só a conta do Escritório (antes somava também o Comercial)
         .eq("is_from_contact", false);
       const [{ count: total }, { count: aiResponded }] = await Promise.all([
         baseFilter,
         supabase
           .from("whatsapp_messages")
           .select("*", { count: "exact", head: true })
+          .eq("sector", "atendimento")
           .eq("is_from_contact", false)
           .eq("is_ai_response", true),
       ]);
@@ -82,7 +84,7 @@ export default function AnalyticsTab() {
         <KpiCard title="Total de Conversas" value={allConvs.length} icon={MessageCircle} />
         <KpiCard title="Ativas (30 dias)" value={recentConvs.length} icon={TrendingUp} description="Com mensagem recente" />
         <KpiCard title="WhatsApp" value={waConvs.length} icon={MessageCircle} />
-        <KpiCard title="Taxa de Resposta IA" value={`${aiRate}%`} icon={Bot} description={`${aiStats?.aiResponded || 0} de ${aiStats?.total || 0} mensagens`} />
+        <KpiCard title="Mensagens enviadas pela IA" value={`${aiRate}%`} icon={Bot} description={`${aiStats?.aiResponded || 0} de ${aiStats?.total || 0} mensagens`} />
       </div>
       <Card>
         <CardHeader><CardTitle className="text-sm">Conversas por Dia (30 dias)</CardTitle></CardHeader>

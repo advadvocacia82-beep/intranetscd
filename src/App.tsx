@@ -230,6 +230,7 @@ import Seguranca from "@/pages/Seguranca";
 import LgpdAdmin from "@/pages/admin/LgpdAdmin";
 import Configuracoes from "@/pages/Configuracoes";
 import Autenticador from "@/pages/Autenticador";
+import ComercialRoute from "@/components/auth/ComercialRoute";
 import WhatsAppEscritorio from "@/pages/whatsapp/WhatsAppEscritorio";
 import DiagnosticoZapi from "@/pages/whatsapp/Diagnostico";
 import GoogleCallback from "@/pages/auth/GoogleCallback";
@@ -434,14 +435,16 @@ const App = () => (
                 <Route path="/crm/agentes-ia" element={<AgentesCrmIA />} />
 
                 {/* Comercial */}
-                <Route path="/comercial" element={<Navigate to="/comercial/whatsapp" replace />} />
-                <Route path="/comercial/whatsapp" element={<ComercialWhatsApp />} />
-                <Route path="/comercial/whatsapp/configuracoes" element={<ComercialWhatsAppConfiguracoes />} />
-                <Route path="/comercial/crm" element={<ComercialCrmPipeline />} />
-                <Route path="/comercial/agenda" element={<AgendaCalendario />} />
-                <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
-                <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
-                <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
+                <Route element={<ComercialRoute />}>
+                  <Route path="/comercial" element={<Navigate to="/comercial/whatsapp" replace />} />
+                  <Route path="/comercial/whatsapp" element={<ComercialWhatsApp />} />
+                  <Route path="/comercial/whatsapp/configuracoes" element={<ComercialWhatsAppConfiguracoes />} />
+                  <Route path="/comercial/crm" element={<ComercialCrmPipeline />} />
+                  <Route path="/comercial/agenda" element={<AgendaCalendario />} />
+                  <Route path="/comercial/automacoes" element={<ComercialAutomacoes />} />
+                  <Route path="/comercial/pipeline" element={<ComercialPipeline />} />
+                  <Route path="/comercial/dashboard" element={<ComercialDashboard />} />
+                </Route>
 
                 {/* Gestão */}
                 <Route path="/gestao/produtividade" element={<RelatoriosProdutividade />} />

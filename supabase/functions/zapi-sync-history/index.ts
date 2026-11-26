@@ -279,10 +279,26 @@ serve(async (req) => {
             };
           }).filter(Boolean);
           if (rows.length) {
-            const { data, error } = await cloud.from("whatsapp_messages")
-              .upsert(rows, { onConflict: "zapi_message_id", ignoreDuplicates: true }).select("id");
-            if (error) errors.push({ chat_id: rawChatId, error: error.message });
-            else messagesImported += data?.length || 0;
+            // O índice único de zapi_message_id é PARCIAL, então o upsert (ON CONFLICT) era recusado pelo Postgres
+            // e nenhuma mensagem era importada. Aqui: descobre as já existentes (nesta conta) e insere só as novas.
+            const ids = rows.map((r: any) => r.zapi_message_id).filter(Boolean);
+            const { data: jaExistem, error: exErr } = await cloud.from("whatsapp_messages")
+              .select("zapi_message_id").eq("sector", sector).in("zapi_message_id", ids);
+            if (exErr) { errors.push({ chat_id: rawChatId, error: exErr.message }); continue; }
+            const existentes = new Set((jaExistem || []).map((r: any) => r.zapi_message_id));
+            const novas = rows.filter((r: any) => !r.zapi_message_id || !existentes.has(r.zapi_message_id));
+            if (novas.length) {
+              const { data, error } = await cloud.from("whatsapp_messages").insert(novas).select("id");
+              if (error && error.code === "23505") {
+                // Corrida com o webhook: insere uma a uma, ignorando as que já entraram.
+                for (const r of novas) {
+                  const { error: e1 } = await cloud.from("whatsapp_messages").insert(r);
+                  if (!e1) messagesImported += 1;
+                  else if (e1.code !== "23505") errors.push({ chat_id: rawChatId, error: e1.message });
+                }
+              } else if (error) errors.push({ chat_id: rawChatId, error: error.message });
+              else messagesImported += data?.length || 0;
+            }
           }
           if (messages.length < 200) break;
         }
