@@ -13,6 +13,7 @@ import {
   addMonths, eachMonthOfInterval, endOfMonth, format, parseISO, startOfMonth,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { isRepasseDespesa, isRepasseReceita } from "@/lib/faturamentoPeriodos";
 
 export type FinRow = {
   id: string | null;
@@ -27,6 +28,13 @@ export type FinRow = {
   origem: string | null;
   fonte: string | null;
   centro_custo_id: string | null;
+  // Campos extras da view (usados para tirar duplicidade e separar repasse de cliente)
+  asaas_charge_id?: string | null;
+  advbox_transaction_id?: string | null;
+  reembolsavel?: boolean | null;
+  reembolsado_em?: string | null;
+  subtipo_despesa?: string | null;
+  subtipo_receita?: string | null;
 };
 
 export type Periodo = "mes" | "3m" | "6m" | "12m" | "custom";
@@ -59,7 +67,7 @@ export const normalize = (s: string | null | undefined) =>
 /** Busca paginada da view unificada + mapa id→nome do centro de custo. */
 export async function fetchUnifiedAll(): Promise<{ rows: FinRow[]; centrosMap: Record<string, string> }> {
   const cols =
-    "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,fonte,centro_custo_id";
+    "id,tipo,valor,data_vencimento,data_pagamento,status,categoria,cliente_nome,descricao,origem,fonte,centro_custo_id,asaas_charge_id,advbox_transaction_id,reembolsavel,reembolsado_em,subtipo_despesa,subtipo_receita";
   const all: FinRow[] = [];
   const pageSize = 1000;
   for (let from = 0; from < 100000; from += pageSize) {
@@ -145,6 +153,8 @@ export function aggregateByCliente(
         else agg.aReceber += v;
       }
     } else if (r.tipo === "despesa") {
+      // Repasse de cliente (reembolsável) não é despesa do escritório.
+      if (isRepasseDespesa(r)) continue;
       // Aloca despesa ao cliente se o centro_custo == cliente_nome
       const ccNome = (r.centro_custo_id && centrosMap[r.centro_custo_id]) || "";
       const refDate = ref || "";
@@ -236,6 +246,10 @@ export type DREConsolidado = {
   margem: number;
   saldoAcumulado: number;
   evolucaoMensal: DREMes[];
+  /** Despesas pagas adiantadas para clientes (reembolsáveis): fora das despesas do escritório. */
+  repasseDespesaTotal: number;
+  /** Reembolsos recebidos de clientes: fora do faturamento. */
+  repasseReceitaTotal: number;
 };
 
 /**
@@ -255,7 +269,7 @@ export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DR
       receita: 0, despesa: 0, lucro: 0,
     });
   }
-  let receitaTotal = 0, despesaTotal = 0;
+  let receitaTotal = 0, despesaTotal = 0, repasseDespesaTotal = 0, repasseReceitaTotal = 0;
   for (const r of rows) {
     if (isCancel(r.status)) continue;
     const v = Math.abs(Number(r.valor || 0));
@@ -263,11 +277,14 @@ export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DR
     if (r.tipo === "receita") {
       if (!isPago(r.status) || !r.data_pagamento) continue;
       if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      if (isRepasseReceita(r)) { repasseReceitaTotal += v; continue; }
       receitaTotal += v;
       const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.receita += v;
     } else if (r.tipo === "despesa") {
       if (!r.data_pagamento) continue;
       if (r.data_pagamento < startStr || r.data_pagamento > endStr) continue;
+      // Repasse a cliente (despesa reembolsável) NÃO é custo do escritório.
+      if (isRepasseDespesa(r)) { repasseDespesaTotal += v; continue; }
       despesaTotal += v;
       const b = buckets.get(r.data_pagamento.slice(0, 7)); if (b) b.despesa += v;
     }
@@ -279,6 +296,8 @@ export function computeDRE(rows: FinRow[], opts: { start: Date; end: Date }): DR
     receitaTotal, despesaTotal, lucroLiquido, margem,
     saldoAcumulado: lucroLiquido,
     evolucaoMensal: Array.from(buckets.values()),
+    repasseDespesaTotal,
+    repasseReceitaTotal,
   };
 }
 

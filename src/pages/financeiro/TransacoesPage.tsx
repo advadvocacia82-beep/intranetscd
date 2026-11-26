@@ -3,6 +3,7 @@
  * Tela única com 5 sub-abas: Recebidos / Pendentes / Despesas pagas / Despesas pendentes / Boletos do mês.
  * Reaproveita fin_view_unificada + asaas_charges (mesma lógica de AdvboxTransacoes).
  */
+import { isRepasseDespesa } from "@/lib/faturamentoPeriodos";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -611,8 +612,17 @@ export default function TransacoesPage() {
     const totalRecebido = recebidos.reduce((s, t) => s + t.valor, 0);
     const totalPendenteMes = pendentesMes.reduce((s, t) => s + t.valor, 0);
     const totalPendenteHist = pendentesHist.reduce((s, t) => s + t.valor, 0);
-    const totalDespesasPagas = despesasPagas.reduce((s, t) => s + t.valor, 0);
-    const totalDespesasPendentes = despesasPendentesMes.reduce((s, t) => s + t.valor, 0);
+    // Despesa reembolsável pelo cliente é REPASSE (dinheiro do cliente), não despesa do escritório.
+    const ehRepasse = (t: any) =>
+      isRepasseDespesa({
+        tipo: "despesa",
+        reembolsavel: t.raw?.reembolsavel,
+        subtipo_despesa: t.raw?.subtipo_despesa,
+        categoria: t.raw?.categoria,
+      } as any);
+    const totalDespesasPagas = despesasPagas.filter((t) => !ehRepasse(t)).reduce((s, t) => s + t.valor, 0);
+    const totalRepassePagas = despesasPagas.filter(ehRepasse).reduce((s, t) => s + t.valor, 0);
+    const totalDespesasPendentes = despesasPendentesMes.filter((t) => !ehRepasse(t)).reduce((s, t) => s + t.valor, 0);
     const vencidas = despesasPendentesMes.filter((t) => t.status === "atrasado");
     const totalVencidas = vencidas.reduce((s, t) => s + t.valor, 0);
     return {
@@ -620,6 +630,7 @@ export default function TransacoesPage() {
       totalPendenteMes,
       totalPendenteHist,
       totalDespesasPagas,
+      totalRepassePagas,
       qtdDespesasPagas: despesasPagas.length,
       totalDespesasPendentes,
       qtdDespesasPendentes: despesasPendentesMes.length,
@@ -928,6 +939,11 @@ export default function TransacoesPage() {
         <KpiCard icon={TrendingDown} label="Despesas pagas" value={fmt(kpi.totalDespesasPagas)} tone="red" />
         <KpiCard icon={AlertCircle} label="Despesas pendentes" value={fmt(kpi.totalDespesasPendentes)} tone="orange" />
       </div>
+      {kpi.totalRepassePagas > 0 && (
+        <p className="-mt-2 mb-4 text-xs text-muted-foreground">
+          Repasse a clientes (despesas reembolsáveis): <strong>{fmt(kpi.totalRepassePagas)}</strong> — não entra em "Despesas pagas", pois é dinheiro do cliente.
+        </p>
+      )}
 
       {/* Períodos rápidos */}
       <div className="flex flex-wrap items-center gap-1.5 mb-3">

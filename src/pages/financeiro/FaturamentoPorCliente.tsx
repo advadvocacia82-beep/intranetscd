@@ -36,6 +36,7 @@ import {
   computeDRE, exportExcel, exportPDF, fetchUnifiedAll,
   fmtBRL, Periodo, PERIODO_LABEL, projetar6Meses, rangeFor,
 } from "@/lib/faturamentoCliente";
+import { dedupeFinRows, janelasFaturamento, repassesPendentes, resumirPeriodo } from "@/lib/faturamentoPeriodos";
 
 const fmtK = (v: number) =>
   Math.abs(v) >= 1000 ? `R$ ${(v / 1000).toFixed(1)}k` : `R$ ${v.toFixed(0)}`;
@@ -89,6 +90,9 @@ export default function FaturamentoPorCliente() {
     refetchOnMount: "always",
   });
 
+  // Mesma receita registrada em mais de uma origem (Asaas × ADVBox × importação) conta UMA vez.
+  const rows = useMemo(() => (data ? dedupeFinRows(data.rows) : []), [data]);
+
   const { start, end } = useMemo(
     () => {
       if (periodo === "ano" || periodo === "ano-anterior") {
@@ -106,23 +110,37 @@ export default function FaturamentoPorCliente() {
 
   const fatContratos = useMemo(() => {
     if (!data || !contratosData) return null;
-    return aggregateComContratos(data.rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start, end, search: busca });
-  }, [data, contratosData, start, end, busca]);
+    return aggregateComContratos(rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start, end, search: busca });
+  }, [data, rows, contratosData, start, end, busca]);
   const linhas = fatContratos?.linhas ?? [];
   const meses = useMemo(() => Array.from({ length: 12 }, (_, mes) => ({
     nome: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][mes],
-    kpis: data && contratosData ? aggregateComContratos(data.rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start: new Date(anoTabela, mes, 1), end: new Date(anoTabela, mes + 1, 0), search: busca }).kpis : { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 },
-  })), [data, contratosData, anoTabela, busca]);
+    kpis: data && contratosData ? aggregateComContratos(rows, data.centrosMap, contratosData.contratos, contratosData.vinculos, { start: new Date(anoTabela, mes, 1), end: new Date(anoTabela, mes + 1, 0), search: busca }).kpis : { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 },
+  })), [data, rows, contratosData, anoTabela, busca]);
   const totalMeses = meses.reduce((a,m) => ({ contratado: a.contratado + m.kpis.contratado, recebido: a.recebido + m.kpis.recebido, emAtraso: a.emAtraso + m.kpis.emAtraso }), { contratado: 0, recebido: 0, emAtraso: 0 });
-  const indefinidos = data && contratosData ? contarExitoIndefinido(contratosData.contratos.filter(c => (!busca || c.cliente_nome.toLowerCase().includes(busca.toLowerCase())) && c.data_contrato >= format(start, "yyyy-MM-dd") && c.data_contrato <= format(end, "yyyy-MM-dd")), data.rows, contratosData.vinculos) : 0;
+  const indefinidos = data && contratosData ? contarExitoIndefinido(contratosData.contratos.filter(c => (!busca || c.cliente_nome.toLowerCase().includes(busca.toLowerCase())) && c.data_contrato >= format(start, "yyyy-MM-dd") && c.data_contrato <= format(end, "yyyy-MM-dd")), rows, contratosData.vinculos) : 0;
 
-  const projecao = useMemo(() => (data ? projetar6Meses(data.rows) : []), [data]);
+  const projecao = useMemo(() => (data ? projetar6Meses(rows) : []), [data, rows]);
   const kpisC = fatContratos?.kpis ?? { contratado: 0, recebido: 0, saldo: 0, emAtraso: 0 };
   const kpis = useMemo(() => ({
     contratadoTotal: kpisC.contratado, recebidoTotal: kpisC.recebido,
     aReceber6m: kpisC.saldo, emAtrasoTotal: kpisC.emAtraso,
   }), [kpisC]);
-  const dre = useMemo(() => (data ? computeDRE(data.rows, { start, end }) : null), [data, start, end]);
+  const dre = useMemo(() => (data ? computeDRE(rows, { start, end }) : null), [data, rows, start, end]);
+
+  // Faturamento fixo: ano, últimos 3 e 6 meses (independe do período escolhido acima).
+  const janelas = useMemo(() => janelasFaturamento(todayISO()), []);
+  const resumosJanela = useMemo(
+    () => janelas.map((j) => ({ j, r: resumirPeriodo(rows, j.ini, j.fim) })),
+    [janelas, rows],
+  );
+  const pendRepasse = useMemo(() => repassesPendentes(rows), [rows]);
+  // Recebido sem cliente identificado entra no faturamento, mas não aparece na tabela por cliente.
+  const recebidoSemCliente = useMemo(() => {
+    if (!dre) return 0;
+    const porCliente = linhas.reduce((a, b) => a + b.recebido, 0);
+    return busca ? 0 : Math.max(0, Math.round((dre.receitaTotal - porCliente) * 100) / 100);
+  }, [dre, linhas, busca]);
 
   const periodoLabel = `${labels[periodo]} (${format(start, "dd/MM/yy")} → ${format(end, "dd/MM/yy")})`;
 
@@ -241,6 +259,46 @@ export default function FaturamentoPorCliente() {
         </div>
       ) : (
         <>
+          {/* Faturamento do escritório: ano / 3 meses / 6 meses (valores recebidos) */}
+          <Card className="rounded-2xl border-border/60 mb-4">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4" /> Faturamento do escritório
+                <Badge variant="outline" className="text-[10px] font-normal ml-1">recebido, sem repasses de clientes</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {resumosJanela.map(({ j, r }) => (
+                  <Card key={j.chave} className="rounded-2xl shadow-sm border-border/60">
+                    <CardContent className="p-4">
+                      <p className="text-xs text-muted-foreground">{j.titulo}</p>
+                      <p className="text-2xl font-bold tracking-tight mt-0.5 text-emerald-600 dark:text-emerald-400">{fmtBRL(r.receita)}</p>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        {j.ini.split("-").reverse().join("/")} a {j.fim.split("-").reverse().join("/")} · {r.qtdReceitas} recebimento(s)
+                      </p>
+                      <div className="mt-2 space-y-0.5 text-[11px]">
+                        <div className="flex justify-between"><span className="text-muted-foreground">Despesas do escritório</span><span className="font-medium">{fmtBRL(r.despesaEscritorio)}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Resultado</span><span className={cn("font-semibold", r.resultado >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>{fmtBRL(r.resultado)}</span></div>
+                        <div className="flex justify-between border-t pt-0.5 mt-0.5"><span className="text-muted-foreground">Repasse a clientes (fora do resultado)</span><span className="font-medium">{fmtBRL(r.repasseDespesa)}</span></div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Faturamento = valores <strong>efetivamente recebidos</strong> (pela data do pagamento), sem cancelados, sem cobranças repetidas entre Asaas/ADVBox
+                e sem reembolsos de clientes. Despesas marcadas como <strong>reembolsáveis pelo cliente</strong> são repasse: não entram nas despesas
+                nem no resultado do escritório.
+                {pendRepasse.qtd > 0 && (
+                  <span className="block mt-1">
+                    A receber de clientes (repasses ainda não reembolsados): <strong>{fmtBRL(pendRepasse.valor)}</strong> em {pendRepasse.qtd} despesa(s).
+                  </span>
+                )}
+              </p>
+            </CardContent>
+          </Card>
+
           {/* KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <KpiCard icon={Receipt} label="Total contratado" value={fmtBRL(kpisC.contratado)} tone="info" />
@@ -251,6 +309,11 @@ export default function FaturamentoPorCliente() {
           <p className="text-xs text-muted-foreground -mt-2 mb-4">
             Contratado = contratos cadastrados + receitas sem contrato. Pagamentos de um contrato abatem o saldo e não aumentam o valor contratado.
             <span className="block mt-1">{indefinidos} contrato(s) de êxito com valor a definir</span>
+            {recebidoSemCliente > 0 && (
+              <span className="block mt-1">
+                Há {fmtBRL(recebidoSemCliente)} recebidos no período sem cliente identificado: entram no faturamento do escritório e na Receita Total do DRE, mas não aparecem na tabela por cliente.
+              </span>
+            )}
           </p>
 
           {/* DRE Consolidado */}
@@ -265,11 +328,17 @@ export default function FaturamentoPorCliente() {
               <CardContent className="pt-0 space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                   <KpiCard icon={TrendingUp} label="Receita Total" value={fmtBRL(dre.receitaTotal)} tone="positive" />
-                  <KpiCard icon={TrendingDown} label="Despesas Totais" value={fmtBRL(dre.despesaTotal)} tone="negative" />
+                  <KpiCard icon={TrendingDown} label="Despesas do escritório" value={fmtBRL(dre.despesaTotal)} tone="negative" />
                   <KpiCard icon={Wallet} label="Lucro Líquido" value={fmtBRL(dre.lucroLiquido)} tone={dre.lucroLiquido >= 0 ? "positive" : "negative"} />
                   <KpiCard icon={Percent} label="Margem" value={`${dre.margem.toFixed(1)}%`} tone={dre.margem >= 0 ? "info" : "negative"} />
                   <KpiCard icon={PiggyBank} label="Saldo Acumulado" value={fmtBRL(dre.saldoAcumulado)} tone={dre.saldoAcumulado >= 0 ? "positive" : "negative"} />
                 </div>
+                {(dre.repasseDespesaTotal > 0 || dre.repasseReceitaTotal > 0) && (
+                  <p className="text-xs text-muted-foreground">
+                    Fora do resultado (repasse de clientes): despesas adiantadas <strong>{fmtBRL(dre.repasseDespesaTotal)}</strong>
+                    {dre.repasseReceitaTotal > 0 && <> · reembolsos recebidos <strong>{fmtBRL(dre.repasseReceitaTotal)}</strong></>}.
+                  </p>
+                )}
                 <div>
                   <p className="text-xs text-muted-foreground mb-1">Evolução Mensal (Receita × Despesa × Lucro)</p>
                   <ResponsiveContainer width="100%" height={280}>
