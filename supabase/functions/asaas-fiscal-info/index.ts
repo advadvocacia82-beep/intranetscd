@@ -70,6 +70,11 @@ Deno.serve(async (req) => {
         d.password = Deno.env.get("NFSE_PORTAL_SENHA")!;
       }
       const vazio = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
+      // Senha vinda do cofre sem CNPJ digitado: reaproveita o CNPJ do Portal Nacional já cadastrado no Asaas.
+      if (vazio(d.username) && !vazio(d.password)) {
+        const atual = await asaasFetch("/fiscalInfo/");
+        if (atual.ok && !vazio(atual.data?.username)) d.username = String(atual.data.username);
+      }
       const pendentes: string[] = [];
       if (vazio(d.municipalInscription)) pendentes.push("Inscrição municipal");
       if (vazio(d.rpsSerie)) pendentes.push("Série da DPS/NF");
