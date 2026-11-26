@@ -80,32 +80,29 @@ Deno.serve(async (req) => {
     // 1) Reconsulta direta
     if (chargeId) {
       const r = await asaasFetch(`/payments/${encodeURIComponent(chargeId)}`);
-      if (r.ok && r.data?.id) payment = r.data;
+      if (r.ok && r.data?.id && r.data.deleted !== true) payment = r.data;
     }
 
-    // 2) Busca por cliente (CPF/CNPJ) + valor + vencimento
-    if (!payment && cpfFinal) {
+    // 2) Busca por cliente (CPF/CNPJ) + valor + vencimento.
+    //    Exige vencimento E valor iguais, e ignora cobrança excluída. Nunca
+    //    aceita só o valor: outra parcela do mesmo cliente seria vinculada ao
+    //    lançamento errado.
+    if (!payment && cpfFinal && vencimento) {
       const cust = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(cpfFinal)}`);
       const customers = Array.isArray(cust.data?.data) ? cust.data.data : [];
       for (const c of customers) {
         const list = await asaasFetch(`/payments?customer=${encodeURIComponent(c.id)}&limit=100`);
         const items = Array.isArray(list.data?.data) ? list.data.data : [];
-        payment =
-          items.find((p: any) => money(p.value) === valor && (!vencimento || p.dueDate === vencimento)) ||
-          items.find((p: any) => money(p.value) === valor) ||
-          null;
-        if (payment) break;
+        const iguais = items.filter(
+          (p: any) => p.deleted !== true && money(p.value) === valor && p.dueDate === vencimento,
+        );
+        // Mais de uma candidata = ambíguo: não adivinhar, deixa para vínculo manual.
+        if (iguais.length === 1) { payment = iguais[0]; break; }
       }
     }
 
-    // 3) Busca por vencimento + valor (sem cliente identificado)
-    if (!payment && vencimento) {
-      const list = await asaasFetch(
-        `/payments?dueDate[ge]=${vencimento}&dueDate[le]=${vencimento}&limit=100`,
-      );
-      const items = Array.isArray(list.data?.data) ? list.data.data : [];
-      payment = items.find((p: any) => money(p.value) === valor) || null;
-    }
+    // (Removido) Busca só por vencimento + valor, sem cliente: pegava a cobrança
+    // de QUALQUER cliente com o mesmo valor/data e a vinculava ao lançamento.
 
     if (!payment) {
       return json({
@@ -113,6 +110,22 @@ Deno.serve(async (req) => {
         reason:
           "Não encontramos esta cobrança no Asaas. Gere o boleto pelo botão de cobrança para criar o vínculo.",
       });
+    }
+
+    if (lancamentoId) {
+      const { data: jaVinculada } = await service
+        .from("fin_lancamentos")
+        .select("id")
+        .eq("asaas_charge_id", payment.id)
+        .is("deleted_at", null)
+        .neq("id", lancamentoId)
+        .limit(1);
+      if (jaVinculada && jaVinculada.length > 0) {
+        return json({
+          linked: false,
+          reason: "Esta cobrança do Asaas já está vinculada a outro lançamento.",
+        });
+      }
     }
 
     // Grava/atualiza a cobrança e vincula o lançamento

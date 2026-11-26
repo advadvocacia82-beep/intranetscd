@@ -110,11 +110,20 @@ export async function avaliarCobranca(
   }
 
   // Lançamento vinculado: pago ou excluído → nunca cobrar.
-  const { data: lanc } = await service
+  // Pode haver mais de um lançamento apontando para a mesma cobrança (vínculo
+  // duplicado). `.maybeSingle()` falharia em silêncio e o guardião deixaria de
+  // checar pago/excluído; aqui avaliamos todos: qualquer um pago bloqueia, e
+  // só conta como excluído se TODOS estiverem excluídos.
+  const { data: lancs } = await service
     .from("fin_lancamentos")
     .select("id, status, deleted_at, data_pagamento")
-    .eq("asaas_charge_id", charge.asaas_id)
-    .maybeSingle();
+    .eq("asaas_charge_id", charge.asaas_id);
+  const lancLista: any[] = lancs ?? [];
+  const lancAtivos = lancLista.filter((l) => !l.deleted_at);
+  const lanc: any =
+    lancAtivos.find((l) => ["pago", "recebido"].includes(String(l.status)) || l.data_pagamento) ??
+    lancAtivos[0] ??
+    (lancLista.length > 0 ? lancLista[0] : null);
 
   if (lanc?.deleted_at) {
     return {
@@ -144,16 +153,14 @@ export async function avaliarCobranca(
         charge_paga_id: irma.asaas_id,
       };
     }
-    const { data: lancIrma } = await service
+    const { data: lancsIrma } = await service
       .from("fin_lancamentos")
       .select("status, deleted_at, data_pagamento")
-      .eq("asaas_charge_id", irma.asaas_id)
-      .maybeSingle();
-    if (
-      lancIrma &&
-      !lancIrma.deleted_at &&
-      (["pago", "recebido"].includes(String(lancIrma.status)) || lancIrma.data_pagamento)
-    ) {
+      .eq("asaas_charge_id", irma.asaas_id);
+    const lancIrmaPago = (lancsIrma ?? []).some(
+      (l: any) => !l.deleted_at && (["pago", "recebido"].includes(String(l.status)) || l.data_pagamento),
+    );
+    if (lancIrmaPago) {
       return {
         permitido: false,
         codigo: "PARCELA_JA_PAGA",

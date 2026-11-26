@@ -181,7 +181,8 @@ Deno.serve(async (req) => {
       gateway_missing: false,
       payment_date: payment.paymentDate ?? payment.confirmedDate ?? null,
       client_payment_date: payment.clientPaymentDate ?? null,
-      paid_value: payment.netValue ?? payment.value ?? null,
+      // valor pago só existe quando a cobrança está paga (evita boleto pendente com "valor pago")
+      paid_value: PAGOS.includes(newStatus) ? (payment.netValue ?? payment.value ?? null) : null,
       invoice_url: payment.invoiceUrl ?? null,
       bank_slip_url: payment.bankSlipUrl ?? null,
       transaction_receipt_url: payment.transactionReceiptUrl ?? null,

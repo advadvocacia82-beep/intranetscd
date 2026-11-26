@@ -150,10 +150,6 @@ Deno.serve(async (req) => {
           const row: Record<string, unknown> = {
             asaas_id: p.id,
             asaas_customer_id: p.customer ?? null,
-            customer_name: cust.name || null,
-            customer_cpf_cnpj: cust.cpfCnpj,
-            customer_email: cust.email,
-            customer_phone: cust.mobile || cust.phone,
             billing_type: p.billingType ?? "UNDEFINED",
             value: p.value ?? 0,
             net_value: p.netValue ?? null,
@@ -165,13 +161,20 @@ Deno.serve(async (req) => {
             last_sync_at: new Date().toISOString(),
             payment_date: p.paymentDate ?? p.confirmedDate ?? p.clientPaymentDate ?? null,
             client_payment_date: p.clientPaymentDate ?? p.paymentDate ?? null,
-            paid_value: p.netValue ?? p.value ?? null,
+            paid_value: ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(String(p.status ?? "").toUpperCase()) ? (p.netValue ?? p.value ?? null) : null,
             invoice_url: p.invoiceUrl ?? null,
             bank_slip_url: p.bankSlipUrl ?? null,
             transaction_receipt_url: p.transactionReceiptUrl ?? null,
             bank_slip_barcode: p.identificationField ?? p.nossoNumero ?? null,
             raw_payload: p,
           };
+          // Só grava dados do cliente quando foram resolvidos: um 429/erro/placeholder
+          // não pode apagar nome, CPF, e-mail e telefone já gravados (a cobrança
+          // sairia da checagem de duplicidade e perderia o telefone do WhatsApp).
+          if (cust.name) row.customer_name = cust.name;
+          if (cust.cpfCnpj) row.customer_cpf_cnpj = cust.cpfCnpj;
+          if (cust.email) row.customer_email = cust.email;
+          if (cust.mobile || cust.phone) row.customer_phone = cust.mobile || cust.phone;
           const { error: upErr } = await service.from("asaas_charges").upsert(row, { onConflict: "asaas_id" });
           if (upErr) {
             errors.push(`upsert ${p.id}: ${upErr.message}`);

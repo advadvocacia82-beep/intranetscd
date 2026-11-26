@@ -28,6 +28,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
+import { fetchAllPaginated } from "@/lib/supabase-paginate";
 
 const BRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -117,17 +118,21 @@ export default function InadimplenciaPage() {
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
-      const today = new Date().toISOString().slice(0, 10);
-      const { data: lancs, error } = await supabase
-        .from("fin_view_unificada")
-        .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id")
-        .eq("tipo", "receita")
-        .in("status", ["atrasado", "vencido", "pendente", "a_vencer"])
-        .lt("data_vencimento", today)
-        .order("data_vencimento", { ascending: true })
-        .limit(10000);
-      if (error) throw error;
-      const base = (lancs || []) as any[];
+      // "Hoje" no fuso de Fortaleza (toISOString é UTC e vira o dia 3h cedo).
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
+      // Pagina TUDO: o PostgREST corta em 1000 linhas e, ordenando do mais antigo,
+      // as inadimplências recentes sumiam. Desempate por id para não repetir/pular.
+      const base = (await fetchAllPaginated<any>((from, to) =>
+        supabase
+          .from("fin_view_unificada")
+          .select("id, cliente_nome, descricao, valor, data_vencimento, status, origem, asaas_charge_id")
+          .eq("tipo", "receita")
+          .in("status", ["atrasado", "vencido", "pendente", "a_vencer"])
+          .lt("data_vencimento", today)
+          .order("data_vencimento", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      )) as any[];
 
       const asaasIds = Array.from(new Set(base.map((r) => r.asaas_charge_id).filter(Boolean)));
       const asaasMap = new Map<string, any>();
@@ -145,7 +150,9 @@ export default function InadimplenciaPage() {
 
       const enriched: Row[] = base.map((r) => {
         const a = r.asaas_charge_id ? asaasMap.get(r.asaas_charge_id) : null;
-        if (a && ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(String(a.status || "").toUpperCase())) return null;
+        // Paga OU cobrança morta (excluída/estornada/cancelada): não é inadimplência
+        // nem pode receber botão de cobrar via WhatsApp.
+        if (a && ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DELETED", "REFUNDED", "CHARGEBACK", "REPROVED", "REFUND_REQUESTED", "CANCELED", "CANCELLED"].includes(String(a.status || "").toUpperCase())) return null;
         const due = r.data_vencimento || today;
         const diff = Math.max(0, Math.round(
           (new Date(today + "T00:00:00").getTime() - new Date(due + "T00:00:00").getTime()) / 86400000

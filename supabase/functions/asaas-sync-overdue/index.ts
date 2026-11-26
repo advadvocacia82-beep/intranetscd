@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
               last_sync_at: new Date().toISOString(),
               payment_date: p.paymentDate ?? p.confirmedDate ?? p.clientPaymentDate ?? null,
               client_payment_date: p.clientPaymentDate ?? p.paymentDate ?? null,
-              paid_value: p.netValue ?? p.value ?? null,
+              paid_value: ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(String(p.status ?? "").toUpperCase()) ? (p.netValue ?? p.value ?? null) : null,
               invoice_url: p.invoiceUrl ?? null,
               bank_slip_url: p.bankSlipUrl ?? null,
               transaction_receipt_url: p.transactionReceiptUrl ?? null,

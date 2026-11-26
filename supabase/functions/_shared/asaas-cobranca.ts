@@ -251,7 +251,9 @@ export async function validarCobranca(
   }
 
   const p = gateway.payment;
-  const statusGateway = String(p.status ?? "PENDING").toUpperCase();
+  // Cobrança excluída no Asaas continua vindo no GET com o status antigo e
+  // deleted:true — trata como DELETED para nunca ser enviada ao cliente.
+  const statusGateway = p.deleted === true ? "DELETED" : String(p.status ?? "PENDING").toUpperCase();
   const paga = PAID_GATEWAY.includes(statusGateway);
   const morta = DEAD_GATEWAY.includes(statusGateway);
 

@@ -260,6 +260,7 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   });
 
   const seen = new Set<string>();
+  const identityOwner = new Map<string, string>();
   const out: UnifiedTx[] = [];
   for (const t of prioritized) {
     // Lançamentos manuais internos NUNCA são deduplicados: cada um é um
@@ -289,12 +290,25 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
       : "";
 
     if (chargeKey && seen.has(chargeKey)) continue;
-    if (seen.has(identityVenc)) continue;
-    if (identityPago && seen.has(identityPago)) continue;
+    // Duas cobranças Asaas DIFERENTES (chg: distinto) nunca são a mesma linha:
+    // reemissão/boleto duplicado/homônimo não pode sumir da lista. A identidade
+    // só deduplica contra linha manual ou contra a mesma cobrança.
+    const dona = (k: string) => identityOwner.get(k);
+    const mesmaIdentidade = (k: string) => {
+      if (!seen.has(k)) return false;
+      const o = dona(k);
+      return !(chargeKey && o && o !== chargeKey);
+    };
+    if (mesmaIdentidade(identityVenc)) continue;
+    if (identityPago && mesmaIdentidade(identityPago)) continue;
 
     if (chargeKey) seen.add(chargeKey);
     seen.add(identityVenc);
-    if (identityPago) seen.add(identityPago);
+    if (chargeKey && !identityOwner.has(identityVenc)) identityOwner.set(identityVenc, chargeKey);
+    if (identityPago) {
+      seen.add(identityPago);
+      if (chargeKey && !identityOwner.has(identityPago)) identityOwner.set(identityPago, chargeKey);
+    }
     out.push(t);
   }
 
