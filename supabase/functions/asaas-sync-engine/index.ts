@@ -631,20 +631,38 @@ Deno.serve(async (req) => {
     if (modo !== "incremental" || body.checar_duplicidades === true) {
       const { data: dups } = await service
         .from("v_fin_cobrancas_problematicas")
-        .select("asaas_id, customer_cpf_cnpj, value, due_date, status_gateway, tipo, customer_name")
+        .select("asaas_id, customer_cpf_cnpj, value, due_date, status_gateway, tipo, customer_name, description")
         .eq("tipo", "cobranca_duplicada")
         .limit(200);
+      // A visão agrupa só por CPF + valor + vencimento. Duas cobranças legítimas
+      // (ex.: processos/honorários diferentes, mesmo valor e mesmo dia) NÃO são
+      // duplicadas: só tratamos como duplicata quando a descrição também for a
+      // mesma, senão uma cobrança válida seria marcada como "substituída" e
+      // sumiria da lista e da cobrança.
+      const normDesc = (v: unknown) =>
+        String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+          .replace(/\s+/g, " ").trim().toUpperCase();
       const grupos = new Map<string, any[]>();
       for (const d of dups ?? []) {
-        const k = `${d.customer_cpf_cnpj}|${d.value}|${d.due_date}`;
+        const k = `${d.customer_cpf_cnpj}|${d.value}|${d.due_date}|${normDesc(d.description)}`;
         grupos.set(k, [...(grupos.get(k) ?? []), d]);
       }
       for (const [, itens] of grupos) {
         if (itens.length < 2) continue;
+        // Cobrança canônica: a paga; senão a MAIS RECENTE em aberto (mesmo
+        // critério do guardião de envio, que bloqueia as demais).
+        const { data: datas } = await service
+          .from("asaas_charges")
+          .select("asaas_id, created_at, replaced_by_charge_id")
+          .in("asaas_id", itens.map((i) => i.asaas_id));
+        const criada = new Map<string, string>((datas ?? []).map((r: any) => [r.asaas_id, String(r.created_at ?? "")]));
+        const jaSubstituida = new Set<string>((datas ?? []).filter((r: any) => r.replaced_by_charge_id).map((r: any) => r.asaas_id));
+        const ativos = itens.filter((i) => !jaSubstituida.has(i.asaas_id));
+        if (ativos.length < 2) continue;
         contadores.duplicidades += 1;
-        const paga = itens.find((i) => PAID_GATEWAY.includes(String(i.status_gateway)));
-        const manter = paga ?? itens[0];
-        for (const i of itens) {
+        const paga = ativos.find((i) => PAID_GATEWAY.includes(String(i.status_gateway)));
+        const manter = paga ?? ativos.slice().sort((x, y) => (criada.get(y.asaas_id) ?? "").localeCompare(criada.get(x.asaas_id) ?? ""))[0];
+        for (const i of ativos) {
           if (i.asaas_id === manter.asaas_id) continue;
           if (PAID_GATEWAY.includes(String(i.status_gateway))) continue; // nunca mexe em cobrança paga
           await service
@@ -668,7 +686,7 @@ Deno.serve(async (req) => {
           vencimento: manter.due_date ?? null,
           valor_gateway: manter.value ?? null,
           status_gateway: String(manter.status_gateway ?? ""),
-          divergencia: `${itens.length} cobranças para a mesma parcela — cobrança válida: ${manter.asaas_id}`,
+          divergencia: `${ativos.length} cobranças para a mesma parcela — cobrança válida: ${manter.asaas_id}`,
         });
       }
     }
