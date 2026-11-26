@@ -275,9 +275,27 @@ Deno.serve(async (req) => {
 
   // 1. Buscar/criar cliente — evita duplicar cadastro no Asaas.
   //    Prioridade de identidade: CPF/CNPJ → e-mail → nome exato.
+  //    Regra de segurança: e-mail e nome NUNCA podem apontar para um cadastro
+  //    de outra pessoa (e-mail compartilhado por familiares, homônimos). Um
+  //    cadastro achado por e-mail/nome só é reaproveitado se o CPF/CNPJ dele
+  //    for o mesmo informado, ou se ele não tiver CPF/CNPJ (e, no caso do
+  //    e-mail, o nome também bater). Caso contrário, cria um cadastro novo.
   let asaasCustomerId: string | null = null;
   try {
     const cpfDigits = String(customer_cpf_cnpj ?? "").replace(/\D+/g, "");
+    const norm = (v: unknown) =>
+      String(v ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, " ")
+        .trim()
+        .toUpperCase();
+    // Cadastro candidato é compatível quando não contradiz o CPF/CNPJ informado.
+    const compativelComCpf = (c: any) => {
+      const cand = String(c?.cpfCnpj ?? "").replace(/\D+/g, "");
+      if (!cpfDigits) return true;
+      return !cand || cand === cpfDigits;
+    };
     if (cpfDigits) {
       const search = await asaasFetch(`/customers?cpfCnpj=${encodeURIComponent(cpfDigits)}`);
       if (search.ok && search.data?.data?.length > 0) {
@@ -287,22 +305,21 @@ Deno.serve(async (req) => {
     }
     if (!asaasCustomerId && customer_email) {
       const byEmail = await asaasFetch(`/customers?email=${encodeURIComponent(customer_email)}`);
-      if (byEmail.ok && byEmail.data?.data?.length > 0) {
-        asaasCustomerId = byEmail.data.data[0].id;
-        console.log("[asaas-create-charge] existing customer by email", asaasCustomerId);
+      const candidates = Array.isArray(byEmail.data?.data) ? byEmail.data.data : [];
+      const match = candidates.find(
+        (c: any) => compativelComCpf(c) && norm(c.name) === norm(customer_name),
+      );
+      if (match) {
+        asaasCustomerId = match.id;
+        console.log("[asaas-create-charge] existing customer by email+name", asaasCustomerId);
+      } else if (candidates.length > 0) {
+        console.warn("[asaas-create-charge] e-mail já usado por outro cadastro — não reaproveitado");
       }
     }
     if (!asaasCustomerId && customer_name) {
       const byName = await asaasFetch(`/customers?name=${encodeURIComponent(customer_name)}`);
       const candidates = Array.isArray(byName.data?.data) ? byName.data.data : [];
-      const norm = (v: unknown) =>
-        String(v ?? "")
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-zA-Z0-9]+/g, " ")
-          .trim()
-          .toUpperCase();
-      const exact = candidates.find((c: any) => norm(c.name) === norm(customer_name));
+      const exact = candidates.find((c: any) => norm(c.name) === norm(customer_name) && compativelComCpf(c));
       if (exact) {
         asaasCustomerId = exact.id;
         console.log("[asaas-create-charge] existing customer by name", asaasCustomerId);

@@ -7,6 +7,7 @@ import { renderTemplate, formatBRL, formatDateBR, type CollectionType } from "..
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
 import { urlOficialAsaas } from "../_shared/cobranca-envio.ts";
 import { registrarInconsistencia, mask } from "../_shared/asaas-cobranca.ts";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -78,6 +79,19 @@ Deno.serve(async (req) => {
 
   let manual: { asaas_id?: string; message_type?: CollectionType } = {};
   if (req.method === "POST") { try { manual = await req.json(); } catch {} }
+
+  // Envio MANUAL (asaas_id informado) dispara mensagem a um cliente específico:
+  // exige usuário autenticado e aprovado (ou chamada interna com service role).
+  // A execução em lote do agendador (sem asaas_id) continua como antes — só
+  // enfileira cobranças legítimas, idempotentes e já filtradas pelo guardião.
+  if (manual.asaas_id) {
+    try {
+      await requireApprovedUser(req);
+    } catch (resp) {
+      if (resp instanceof Response) return resp;
+      throw resp;
+    }
+  }
 
   // Carrega configurações
   const { data: settings } = await service
