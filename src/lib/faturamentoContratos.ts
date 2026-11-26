@@ -2,6 +2,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { format, subDays } from 'date-fns';
 import { normalize, type FinRow, type ClienteFatRow } from '@/lib/faturamentoCliente';
+import { isRepasseDespesa, isRepasseReceita } from '@/lib/faturamentoPeriodos';
 
 export type Contrato = {
   id: string; cliente_nome: string; cliente_advbox_id: number | null; descricao: string | null;
@@ -111,10 +112,12 @@ export function aggregateComContratos(rows: FinRow[], centrosMap: Record<string,
     const v = valor(r) / 100;
     if (r.tipo === 'receita') {
       if (isCancelado(r)) continue;
+      if (isRepasseReceita(r)) continue; // reembolso de cliente não é faturamento
       if (inRange(dataLanc(r))) get(nome).parcelas++;
       if (isRecebido(r)) { if (inRange(r.data_pagamento)) get(nome).recebido += v; }
       else if (r.data_vencimento && r.data_vencimento < hoje && inRange(r.data_vencimento)) get(nome).emAtraso += v;
     } else if (r.tipo === 'despesa') {
+      if (isRepasseDespesa(r)) continue; // repasse de cliente não é despesa do escritório
       const cc = (r.centro_custo_id && centrosMap[r.centro_custo_id]) || '';
       if (cc && normalize(cc) === normalize(nome) && inRange(dataLanc(r))) get(nome).despesas += v;
     }
