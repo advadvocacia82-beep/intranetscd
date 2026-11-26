@@ -79,7 +79,7 @@ serve(async (req) => {
       ok: false,
       sector,
       stage: "network",
-      error: String(e?.message || e),
+      error: String((e as any)?.message || e),
       latencyMs: Date.now() - started,
     }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
