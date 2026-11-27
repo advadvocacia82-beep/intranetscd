@@ -225,6 +225,13 @@
       "when": 1795441805322,
       "tag": "0031_nfse_codigo_verificacao",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795742256816,
+      "tag": "0032_remove_duplicate_doc_templates_content_trigger",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+drop trigger if exists trg_doc_templates_versionar_conteudo on public.doc_templates;
