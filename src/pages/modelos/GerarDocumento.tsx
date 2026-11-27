@@ -562,7 +562,8 @@ function GeradorInterno({
 
   const exportarPdf = () => {
     try {
-      setHtmlPrevia(null);
+      // Não zera a edição da prévia: reabrir mostrava o texto editado mas o .docx/Salvar saíam sem ela.
+      // (A edição continua expirando quando muda o cliente/processo ou o texto do editor.)
       setSaidaPrevia(saida());
       setPreviaAberta(true);
     } catch (e) {

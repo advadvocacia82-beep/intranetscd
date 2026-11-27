@@ -229,9 +229,16 @@ export default function RotaDoc() {
         });
         if (error) { allWarnings.push(`Erro no lote: ${error.message}`); continue; }
         if (data?.documents) {
-          data.documents.forEach((doc: ProcessedDocument, bIdx: number) => {
-            const { originalIndex } = batch[bIdx] || batch[0];
-            byIndex.set(originalIndex, doc);
+          data.documents.forEach((doc: ProcessedDocument & { sourceIndex?: number | null }, bIdx: number) => {
+            // O servidor devolve só os documentos válidos: casar pela posição embaralhava a ordem
+            // quando um arquivo era descartado. Usa o índice de origem informado pelo servidor.
+            const alvo = typeof doc.sourceIndex === 'number' ? batch[doc.sourceIndex] : (data.documents.length === batch.length ? batch[bIdx] : undefined);
+            if (!alvo) {
+              allWarnings.push(`${doc.name}: não foi possível identificar o arquivo de origem.`);
+              return;
+            }
+            const { sourceIndex: _s, ...limpo } = doc;
+            byIndex.set(alvo.originalIndex, limpo as ProcessedDocument);
           });
         }
         if (data?.legibilityWarnings) allWarnings.push(...data.legibilityWarnings);

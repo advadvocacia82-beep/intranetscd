@@ -90,7 +90,19 @@ async function importarPdf(
   pdfjs.GlobalWorkerOptions.workerSrc = (worker as any).default;
 
   onProgress?.(5, "Lendo o PDF");
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let doc: any;
+  try {
+    doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  } catch (e) {
+    // Depois de uma nova publicação o arquivo do leitor de PDF antigo some ("fake worker failed" /
+    // "dynamically imported module"): explicar em vez de mostrar o erro técnico.
+    const msg = String((e as Error)?.message || e);
+    if (/fake worker|dynamically imported module|importing a module script/i.test(msg)) {
+      throw new Error("O sistema foi atualizado. Recarregue a página (F5) e importe o arquivo de novo.");
+    }
+    if (/password/i.test(msg)) throw new Error("Este PDF está protegido por senha. Remova a senha no RotaDoc e importe de novo.");
+    throw e;
+  }
   const blocos: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);

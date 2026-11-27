@@ -25,6 +25,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { slugificar } from "@/lib/modelos/texto";
+import { extrairVariaveis } from "@/lib/modelos/extrair";
+import { chavesParaMarcadores } from "@/lib/modelos/campos";
+import { protegerImagens, restaurarImagens } from "../../../supabase/functions/_shared/modelo-html";
 import { useDocConfigGlobal } from "@/hooks/useDocConfigGlobal";
 import {
   importarArquivoParaHtml,
@@ -113,8 +116,11 @@ export default function UploadModelo() {
     if (!html) return;
     setProcessando(true);
     try {
+      // Imagens (logo, timbre, fotos) saem do envio: um .docx de 12 MB virava ~17 MB de pedido e estourava
+      // o limite da função. Elas voltam ao lugar quando a resposta chega.
+      const protegido = protegerImagens(html);
       const { data, error } = await supabase.functions.invoke("modelo-importar-ia", {
-        body: { html, instrucao, modo, historico: mensagens.slice(-6) },
+        body: { html: protegido.html, instrucao, modo, historico: mensagens.slice(-6) },
       });
       if (error) {
         // Mostra o motivo real que a função devolveu (ex.: "Documento muito grande"), não o genérico "non-2xx".
@@ -123,7 +129,7 @@ export default function UploadModelo() {
       }
       if ((data as any)?.error) throw new Error((data as any).error);
 
-      const novoHtml = String((data as any).html ?? "");
+      const novoHtml = restaurarImagens(String((data as any).html ?? ""), protegido.imagens);
       if (novoHtml) setHtml(novoHtml);
       setVariaveis(((data as any).variaveis ?? []) as string[]);
       const resumo = String((data as any).resumo ?? "Documento atualizado.");
@@ -180,7 +186,8 @@ export default function UploadModelo() {
           papel_timbrado: identidade === "padrao",
           arquivo_original_nome: arquivo?.name ?? null,
           arquivo_original_url: arquivoUrl,
-          variaveis_detectadas: variaveis,
+          // Sem usar a IA a lista ficava vazia: detecta direto do texto do modelo.
+          variaveis_detectadas: variaveis.length ? variaveis : extrairVariaveis(chavesParaMarcadores(html)),
           created_by: user?.id ?? null,
           updated_by: user?.id ?? null,
         })

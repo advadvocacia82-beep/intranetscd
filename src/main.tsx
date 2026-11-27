@@ -22,6 +22,8 @@ window.addEventListener("vite:preloadError", (event) => {
     const chave = "__reload_chunk_at";
     const ultimo = Number(sessionStorage.getItem(chave) || 0);
     if (Date.now() - ultimo < 60_000) return; // já tentou há pouco: deixa o erro aparecer
+    // Processamento em andamento (RotaDoc etc.): recarregar apagaria os arquivos enviados. A tela mostra o erro.
+    if (((window as unknown as { __processandoArquivos?: number }).__processandoArquivos || 0) > 0) return;
     sessionStorage.setItem(chave, String(Date.now()));
     event.preventDefault();
     window.location.reload();

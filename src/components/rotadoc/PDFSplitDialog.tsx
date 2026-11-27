@@ -41,6 +41,7 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
       const pdf = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
 
       const out: string[] = [];
+      try {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const viewport = page.getViewport({ scale: 0.5 });
@@ -50,6 +51,9 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
         await page.render({ canvasContext: canvas.getContext('2d')!, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
         out.push(canvas.toDataURL('image/jpeg', 0.7));
         setThumbs([...out]);
+      }
+      } finally {
+        void pdf.destroy(); // libera o documento no worker
       }
     } catch (e) {
       console.error('[RotaDoc] split preview', e);

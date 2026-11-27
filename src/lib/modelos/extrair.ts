@@ -1,6 +1,13 @@
 const PADRAO_VARIAVEL = /\[\[([^\]]{1,80})\]\]/g;
 
-/** Junta apenas marcadores quebrados por formatação inline do Word/editor. */
+/** `[[Rótulo]]` ou `{{chave}}` no TEXTO do parágrafo (as tags de formatação já foram ignoradas). */
+const PADRAO_QUALQUER = /\[\[([^\]]{1,80})\]\]|\{\{\s*([^{}\n]{1,80}?)\s*\}\}/g;
+
+/**
+ * Junta marcadores quebrados por formatação inline do Word/editor — tanto `[[...]]` quanto `{{...}}`
+ * (o Word divide "{{cli_nome}}" em runs com negrito/fonte diferentes). `{{chave}}` sai como `[[chave]]`,
+ * o formato do motor de preenchimento; antes, `{{` dividido saía literal no documento final.
+ */
 export function normalizarMarcadores(html: string): string {
   if (typeof DOMParser === "undefined") return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -16,18 +23,21 @@ export function normalizarMarcadores(html: string): string {
       nos.push({ no, inicio: total.length, fim: total.length + texto.length });
       total += texto;
     }
-    const matches = [...total.matchAll(new RegExp(PADRAO_VARIAVEL.source, "g"))].reverse();
+    const matches = [...total.matchAll(new RegExp(PADRAO_QUALQUER.source, "g"))].reverse();
     for (const match of matches) {
       const inicio = match.index ?? 0;
       const fim = inicio + match[0].length;
+      const ehChaves = match[2] !== undefined;
+      const substituto = ehChaves ? `[[${match[2].trim()}]]` : match[0];
       const primeiro = nos.find((n) => n.inicio <= inicio && n.fim > inicio);
       const ultimo = nos.find((n) => n.inicio < fim && n.fim >= fim);
-      if (!primeiro || !ultimo || primeiro.no === ultimo.no) continue;
+      if (!primeiro || !ultimo) continue;
+      if (primeiro.no === ultimo.no && !ehChaves) continue; // [[...]] inteiro num só trecho: nada a fazer
       const range = doc.createRange();
       range.setStart(primeiro.no, inicio - primeiro.inicio);
       range.setEnd(ultimo.no, fim - ultimo.inicio);
       range.deleteContents();
-      range.insertNode(doc.createTextNode(match[0]));
+      range.insertNode(doc.createTextNode(substituto));
     }
     bloco.normalize();
   }

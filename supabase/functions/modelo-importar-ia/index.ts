@@ -277,7 +277,9 @@ Deno.serve(async (req) => {
     return json({ error: "A IA não devolveu o documento transformado. Tente novamente." }, 502);
   }
 
-  const htmlFinal = restaurarImagens(String(parsed.html), imagens);
+  // O navegador já pode ter trocado as imagens por __IMG_n__ (para não enviar MBs de base64): nesse caso
+  // o servidor não tem imagens próprias e devolve as referências para o navegador restaurar.
+  const htmlFinal = imagens.length ? restaurarImagens(String(parsed.html), imagens) : String(parsed.html);
   const { catalogo: detectadas, manuais } = marcadoresDoHtml(htmlFinal);
   const validas = detectadas.filter((v) => permitidas.has(v));
   const desconhecidas = detectadas.filter((v) => !permitidas.has(v));

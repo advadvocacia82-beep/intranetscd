@@ -63,10 +63,15 @@ export function criarTrava() {
     async executar<T>(fn: () => Promise<T>): Promise<T> {
       if (ocupado) throw new ExecucaoEmAndamentoError();
       ocupado = true;
+      // Sinal global: enquanto houver arquivo em processamento, o recarregamento automático por nova
+      // publicação (main.tsx) NÃO recarrega a página — isso apagaria os arquivos e o trabalho do usuário.
+      const g = globalThis as unknown as { __processandoArquivos?: number };
+      g.__processandoArquivos = (g.__processandoArquivos || 0) + 1;
       try {
         return await fn();
       } finally {
         ocupado = false;
+        g.__processandoArquivos = Math.max(0, (g.__processandoArquivos || 1) - 1);
       }
     },
   };
@@ -119,6 +124,10 @@ export function mensagemErro(e: unknown): string {
     return "O arquivo parece corrompido ou não é um PDF válido. Tente abrir e salvar o PDF novamente antes de enviar.";
   }
   if (t.includes("vazio") || t.includes("empty")) return "O arquivo está vazio. Selecione outro PDF.";
+  // OCR (tesseract) baixa seus arquivos de reconhecimento da internet: falha de rede não é "recarregue a página".
+  if (t.includes("tesseract") || t.includes("importscripts") || t.includes("traineddata") || t.includes("jsdelivr")) {
+    return "O reconhecimento de texto (OCR) não conseguiu baixar os arquivos de leitura. Verifique a internet (ou o bloqueio da rede) e tente de novo.";
+  }
   if (t.includes("worker") || t.includes("dynamically imported module")) {
     return "O leitor de PDF não carregou. Recarregue a página e tente de novo.";
   }

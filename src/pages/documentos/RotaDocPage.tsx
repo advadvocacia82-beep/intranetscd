@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { abrirPdfEditavel } from '@/lib/pdf-abrir';
@@ -108,6 +108,8 @@ export default function RotaDocPage() {
     () => items.map((i) => (isImage(i.file) ? URL.createObjectURL(i.file) : null)),
     [items],
   );
+  // Libera as prévias antigas (fotos de 12 MP acumulavam na memória a cada reordenação).
+  useEffect(() => () => previewUrls.forEach((u) => u && URL.revokeObjectURL(u)), [previewUrls]);
 
   const addFiles = async (incoming: File[]) => {
     const accepted: Item[] = [];

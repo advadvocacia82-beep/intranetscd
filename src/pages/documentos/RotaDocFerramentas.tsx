@@ -106,6 +106,7 @@ export default function RotaDocFerramentas() {
   const inputRef = useRef<HTMLInputElement>(null);
   const trava = useRef(criarTrava());
   const abortRef = useRef<AbortController | null>(null);
+  const [erroThumbs, setErroThumbs] = useState<string | null>(null);
   const execucaoRef = useRef(0);
 
 
@@ -211,6 +212,7 @@ export default function RotaDocFerramentas() {
     let cancelado = false;
     setThumbs([]);
     setSelecionadas([]);
+    setErroThumbs(null);
     ops
       .renderThumbnails(files[0], (p, l) => { setPct(p); setEtapa(l ?? ""); })
       .then((t) => {
@@ -220,7 +222,15 @@ export default function RotaDocFerramentas() {
         setPct(0);
         setEtapa("");
       })
-      .catch((e) => toast.error(mensagemErro(e)));
+      .catch((e) => {
+        if (cancelado) return;
+        // Sem isso a grade ficava em "carregando" para sempre depois do aviso de 4 s.
+        const msg = mensagemErro(e);
+        setErroThumbs(msg);
+        setPct(0);
+        setEtapa("");
+        toast.error(msg);
+      });
     return () => { cancelado = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool?.id, files]);
@@ -449,7 +459,7 @@ export default function RotaDocFerramentas() {
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-xs text-muted-foreground">
-          {thumbs.length ? "Clique nas páginas para selecionar." : "Carregando miniaturas…"}
+          {thumbs.length ? "Clique nas páginas para selecionar." : erroThumbs ? <span className="text-destructive">Não foi possível mostrar as páginas: {erroThumbs}</span> : "Carregando miniaturas…"}
         </p>
         {thumbs.length > 0 && (
           <div className="flex gap-1">
@@ -477,7 +487,7 @@ export default function RotaDocFerramentas() {
             </button>
           );
         })}
-        {!thumbs.length && Array.from({ length: 8 }).map((_, i) => (
+        {!thumbs.length && !erroThumbs && Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="aspect-[1/1.41] rounded-lg bg-muted animate-pulse" />
         ))}
       </div>
@@ -775,9 +785,12 @@ export default function RotaDocFerramentas() {
                   </p>
                 </div>
               ))}
-              {!thumbs.length && Array.from({ length: 8 }).map((_, i) => (
+              {!thumbs.length && !erroThumbs && Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="aspect-[1/1.41] rounded-lg bg-muted animate-pulse" />
               ))}
+              {!thumbs.length && erroThumbs && (
+                <p className="col-span-full text-xs text-destructive">Não foi possível mostrar as páginas: {erroThumbs}</p>
+              )}
             </div>
           </div>
         );

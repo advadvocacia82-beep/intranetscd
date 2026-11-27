@@ -21,6 +21,8 @@ import { renderAsync } from "docx-preview";
 import html2canvas from "html2canvas";
 import JSZip from "jszip";
 import { checarCancelamento, foiCancelado } from "@/lib/rotadoc-guard";
+import { ERRO_PDF_INCOMPLETO, verificarIntegridade } from "@/lib/pdf-abrir";
+import { escalaSegura } from "@/lib/canvas-seguro";
 import { pdfParaWordHibrido } from "@/lib/rotadoc-pdf2word";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl as string;
@@ -129,24 +131,30 @@ function imageBitmapFromFile(file: File | Blob): Promise<HTMLImageElement> {
 
 async function normalizeImageForPdf(file: File): Promise<{ bytes: Uint8Array; width: number; height: number; kind: "png" | "jpg" }> {
   const raw = new Uint8Array(await buf(file));
-  if (/png/i.test(file.type) || /\.png$/i.test(file.name)) {
+  // Formato decidido pelos BYTES, não pelo nome: foto PNG salva como ".jpg" (WhatsApp, arquivo renomeado)
+  // quebrava com "SOI not found in JPEG".
+  const ehPng = raw[0] === 0x89 && raw[1] === 0x50 && raw[2] === 0x4e && raw[3] === 0x47;
+  const ehJpg = raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff;
+  if (ehPng) {
     const img = await imageBitmapFromFile(file);
     return { bytes: raw, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height, kind: "png" };
   }
-  if (/jpe?g/i.test(file.type) || /\.jpe?g$/i.test(file.name)) {
+  if (ehJpg) {
     const img = await imageBitmapFromFile(file);
     return { bytes: raw, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height, kind: "jpg" };
   }
 
   const img = await imageBitmapFromFile(file);
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  const s = escalaSegura(w0, h0, 1); // limite do aparelho
   const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth || img.width;
-  canvas.height = img.naturalHeight || img.height;
+  canvas.width = Math.max(1, Math.round(w0 * s));
+  canvas.height = Math.max(1, Math.round(h0 * s));
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas indisponível para converter imagem");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   const blob = await canvasToBlob(canvas, "image/jpeg", 0.96);
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height, kind: "jpg" };
 }
@@ -161,6 +169,8 @@ async function normalizeImageForPdf(file: File): Promise<{ bytes: Uint8Array; wi
  * pode divergir.
  */
 let workerRotaDoc: pdfjs.PDFWorker | null = null;
+/** Rejeita assim que o worker atual falhar ao carregar (o pdf.js não avisa nesse modo). */
+let falhaWorkerAtual: Promise<never> = new Promise<never>(() => {});
 
 function workerProprio(): pdfjs.PDFWorker {
   const atual = workerRotaDoc as (pdfjs.PDFWorker & { destroyed?: boolean }) | null;
@@ -172,14 +182,18 @@ function workerProprio(): pdfjs.PDFWorker {
     } as unknown as ConstructorParameters<typeof pdfjs.PDFWorker>[0]);
     // O pdf.js não escuta erro do worker passado por "port": se o arquivo do worker não carregar
     // (nova publicação, falta de memória), tudo ficava "processando" para sempre. Descarta e recria na próxima vez.
-    porta.addEventListener(
-      "error",
-      () => {
-        if (workerRotaDoc === pdfWorker) workerRotaDoc = null;
-        try { pdfWorker.destroy(); } catch { /* ignore */ }
-      },
-      { once: true },
-    );
+    falhaWorkerAtual = new Promise<never>((_, rej) => {
+      porta.addEventListener(
+        "error",
+        () => {
+          if (workerRotaDoc === pdfWorker) workerRotaDoc = null;
+          try { pdfWorker.destroy(); } catch { /* ignore */ }
+          rej(new Error("O leitor de PDF não carregou (o sistema pode ter sido atualizado). Recarregue a página (F5) e tente de novo."));
+        },
+        { once: true },
+      );
+    });
+    falhaWorkerAtual.catch(() => {}); // evita "unhandled rejection" quando ninguém está esperando
     workerRotaDoc = pdfWorker;
   }
   return workerRotaDoc as pdfjs.PDFWorker;
@@ -191,10 +205,12 @@ const TEMPO_ABRIR_PDF_MS = 60_000;
 async function abrirPdfJs(file: File | Blob, password?: string) {
   const data = new Uint8Array(await buf(file));
   const task = pdfjs.getDocument({ data, password, worker: workerProprio() });
+  const falha = falhaWorkerAtual;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       task.promise,
+      falha,
       new Promise<never>((_, rej) => {
         timer = setTimeout(() => {
           // Worker travado: descarta para a próxima tentativa começar limpa.
@@ -206,7 +222,7 @@ async function abrirPdfJs(file: File | Blob, password?: string) {
     ]);
   } catch (e) {
     try { void task.destroy(); } catch { /* ignore */ }
-    throw e instanceof Error && /não respondeu/.test(e.message) ? e : traduzirErroPdf(e);
+    throw e instanceof Error && /não respondeu|não carregou \(o sistema/.test(e.message) ? e : traduzirErroPdf(e);
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -671,12 +687,17 @@ async function loadPdf(file: File | Blob, password?: string, permitirProtegido =
       // PDF que ABRE sem senha (só restrição de permissões / senha de proprietário — comum em tribunais e
       // bancos): decifra com a senha de abertura vazia e segue normalmente. Só recusa se realmente pedir senha.
       const aberto = await abrirComSenhaVazia(bytes);
-      if (aberto) return aberto;
+      if (aberto) {
+        verificarIntegridade(aberto);
+        return aberto;
+      }
       if (!permitirProtegido) throw new Error(ERRO_PROTEGIDO);
+      return doc;
     }
+    verificarIntegridade(doc); // PDF truncado: recusa em vez de gerar resultado com páginas faltando
     return doc;
   } catch (e) {
-    if (e instanceof Error && e.message === ERRO_PROTEGIDO) throw e;
+    if (e instanceof Error && (e.message === ERRO_PROTEGIDO || e.message === ERRO_PDF_INCOMPLETO)) throw e;
     throw traduzirErroPdf(e);
   }
 }
@@ -711,6 +732,9 @@ export async function inspecionarArquivo(file: File): Promise<InfoArquivo> {
     const bytes = await buf(file);
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
     let protegido = (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true;
+    if (!protegido) {
+      try { verificarIntegridade(doc); } catch (e) { return { erro: (e as Error).message }; }
+    }
     // Restrição só de permissões (abre sem senha) não conta como "protegido".
     if (protegido && (await abrirComSenhaVazia(bytes))) protegido = false;
     return { paginas: doc.getPageCount(), protegido };
@@ -873,6 +897,7 @@ export async function compressPdf(
         }
       }
     } catch (e) {
+      if (foiCancelado(e)) throw e; // "Cancelar" no Comprimir era engolido e o trabalho continuava
       console.warn("[RotaDoc] rasterização não aplicada:", e);
     }
   }

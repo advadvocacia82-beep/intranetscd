@@ -341,8 +341,68 @@ export function resolverDetalhado(
     };
   }
 
+  // Variável automática cadastrada SEM origem no catálogo (caso das básicas criadas pela migração inicial):
+  // usa a origem padrão conhecida em vez de deixar o documento sempre com pendência.
+  const padrao = ORIGEM_PADRAO[variavel.chave];
+  if (padrao) {
+    const cru = "expressao" in padrao
+      ? avaliarExpressao(padrao.expressao, contexto)
+      : lerColuna(contexto.registros[padrao.tabela], padrao.coluna);
+    return {
+      valor: cru ? formatarValor(cru, variavel.formato) : "",
+      origem: cru ? ("expressao" in padrao ? "expressao" : "cadastro") : "vazio",
+      mapeada: true,
+    };
+  }
+
   return { valor: "", origem: "vazio", mapeada: false };
 }
+
+type OrigemPadrao = { expressao: string } | { tabela: string; coluna: string };
+
+/**
+ * Origem padrão das variáveis automáticas do catálogo inicial. Só é usada quando a variável está sem
+ * origem_expressao e sem origem_tabela/coluna no banco — um mapeamento feito na tela de Variáveis sempre vence.
+ */
+export const ORIGEM_PADRAO: Record<string, OrigemPadrao> = {
+  cli_nome_completo: { tabela: TABELA_CLIENTE, coluna: "name" },
+  cli_primeiro_nome: { expressao: "cliente.primeiro_nome" },
+  cli_sobrenome: { expressao: "cliente.sobrenome" },
+  cli_qualificacao: { expressao: "cliente.qualificacao" },
+  cli_cpf_cnpj: { expressao: "cliente.cpf_cnpj" },
+  cli_endereco: { expressao: "cliente.endereco" },
+  cli_idade: { expressao: "cliente.idade" },
+  cli_email: { tabela: TABELA_CLIENTE, coluna: "email" },
+  cli_celular: { tabela: TABELA_CLIENTE, coluna: "phone" },
+  cli_telefone: { tabela: TABELA_CLIENTE, coluna: "phone" },
+  cli_cidade: { tabela: TABELA_CLIENTE, coluna: "raw->>'city'" },
+  cli_uf: { tabela: TABELA_CLIENTE, coluna: "raw->>'state'" },
+  rep_endereco: { expressao: "representante.endereco" },
+  prc_numero_cnj: { tabela: TABELA_PROCESSO, coluna: "number" },
+  prc_tribunal: { expressao: "processo.tribunal" },
+  prc_parte_contraria: { expressao: "processo.parte_contraria" },
+  prc_ano_ajuizamento: { expressao: "processo.ano_ajuizamento" },
+  prc_fase: { tabela: TABELA_PROCESSO, coluna: "phase" },
+  prc_responsavel: { tabela: TABELA_PROCESSO, coluna: "responsible_name" },
+  prc_valor_causa: { tabela: TABELA_PROCESSO, coluna: "value" },
+  esc_razao_social: { tabela: TABELA_ESCRITORIO, coluna: "razao_social" },
+  esc_nome_fantasia: { tabela: TABELA_ESCRITORIO, coluna: "nome_fantasia" },
+  esc_cnpj: { tabela: TABELA_ESCRITORIO, coluna: "cnpj" },
+  esc_endereco: { expressao: "escritorio.endereco" },
+  esc_cidade: { tabela: TABELA_ESCRITORIO, coluna: "cidade" },
+  esc_uf: { tabela: TABELA_ESCRITORIO, coluna: "uf" },
+  esc_celular: { tabela: TABELA_ESCRITORIO, coluna: "celular" },
+  esc_telefone: { tabela: TABELA_ESCRITORIO, coluna: "telefone" },
+  esc_email: { tabela: TABELA_ESCRITORIO, coluna: "email" },
+  esc_site: { tabela: TABELA_ESCRITORIO, coluna: "site" },
+  esc_cidade_uf: { expressao: "escritorio.cidade_uf" },
+  esc_gestores: { expressao: "escritorio.gestores" },
+  esc_outorgados: { expressao: "escritorio.outorgados" },
+  usr_nome: { tabela: TABELA_USUARIO, coluna: "full_name" },
+  usr_cpf: { tabela: TABELA_USUARIO, coluna: "cpf" },
+  usr_rg: { tabela: TABELA_USUARIO, coluna: "rg" },
+  usr_oab: { tabela: TABELA_USUARIO, coluna: "oab" },
+};
 
 /** Valor final formatado (string vazia quando não há dado). */
 export function resolverVariavel(variavel: Variavel, contexto: ContextoPreenchimento): string {

@@ -69,3 +69,12 @@ describe("mensagemErro", () => {
     expect(mensagemErro(undefined)).toMatch(/Não foi possível/);
   });
 });
+
+import { mensagemErro as mensagemErroOcr } from "@/lib/rotadoc-guard";
+describe("mensagemErro — OCR sem rede", () => {
+  it("falha do tesseract não manda recarregar a página", () => {
+    const m = mensagemErroOcr(new Error("importScripts failed: https://cdn.jsdelivr.net/npm/tesseract.js@v7.0.0/dist/worker.min.js"));
+    expect(m).toMatch(/OCR/);
+    expect(m).not.toMatch(/Recarregue/);
+  });
+});

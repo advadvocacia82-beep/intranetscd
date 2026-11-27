@@ -195,7 +195,10 @@ export function useTemplateVersoes(templateId: string | null) {
         .from("doc_template_versoes")
         .select("id, template_id, versao, nome, conteudo, autor_id, created_at")
         .eq("template_id", templateId!)
-        .order("versao", { ascending: false });
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        // O autosave grava versão a cada pausa: sem limite o editor baixava centenas de cópias do modelo.
+        .limit(50);
       if (error) throw error;
       return data ?? [];
     },

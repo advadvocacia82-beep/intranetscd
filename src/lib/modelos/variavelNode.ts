@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
+import { normalizarMarcadores } from "./extrair";
 
 /**
  * Nó inline `variavel`: renderiza [[Rótulo]] como pílula atômica.
@@ -133,6 +134,9 @@ export const VariavelNode = Node.create({
 /** [[Rótulo]] em texto puro → <span data-variavel="Rótulo">, para o editor. */
 export function htmlParaEditor(html: string): string {
   if (!html) return "";
+  // Marcador dividido pela formatação do Word ("[[Nome<em> completo</em>]]", "{{<u>cli_cpf</u>}}")
+  // vira um marcador inteiro antes de virar pílula — antes ficava como texto solto no editor.
+  html = normalizarMarcadores(html);
   const doc = new DOMParser().parseFromString(`<div id="raiz">${html}</div>`, "text/html");
   const raiz = doc.getElementById("raiz");
   if (!raiz) return html;

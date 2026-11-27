@@ -43,20 +43,24 @@ serve(async (req) => {
     console.log(`[process-documents] Processando ${files.length} arquivo(s)`);
 
     const validFiles: FileInput[] = [];
+    // Posição de cada arquivo válido no pedido original: devolvida em `sourceIndex` para o cliente casar
+    // cada resultado com o arquivo certo (descartar um arquivo deslocava os índices e embaralhava a ordem).
+    const origem = new Map<FileInput, number>();
     const warnings: string[] = [];
 
-    for (const f of files) {
+    for (const [idx, f] of files.entries()) {
       const s = sizeMB(f.data);
       if (s > MAX_FILE_SIZE_MB) {
         warnings.push(`${f.name}: arquivo muito grande (${s.toFixed(1)}MB)`);
         continue;
       }
       validFiles.push(f);
+      origem.set(f, idx);
     }
 
     if (validFiles.length === 0) throw new Error('Nenhum arquivo válido');
 
-    const documents: { name: string; url: string; pageCount: number }[] = [];
+    const documents: { name: string; url: string; pageCount: number; sourceIndex: number | null }[] = [];
     const groups = mergeAll ? [validFiles] : validFiles.map(f => [f]);
 
     for (let g = 0; g < groups.length; g++) {
@@ -121,6 +125,7 @@ serve(async (req) => {
         name,
         url: `data:application/pdf;base64,${b64}`,
         pageCount: pdf.getPageCount(),
+        sourceIndex: mergeAll ? null : (origem.get(group[0]) ?? null),
       });
     }
 
