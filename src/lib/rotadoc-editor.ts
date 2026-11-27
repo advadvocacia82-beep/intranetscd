@@ -11,6 +11,7 @@
  * (elemento `redacao`) e insere um texto novo por cima, preservando o resto.
  */
 import { PDFDocument, degrees, rgb, StandardFonts } from "@cantoo/pdf-lib";
+import { abrirPdfEditavel } from "@/lib/pdf-abrir";
 import { baseName, type Progress, type ResultFile } from "./rotadoc-ops";
 
 export type TipoElemento =
@@ -210,7 +211,7 @@ export async function gerarPdfEditado(
 ): Promise<ResultFile> {
   if (!estado.paginas.length) throw new Error("O documento precisa ter ao menos uma página");
 
-  const src = await PDFDocument.load(await original.arrayBuffer(), { ignoreEncryption: true });
+  const src = await abrirPdfEditavel(await original.arrayBuffer());
   const out = await PDFDocument.create();
   const regular = await out.embedFont(StandardFonts.Helvetica);
   const negrito = await out.embedFont(StandardFonts.HelveticaBold);

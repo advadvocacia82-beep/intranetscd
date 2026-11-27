@@ -15,6 +15,9 @@ export function useTemplateMutations() {
 
   const invalidar = () => {
     qc.invalidateQueries({ queryKey: ["doc-templates"] });
+    // Editor e Gerar guardam o modelo em cache próprio: sem isso, restaurar/renomear não chegava a eles.
+    qc.invalidateQueries({ queryKey: ["doc-template-editor"] });
+    qc.invalidateQueries({ queryKey: ["doc-template-gerar"] });
   };
 
   const alternarFavorito = useMutation({

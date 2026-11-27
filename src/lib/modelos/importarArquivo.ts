@@ -85,8 +85,8 @@ async function importarPdf(
   file: File,
   onProgress?: ProgressoImportacao,
 ): Promise<{ html: string; ocrAplicado: boolean }> {
-  const pdfjs: any = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  const pdfjs: any = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = (worker as any).default;
 
   onProgress?.(5, "Lendo o PDF");

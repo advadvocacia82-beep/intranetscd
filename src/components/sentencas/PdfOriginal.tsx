@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState } from 'react';
 import { Button } from '@/components/ui/button';
-import * as pdfjs from 'pdfjs-dist';
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 pdfjs.GlobalWorkerOptions.workerSrc=worker;
 export default function PdfOriginal({url}:{url:string}) {
  const canvas=useRef<HTMLCanvasElement>(null);const [page,setPage]=useState(1);const [total,setTotal]=useState(0);const [error,setError]=useState('');

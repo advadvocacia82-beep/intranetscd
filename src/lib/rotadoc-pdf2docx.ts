@@ -20,8 +20,9 @@
  * Reversão: rotadoc-ops.ts escolhe este motor em pdfToWord(); o motor anterior
  * (rotadoc-pdf2word.ts) continua no projeto sem alterações.
  */
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { escalaSegura } from "@/lib/canvas-seguro";
 import JSZip from "jszip";
 import {
   AlignmentType,
@@ -58,7 +59,10 @@ export type Progresso = (pct: number, label?: string) => void;
 const TWIP = 20;
 const EMU = 12700;
 const PX = 96 / 72;
-const ESCALA = 3; // resolução para recortes e OCR (≈216 dpi)
+const ESCALA_PADRAO = 3; // resolução para recortes e OCR (≈216 dpi)
+// Ajustada por página (ver conversão): páginas enormes (A3, plantas, scanner) usariam centenas de MB e derrubavam a aba.
+// A conversão é sequencial (uma página por vez, um trabalho por vez), então um valor de módulo é seguro aqui.
+let ESCALA = ESCALA_PADRAO;
 const TINTA = 232;
 const CELULA = 3; // pt por célula da grade de detecção de elementos gráficos
 
@@ -506,6 +510,7 @@ async function analisar(
       const fundoEscaneado = posicoes.find((p) => p.w * p.h >= W * H * 0.6);
 
       // 2) desenho da página para análise (NUNCA vai para o Word inteiro)
+      ESCALA = escalaSegura(W, H, ESCALA_PADRAO);
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(W * ESCALA);
       canvas.height = Math.ceil(H * ESCALA);

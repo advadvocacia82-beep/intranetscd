@@ -143,6 +143,7 @@ export default function EditorModelo() {
     enabled: !!templateId,
     refetchOnWindowFocus: false,
     staleTime: Infinity,
+    refetchOnMount: "always", // reabrir o editor sempre traz a versão do banco (ex.: depois de restaurar versão)
   });
 
   if (catalogo) {
@@ -234,7 +235,13 @@ function EditorCarregado({
     marca_dagua: registro?.marca_dagua ?? "",
   });
 
-  const [sujo, setSujo] = useState(false);
+  const [sujo, setSujoState] = useState(false);
+  // Contador de edições: o que for digitado DURANTE um salvamento não pode ficar marcado como salvo.
+  const revisaoRef = useRef(0);
+  const setSujo = useCallback((v: boolean) => {
+    if (v) revisaoRef.current += 1;
+    setSujoState(v);
+  }, []);
   const [salvando, setSalvando] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [configAberta, setConfigAberta] = useState(false);
@@ -373,6 +380,7 @@ function EditorCarregado({
 
   const salvar = useCallback(
     async (silencioso: boolean) => {
+      const revisaoNoInicio = revisaoRef.current;
       if (!editor || editor.isDestroyed) return;
       const conteudo = editorParaHtml(editor.getHTML());
       const nomeFinal = nome.trim() || "Modelo sem título";
@@ -418,10 +426,11 @@ function EditorCarregado({
           setTemplateId(data.id as string);
           window.history.replaceState(null, "", `/modelos/editor/${data.id}`);
         }
-        setSujo(false);
+        if (revisaoRef.current === revisaoNoInicio) setSujo(false);
         qc.invalidateQueries({ queryKey: ["doc-templates"] });
         qc.invalidateQueries({ queryKey: ["doc-template-versoes"] });
         qc.invalidateQueries({ queryKey: ["doc-template-editor"] });
+        qc.invalidateQueries({ queryKey: ["doc-template-gerar"] }); // Gerar passa a usar o texto recém-salvo
         if (!silencioso) toast.success("Modelo salvo.");
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Não foi possível salvar o modelo.");
@@ -431,6 +440,22 @@ function EditorCarregado({
     },
     [editor, nome, tipoId, areaId, conf, publico, templateId, user?.id, qc]
   );
+
+  // Sair da tela (Voltar / Gerar documento) salva antes o que ainda não foi gravado.
+  const sairSalvando = useCallback(
+    async (destino: string) => {
+      if (sujo) await salvar(true);
+      navigate(destino);
+    },
+    [sujo, salvar, navigate]
+  );
+  // Fechar/recarregar a aba com alterações pendentes: o navegador pede confirmação.
+  useEffect(() => {
+    if (!sujo) return;
+    const aviso = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", aviso);
+    return () => window.removeEventListener("beforeunload", aviso);
+  }, [sujo]);
 
   useEffect(() => {
     if (!sujo || salvando) return;
@@ -512,7 +537,7 @@ function EditorCarregado({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => navigate("/modelos")}
+            onClick={() => void sairSalvando("/modelos")}
             aria-label="Voltar para a biblioteca"
           >
             <ArrowLeft size={16} />
@@ -627,7 +652,7 @@ function EditorCarregado({
             <Button
               size="sm"
               disabled={!templateId}
-              onClick={() => templateId && navigate(`/modelos/gerar/${templateId}`)}
+              onClick={() => templateId && void sairSalvando(`/modelos/gerar/${templateId}`)}
             >
               <FileText size={14} className="mr-1.5" />
               Gerar documento

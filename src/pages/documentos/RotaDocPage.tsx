@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { abrirPdfEditavel } from '@/lib/pdf-abrir';
 import { FileUpload } from '@/components/rotadoc/FileUpload';
 import { ProcessingStatus } from '@/components/rotadoc/ProcessingStatus';
 import { RotaDocFileCard } from '@/components/rotadoc/RotaDocFileCard';
@@ -200,7 +201,7 @@ export default function RotaDocPage() {
           }
           if (isPdf(atual)) {
             const bytes = new Uint8Array(await atual.arrayBuffer());
-            const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+            const src = await abrirPdfEditavel(bytes);
             if (mode === 'merge') {
               const pages = await merged.copyPages(src, src.getPageIndices());
               pages.forEach((p) => merged.addPage(p));
@@ -217,7 +218,8 @@ export default function RotaDocPage() {
 
         } catch (e) {
           console.error('[RotaDoc] item', file.name, e);
-          errs.push(`${file.name}: falha ao processar.`);
+          // Mostra o motivo real (ex.: PDF com senha, arquivo corrompido) em vez de só "falha".
+          errs.push(`${file.name}: ${e instanceof Error && e.message ? e.message : 'falha ao processar.'}`);
         }
       }
 

@@ -5,7 +5,8 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
-import Image from "@tiptap/extension-image";
+import { ImagemNode } from "@/lib/modelos/imagemNode";
+import { QuebraPaginaNode } from "@/lib/modelos/quebraPagina";
 import Highlight from "@tiptap/extension-highlight";
 import { TextStyle, Color, FontFamily, FontSize } from "@tiptap/extension-text-style";
 import {
@@ -149,6 +150,9 @@ export default function GerarDocumento() {
       if (error) throw error;
       return (data ?? null) as TemplateRegistro | null;
     },
+    // Sempre o texto atual do modelo: corrigir no editor e gerar de novo não pode usar a versão antiga em cache.
+    refetchOnMount: "always",
+    staleTime: 0,
   });
 
   if (carregandoCatalogo || (!emBranco && carregandoTemplate)) {
@@ -291,11 +295,17 @@ function GeradorInterno({
     if (!usuarioId && user?.id) setUsuarioId(user.id);
   }, [user?.id, usuarioId]);
 
-  const { registros, advogados: advogadosContexto, isFetching } = useContextoPreenchimento({
+  const { registros, advogados: advogadosContexto, isFetching, error: erroContexto } = useContextoPreenchimento({
     clienteId: cliente?.advbox_id ?? null,
     processoId: processo?.advbox_id ?? null,
     usuarioId,
   });
+  // Falha ao carregar os dados do cliente/processo: avisar (antes o documento saía todo com [[...]] em silêncio).
+  useEffect(() => {
+    if (erroContexto) {
+      toast.error(`Não foi possível carregar os dados do cliente/processo: ${erroContexto.message}. Os campos podem sair vazios.`);
+    }
+  }, [erroContexto]);
 
   /* Substituição: SEMPRE sobre o HTML original do modelo, nunca sobre o
      resultado anterior — é o que impede valor dentro de valor. */
@@ -331,7 +341,9 @@ function GeradorInterno({
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({ inline: false }),
+      // Mesmas extensões do editor: sem allowBase64 as imagens (timbre, logos) e as quebras de página sumiam do documento gerado.
+      ImagemNode.configure({ inline: false, allowBase64: true }),
+      QuebraPaginaNode,
       Highlight.configure({ multicolor: true }),
       TextStyle,
       Color,

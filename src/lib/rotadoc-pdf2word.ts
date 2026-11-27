@@ -16,8 +16,8 @@
  *  • A detecção de timbre/rodapé ficou mais flexível e pode ser desligada.
  *  • A varredura de pixels roda em Web Worker: a aba não trava com arquivos grandes.
  */
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {
   AlignmentType,
   BorderStyle,

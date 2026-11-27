@@ -1,3 +1,4 @@
+import { escalaSegura } from '@/lib/canvas-seguro';
 import { applyCrop } from '@/lib/rotadoc-crop';
 import { useState, useEffect } from 'react';
 import { GripVertical, X, Wand2, Loader2, RotateCw, Crop, FileText, Sparkles, ZoomIn, ArrowUp, ArrowDown, Scissors, FileType } from 'lucide-react';
@@ -79,12 +80,14 @@ function rotate90(file: File): Promise<File> {
     img.onload = () => {
       URL.revokeObjectURL(url);
       const canvas = document.createElement('canvas');
-      canvas.width = img.height; canvas.height = img.width;
+      const s = escalaSegura(img.width, img.height, 1); // limite do aparelho (fotos muito grandes)
+      const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
+      canvas.width = h; canvas.height = w;
       const ctx = canvas.getContext('2d');
       if (!ctx) { reject(new Error('canvas')); return; }
       ctx.translate(canvas.width, 0);
       ctx.rotate(Math.PI / 2);
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob((blob) => {
         if (blob) resolve(new File([blob], file.name, { type: 'image/jpeg' }));
         else reject(new Error('blob'));
@@ -181,7 +184,9 @@ export const RotaDocFileCard = ({
       a.href = URL.createObjectURL(res.blob);
       a.download = res.name;
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
-      URL.revokeObjectURL(a.href);
+      // Revogar na hora cancelava o download no Safari/Firefox.
+      const href = a.href;
+      setTimeout(() => URL.revokeObjectURL(href), 60_000);
       toast.success('Word gerado e baixado.');
     } catch (e) {
       console.error('[RotaDoc] pdf->word', e);

@@ -14,6 +14,22 @@ console.log(
   "background:#0f172a;color:#22c55e;padding:2px 6px;border-radius:3px;font-weight:bold",
 );
 
+// Depois de uma nova publicação os arquivos (chunks) antigos deixam de existir e a tela quebrava com
+// "Failed to fetch dynamically imported module". O Vite avisa com "vite:preloadError": recarregamos a
+// página UMA vez (no máximo a cada 60 s) para buscar a versão nova, em vez de deixar o menu quebrado.
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const chave = "__reload_chunk_at";
+    const ultimo = Number(sessionStorage.getItem(chave) || 0);
+    if (Date.now() - ultimo < 60_000) return; // já tentou há pouco: deixa o erro aparecer
+    sessionStorage.setItem(chave, String(Date.now()));
+    event.preventDefault();
+    window.location.reload();
+  } catch {
+    /* sem sessionStorage: segue o fluxo normal de erro */
+  }
+});
+
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
     <App />

@@ -1,4 +1,6 @@
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees, rgb } from '@cantoo/pdf-lib';
+import { abrirPdfEditavel } from '@/lib/pdf-abrir';
+import { canvasParaBlob, escalaSegura } from '@/lib/canvas-seguro';
 import QRCode from 'qrcode';
 
 export type Intensidade = 'discreta' | 'ostensiva';
@@ -112,10 +114,11 @@ async function toJpeg(file: File): Promise<{ bytes: Uint8Array; width: number; h
   try {
     const img = await loadImage(url);
     const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    canvas.getContext('2d')!.drawImage(img, 0, 0);
-    const blob: Blob = await new Promise((res) => canvas.toBlob((b) => res(b!), 'image/jpeg', 0.92));
+    const s = escalaSegura(img.naturalWidth, img.naturalHeight, 1); // limite do aparelho
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * s));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * s));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob: Blob = await canvasParaBlob(canvas, 'image/jpeg', 0.92);
     return { bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
   } finally {
     URL.revokeObjectURL(url);
@@ -138,7 +141,7 @@ export async function marcarDocumento(
 
   let pdf: PDFDocument;
   if (isPdf(file)) {
-    pdf = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true });
+    pdf = await abrirPdfEditavel(new Uint8Array(await file.arrayBuffer()));
   } else {
     pdf = await PDFDocument.create();
     const { bytes, width: iw, height: ih } = await toJpeg(file);

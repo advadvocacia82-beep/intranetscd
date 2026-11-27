@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { abrirPdfEditavel } from '@/lib/pdf-abrir';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -27,15 +28,15 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
     setThumbs([]);
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const doc = await abrirPdfEditavel(bytes);
       const total = doc.getPageCount();
       setSelected(Array.from({ length: total }, () => false));
 
       // pdfjs em import dinâmico para não pesar o bundle inicial.
       // Worker vem do próprio pacote instalado — CDN fixo causava
       // "API version does not match the Worker version".
-      const pdfjs = await import('pdfjs-dist');
-      const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+      const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
       pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
       const pdf = await pdfjs.getDocument({ data: bytes.slice(0) }).promise;
 
@@ -73,7 +74,7 @@ export const PDFSplitDialog = ({ file, isOpen, onClose, onReplace, onNewFile }: 
     const idx = selected.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
     if (idx.length === 0) { toast.error('Selecione ao menos uma página.'); return null; }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const src = await abrirPdfEditavel(bytes);
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, idx);
     pages.forEach((p) => out.addPage(p));

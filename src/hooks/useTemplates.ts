@@ -162,6 +162,9 @@ export function useTemplates(filtros: TemplateFiltros) {
     },
     enabled: !!user,
     staleTime: 5 * 60 * 1000,
+    // O padrão global do app é refetchOnMount:false; aqui a lista SEMPRE recarrega ao abrir,
+    // senão um modelo recém-criado/editado não aparecia (ou aparecia desatualizado).
+    refetchOnMount: "always",
     refetchOnWindowFocus: false,
     select: (rows) => {
       const termo = normalizar(filtros.busca);

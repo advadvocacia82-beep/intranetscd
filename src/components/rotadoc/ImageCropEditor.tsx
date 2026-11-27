@@ -4,6 +4,8 @@ import 'react-image-crop/dist/ReactCrop.css';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
+import { escalaSegura } from '@/lib/canvas-seguro';
+import { toast } from 'sonner';
 import { Crop as CropIcon, RotateCw, RotateCcw, FlipHorizontal, FlipVertical, ZoomIn, Check, X, Maximize2 } from 'lucide-react';
 
 interface Props {
@@ -65,14 +67,16 @@ export const ImageCropEditor = ({ file, isOpen, onClose, onSave }: Props) => {
     let cw = sw, ch = sh;
     if (rotation === 90 || rotation === 270) { cw = sh; ch = sw; }
 
-    canvas.width = cw * zoom;
-    canvas.height = ch * zoom;
+    // Zoom limitado ao que o aparelho aguenta (foto grande + zoom estourava o canvas e o botão não fazia nada).
+    const z = escalaSegura(cw, ch, zoom);
+    canvas.width = Math.round(cw * z);
+    canvas.height = Math.round(ch * z);
 
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate((rotation * Math.PI) / 180);
     ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
-    ctx.scale(zoom, zoom);
+    ctx.scale(z, z);
     ctx.drawImage(image, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
     ctx.restore();
 
@@ -82,6 +86,8 @@ export const ImageCropEditor = ({ file, isOpen, onClose, onSave }: Props) => {
         onSave(edited);
         reset();
         onClose();
+      } else {
+        toast.error('Não foi possível gerar a imagem recortada neste aparelho. Diminua o zoom ou use uma foto menor.');
       }
     }, 'image/jpeg', 0.92);
   };

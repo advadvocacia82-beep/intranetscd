@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   FileText,
@@ -47,6 +48,7 @@ const faixasDe = (html: string) =>
 
 export default function UploadModelo() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const { user } = useAuth();
   const { config: configGlobal } = useDocConfigGlobal();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,7 +116,11 @@ export default function UploadModelo() {
       const { data, error } = await supabase.functions.invoke("modelo-importar-ia", {
         body: { html, instrucao, modo, historico: mensagens.slice(-6) },
       });
-      if (error) throw error;
+      if (error) {
+        // Mostra o motivo real que a função devolveu (ex.: "Documento muito grande"), não o genérico "non-2xx".
+        const corpo = await (error as any)?.context?.json?.().catch(() => null);
+        throw new Error(corpo?.error || error.message);
+      }
       if ((data as any)?.error) throw new Error((data as any).error);
 
       const novoHtml = String((data as any).html ?? "");
@@ -186,6 +192,8 @@ export default function UploadModelo() {
       }
 
       toast.success("Modelo salvo em Meus modelos.");
+      // Sem isso a lista voltava do cache e o modelo recém-importado não aparecia.
+      await qc.invalidateQueries({ queryKey: ["doc-templates"] });
       navigate(abrirEditor ? `/modelos/editor/${data.id}` : "/modelos");
     } catch (e) {
       const mensagem = e && typeof e === "object" && "message" in e ? String(e.message) : "Não foi possível salvar o modelo.";

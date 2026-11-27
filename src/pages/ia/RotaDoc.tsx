@@ -263,7 +263,10 @@ export default function RotaDoc() {
             pages.forEach((p) => merged.addPage(p));
           }
           const out = await merged.save();
-          const b64 = btoa(out.reduce((d, b) => d + String.fromCharCode(b), ''));
+          // Conversão em blocos: a versão byte a byte travava/estourava a memória em PDFs grandes.
+          let bin = '';
+          for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+          const b64 = btoa(bin);
           const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '');
           final = [{
             name: `Documento_Mesclado_${ts}.pdf`,

@@ -5,8 +5,8 @@
  * Nenhuma operação devolve "sucesso" sem bytes válidos.
  */
 import { PDFDocument, degrees, rgb, StandardFonts, type PDFImage } from "@cantoo/pdf-lib";
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import {
   Document,
   Footer,
@@ -165,20 +165,50 @@ let workerRotaDoc: pdfjs.PDFWorker | null = null;
 function workerProprio(): pdfjs.PDFWorker {
   const atual = workerRotaDoc as (pdfjs.PDFWorker & { destroyed?: boolean }) | null;
   if (!atual || atual.destroyed) {
-    workerRotaDoc = new pdfjs.PDFWorker({
+    const porta = new Worker(workerUrl as string, { type: "module" });
+    const pdfWorker = new pdfjs.PDFWorker({
       name: `rotadoc-${Date.now()}`,
-      port: new Worker(workerUrl as string, { type: "module" }),
+      port: porta,
     } as unknown as ConstructorParameters<typeof pdfjs.PDFWorker>[0]);
+    // O pdf.js não escuta erro do worker passado por "port": se o arquivo do worker não carregar
+    // (nova publicação, falta de memória), tudo ficava "processando" para sempre. Descarta e recria na próxima vez.
+    porta.addEventListener(
+      "error",
+      () => {
+        if (workerRotaDoc === pdfWorker) workerRotaDoc = null;
+        try { pdfWorker.destroy(); } catch { /* ignore */ }
+      },
+      { once: true },
+    );
+    workerRotaDoc = pdfWorker;
   }
   return workerRotaDoc as pdfjs.PDFWorker;
 }
 
+/** Tempo máximo para o leitor de PDF abrir um arquivo antes de avisar (em vez de girar para sempre). */
+const TEMPO_ABRIR_PDF_MS = 60_000;
+
 async function abrirPdfJs(file: File | Blob, password?: string) {
   const data = new Uint8Array(await buf(file));
+  const task = pdfjs.getDocument({ data, password, worker: workerProprio() });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await pdfjs.getDocument({ data, password, worker: workerProprio() }).promise;
+    return await Promise.race([
+      task.promise,
+      new Promise<never>((_, rej) => {
+        timer = setTimeout(() => {
+          // Worker travado: descarta para a próxima tentativa começar limpa.
+          try { workerRotaDoc?.destroy(); } catch { /* ignore */ }
+          workerRotaDoc = null;
+          rej(new Error("O leitor de PDF não respondeu. Recarregue a página (F5) e tente de novo."));
+        }, TEMPO_ABRIR_PDF_MS);
+      }),
+    ]);
   } catch (e) {
-    throw traduzirErroPdf(e);
+    try { void task.destroy(); } catch { /* ignore */ }
+    throw e instanceof Error && /não respondeu/.test(e.message) ? e : traduzirErroPdf(e);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -634,13 +664,30 @@ const ERRO_PROTEGIDO =
 async function loadPdf(file: File | Blob, password?: string, permitirProtegido = false) {
   if (file.size === 0) throw new Error("O arquivo está vazio.");
   try {
-    const doc = await PDFDocument.load(await buf(file), { password, ignoreEncryption: true });
+    const bytes = await buf(file);
+    const doc = await PDFDocument.load(bytes, { password, ignoreEncryption: true });
     const protegido = (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true;
-    if (protegido && !password && !permitirProtegido) throw new Error(ERRO_PROTEGIDO);
+    if (protegido && !password) {
+      // PDF que ABRE sem senha (só restrição de permissões / senha de proprietário — comum em tribunais e
+      // bancos): decifra com a senha de abertura vazia e segue normalmente. Só recusa se realmente pedir senha.
+      const aberto = await abrirComSenhaVazia(bytes);
+      if (aberto) return aberto;
+      if (!permitirProtegido) throw new Error(ERRO_PROTEGIDO);
+    }
     return doc;
   } catch (e) {
     if (e instanceof Error && e.message === ERRO_PROTEGIDO) throw e;
     throw traduzirErroPdf(e);
+  }
+}
+
+/** Tenta decifrar com a senha de abertura vazia; devolve null se o PDF realmente exige senha. */
+async function abrirComSenhaVazia(bytes: ArrayBuffer): Promise<PDFDocument | null> {
+  try {
+    const doc = await PDFDocument.load(bytes, { password: "" });
+    return (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true ? null : doc;
+  } catch {
+    return null;
   }
 }
 
@@ -661,8 +708,12 @@ export async function inspecionarArquivo(file: File): Promise<InfoArquivo> {
   if (!ehPdf) return {};
   if (file.size === 0) return { erro: "Arquivo vazio" };
   try {
-    const doc = await PDFDocument.load(await buf(file), { ignoreEncryption: true });
-    return { paginas: doc.getPageCount(), protegido: (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true };
+    const bytes = await buf(file);
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    let protegido = (doc as unknown as { isEncrypted?: boolean }).isEncrypted === true;
+    // Restrição só de permissões (abre sem senha) não conta como "protegido".
+    if (protegido && (await abrirComSenhaVazia(bytes))) protegido = false;
+    return { paginas: doc.getPageCount(), protegido };
   } catch (e) {
     const msg = traduzirErroPdf(e).message;
     return { erro: msg, protegido: /senha/i.test(msg) };
@@ -1469,13 +1520,15 @@ export async function protectPdf(file: File, password: string): Promise<ResultFi
 }
 
 export async function unlockPdf(file: File, password: string): Promise<ResultFile> {
-  if (!password) throw new Error("Informe a senha atual do PDF");
+  // Senha vazia é válida: remove restrições de PDFs que abrem sem senha (senha só de proprietário).
   let src: PDFDocument;
   try {
-    src = await PDFDocument.load(await buf(file), { password });
+    src = await PDFDocument.load(await buf(file), { password: password || "" });
   } catch (e) {
     const msg = String((e as { message?: string })?.message || "");
-    if (/password|encrypt/i.test(msg)) throw new Error("Senha incorreta. Confira e tente novamente.");
+    if (/password|encrypt/i.test(msg)) {
+      throw new Error(password ? "Senha incorreta. Confira e tente novamente." : "Este PDF pede senha para abrir. Informe a senha atual do PDF.");
+    }
     throw traduzirErroPdf(e);
   }
   const out = await PDFDocument.create();

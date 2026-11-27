@@ -178,7 +178,11 @@ export default function RotaDocFerramentas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imagemEditada, files, tool?.id]);
 
+  // Sair da tela cancela o processamento em andamento (OCR/PDF→Word continuavam pesando em segundo plano).
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   const reset = () => {
+    abortRef.current?.abort(); // trocar de arquivo/ferramenta para o trabalho anterior
     execucaoRef.current += 1;
     setFiles([]);
     setInfos({});
@@ -377,7 +381,10 @@ export default function RotaDocFerramentas() {
     const controle = new AbortController();
     abortRef.current = controle;
     try {
-      const out = await trava.current.executar(() => comTimeout(rodar(files[0], controle.signal), tool.nome));
+      const out = await trava.current.executar(() =>
+        // Estourou o tempo: cancela de verdade o trabalho, senão ele seguia rodando junto com a próxima tentativa.
+        comTimeout(rodar(files[0], controle.signal), tool.nome).catch((e) => { controle.abort(); throw e; }),
+      );
       if (!out.length || out.some((r) => !r.blob || r.blob.size === 0)) {
         throw new Error("O arquivo final não foi gerado. Nenhum download foi liberado.");
       }

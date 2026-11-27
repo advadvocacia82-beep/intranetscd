@@ -36,7 +36,8 @@ export interface AdvogadoResumo {
 
 /** Busca de clientes no ADVBOX por nome, CPF ou CNPJ (server-side, 25 por vez). */
 export function useBuscaClientes(termo: string) {
-  const t = termo.trim();
+  // Vírgula, parênteses e aspas quebram o filtro .or() do PostgREST ("Silva, João"): viram espaço.
+  const t = termo.replace(/[,()"\\]/g, " ").replace(/\s+/g, " ").trim();
   return useQuery<ClienteResumo[]>({
     queryKey: ["gerar-busca-clientes", t],
     staleTime: 60_000,
@@ -64,7 +65,8 @@ export function useBuscaClientes(termo: string) {
 
 /** Processos do ADVBOX; com cliente escolhido, os dele vêm primeiro. */
 export function useBuscaProcessos(termo: string, clienteId: number | null) {
-  const t = termo.trim();
+  // Vírgula, parênteses e aspas quebram o filtro .or() do PostgREST ("Silva, João"): viram espaço.
+  const t = termo.replace(/[,()"\\]/g, " ").replace(/\s+/g, " ").trim();
   return useQuery<{ doCliente: ProcessoResumo[]; outros: ProcessoResumo[] }>({
     queryKey: ["gerar-busca-processos", t, clienteId],
     staleTime: 60_000,
