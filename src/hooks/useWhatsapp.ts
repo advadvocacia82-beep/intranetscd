@@ -875,38 +875,97 @@ export function useToggleFavorite() {
   });
 }
 
+/**
+ * Liga/desliga a IA numa conversa.
+ * - qualquer sector diferente de 'atendimento' (comercial, chamadas legadas sem sector): comportamento legado (grava só ai_disabled).
+ * - sector 'atendimento' (Escritório): "ligar" = opt-in explícito em conversation_state.ai_opt_in;
+ *   a IA nunca responde sem ele. Desligar grava ai_opt_in=false.
+ */
 export function useToggleAiDisabled() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       id,
       ai_disabled,
+      sector,
+      currentState,
+      userId,
     }: {
       id: string;
       ai_disabled: boolean;
+      sector?: string | null;
+      currentState?: Record<string, unknown> | null;
+      userId?: string | null;
     }) => {
+      if (sector !== "atendimento") {
+        const { error } = await supabase
+          .from("whatsapp_conversations")
+          .update({ ai_disabled })
+          .eq("id", id);
+        if (error) throw error;
+        return { id, ai_disabled };
+      }
+      // Relê o estado atual para não sobrescrever chaves gravadas por outros processos (handoff, trava).
+      const { data: cur } = await supabase
+        .from("whatsapp_conversations")
+        .select("conversation_state")
+        .eq("id", id)
+        .maybeSingle();
+      const base = ((cur?.conversation_state as Record<string, unknown>) ?? currentState ?? {}) as Record<string, unknown>;
+      const uid = userId ?? (await supabase.auth.getUser()).data.user?.id ?? null;
+      const nextState: Record<string, unknown> = ai_disabled
+        ? { ...base, ai_opt_in: false }
+        : {
+            ...base,
+            ai_opt_in: true,
+            ai_opt_in_by: uid,
+            ai_opt_in_at: new Date().toISOString(),
+            // Ligar de novo encerra um handoff anterior pedido pela própria IA.
+            needs_human_attention: false,
+          };
       const { error } = await supabase
         .from("whatsapp_conversations")
-        .update({ ai_disabled })
+        .update({ ai_disabled: ai_disabled ? true : false, conversation_state: nextState as any })
         .eq("id", id);
       if (error) throw error;
       return { id, ai_disabled };
     },
-    onMutate: async ({ id, ai_disabled }) => {
+    onMutate: async ({ id, ai_disabled, sector, currentState, userId }) => {
       await queryClient.cancelQueries({ queryKey: ["whatsapp_conversations"] });
+      const snapshots = queryClient.getQueriesData({ queryKey: ["whatsapp_conversations"] });
       queryClient.setQueriesData(
         { queryKey: ["whatsapp_conversations"] },
         (old: any) =>
           Array.isArray(old)
-            ? old.map((c) => (c.id === id ? { ...c, ai_disabled } : c))
+            ? old.map((c) => {
+                if (c.id !== id) return c;
+                if (sector !== "atendimento") return { ...c, ai_disabled };
+                const base = (c.conversation_state ?? currentState ?? {}) as Record<string, unknown>;
+                return {
+                  ...c,
+                  ai_disabled,
+                  conversation_state: ai_disabled
+                    ? { ...base, ai_opt_in: false }
+                    : { ...base, ai_opt_in: true, ai_opt_in_by: userId ?? null, ai_opt_in_at: new Date().toISOString(), needs_human_attention: false },
+                };
+              })
             : old,
       );
+      return { snapshots };
     },
-    onSuccess: () => {
+    onSuccess: (_d, vars) => {
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
-      toast({ title: "IA da conversa atualizada" });
+      toast({
+        title: vars.sector !== "atendimento"
+          ? "IA da conversa atualizada"
+          : vars.ai_disabled
+            ? "IA desligada nesta conversa"
+            : "IA ligada nesta conversa",
+      });
     },
-    onError: (e: any) => {
+    onError: (e: any, _vars, ctx: any) => {
+      // Rollback da atualização otimista
+      for (const [key, data] of ctx?.snapshots ?? []) queryClient.setQueryData(key, data);
       queryClient.invalidateQueries({ queryKey: ["whatsapp_conversations"] });
       toast({
         title: "Erro ao alterar IA da conversa",

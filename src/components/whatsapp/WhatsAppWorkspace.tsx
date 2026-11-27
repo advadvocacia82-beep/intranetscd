@@ -2577,20 +2577,46 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                 >
                   {leadLabel(active.lead_status)}
                 </Badge>
-                <div className="flex items-center gap-2 rounded-md border px-2 py-1">
-                  <Bot
-                    className={`h-3.5 w-3.5 ${active.ai_disabled ? "text-muted-foreground" : "text-green-600"}`}
-                  />
-                  <Label className="text-[11px] cursor-pointer">
-                    IA conversa
-                  </Label>
-                  <Switch
-                    checked={!active.ai_disabled}
-                    onCheckedChange={(v) =>
-                      toggleAi.mutate({ id: active.id, ai_disabled: !v })
-                    }
-                  />
-                </div>
+                {(() => {
+                  // Escritório: a IA só responde depois de LIGADA nesta conversa (opt-in explícito).
+                  // Comercial: comportamento legado (ligada enquanto !ai_disabled).
+                  const isOffice = cfg.sector === "atendimento";
+                  const aiOn = isOffice
+                    ? (active as any).conversation_state?.ai_opt_in === true && !active.ai_disabled
+                    : !active.ai_disabled;
+                  return (
+                    <div
+                      className="flex items-center gap-2 rounded-md border px-2 py-1"
+                      title={
+                        isOffice
+                          ? "A IA só responde nesta conversa depois de ligada aqui. Desligada, ninguém é respondido automaticamente."
+                          : undefined
+                      }
+                    >
+                      <Bot
+                        className={`h-3.5 w-3.5 ${aiOn ? "text-green-600" : "text-muted-foreground"}`}
+                      />
+                      <Label className="text-[11px] cursor-pointer">
+                        {isOffice
+                          ? aiOn
+                            ? "IA ligada nesta conversa"
+                            : "IA desligada (ligue para responder)"
+                          : "IA conversa"}
+                      </Label>
+                      <Switch
+                        checked={aiOn}
+                        onCheckedChange={(v) =>
+                          toggleAi.mutate({
+                            id: active.id,
+                            ai_disabled: !v,
+                            sector: cfg.sector,
+                            currentState: (active as any).conversation_state ?? null,
+                          })
+                        }
+                      />
+                    </div>
+                  );
+                })()}
                 <Select
                   value={active.agent_id || "__global__"}
                   onValueChange={(v) =>

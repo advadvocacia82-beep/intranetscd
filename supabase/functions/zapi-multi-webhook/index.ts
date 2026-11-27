@@ -8,6 +8,7 @@ import {
   resolveSectorOwner,
   sendablePhone,
 } from "../_shared/wa-identity.ts";
+import { shouldDispatchAtendimentoAi } from "../_shared/wa-client-context.ts";
 
 /** Ordem de progressão do status — nunca retrocede. */
 export function statusRank(status: unknown): number {
@@ -1012,29 +1013,56 @@ serve(async (req) => {
         (globalThis as any).EdgeRuntime?.waitUntil?.(autoQualifyPromise);
       }
 
-      // Atendimento legado usa zapi-ai-respond; comercial usa comercial-auto-agent acima + trigger fallback.
+      // Atendimento (Escritório): a IA SÓ responde se alguém LIGOU a IA nesta conversa
+      // (conversation_state.ai_opt_in === true). Comercial usa comercial-auto-agent acima.
+      // zapi-ai-respond revalida tudo (opt-in, grupo, humano recente, handoff) — defesa em profundidade.
       if (
+        sector !== "comercial" &&
         !fromMe &&
+        !isGroup &&
         (conv as any).ai_disabled !== true &&
-        sector !== "comercial"
+        (messageTypeDb === "text" || messageTypeDb === "audio") &&
+        insertedMsg?.id
       ) {
-        const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-        const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-        fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${serviceKey}`,
-          },
-          body: JSON.stringify({
-            conversationId: conv.id,
-            userId,
-            phone,
-            message: content,
-            instanceId,
-            sector,
-          }),
-        }).catch(console.error);
+        const { data: stateRow } = await supabase
+          .from("whatsapp_conversations")
+          .select("conversation_state, ai_disabled")
+          .eq("id", conv.id)
+          .maybeSingle();
+        if (
+          shouldDispatchAtendimentoAi({
+            fromMe,
+            isGroup,
+            messageType: messageTypeDb,
+            aiDisabled: (stateRow as any)?.ai_disabled,
+            conversationState: (stateRow as any)?.conversation_state,
+          })
+        ) {
+          const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+          const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+          const aiRespondPromise = fetch(`${supabaseUrl}/functions/v1/zapi-ai-respond`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${serviceKey}`,
+              "x-service-role-key": serviceKey,
+            },
+            body: JSON.stringify({
+              conversationId: conv.id,
+              userId,
+              contactPhone: isGroup ? null : phone,
+              contactLid: (conv as any).contact_lid ?? null,
+              messageContent: content,
+              isAudioMessage: messageTypeDb === "audio",
+              audioUrl: messageTypeDb === "audio" ? mediaUrl : null,
+              zapiMessageId: messageId,
+              sector,
+            }),
+          }).catch((e) =>
+            console.error("[zapi-multi-webhook] zapi-ai-respond dispatch failed", e),
+          );
+          (globalThis as any).EdgeRuntime?.waitUntil?.(aiRespondPromise);
+        }
       }
     }
 
