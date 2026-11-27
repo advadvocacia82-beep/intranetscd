@@ -5,6 +5,7 @@
 // privado; valida tipo/tamanho de arquivo e o consentimento LGPD.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { aplicarFormularioNoLead } from "../_shared/comercial-formulario.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -203,6 +204,23 @@ Deno.serve(async (req) => {
         para_status: "novo",
         detalhe: `Recebido pelo formulário público com ${enviados.length} documento(s).`,
       });
+
+      // Lead do WhatsApp Comercial: casa pelo telefone e grava as informações para qualificação.
+      // Nunca move etapa/status do CRM e nunca derruba o envio do formulário.
+      try {
+        await aplicarFormularioNoLead(sb, {
+          id: resposta.id,
+          formulario_id: formulario.id,
+          nome: texto("nome"),
+          telefone: texto("telefone"),
+          cidade: texto("cidade"),
+          area: formulario.area,
+          assunto: texto("assunto"),
+          dados: respostas,
+        });
+      } catch (e) {
+        console.error("[formulario-publico] vínculo com lead falhou (não afeta o envio)", e);
+      }
 
       return json({ ok: true, mensagem_final: cfg.mensagem_final, arquivos: enviados.length });
     }

@@ -624,6 +624,12 @@ Deno.serve(async (req) => {
   }
 });
 
+/**
+ * REGRA DO NEGÓCIO: a IA NUNCA move o lead de etapa. O movimento no CRM é 100% manual.
+ * Esta função (mantida com o nome antigo para não mexer nos chamadores) só REGISTRA uma SUGESTÃO
+ * (crm_leads.ai_suggestion, exibida no card como "Sugestão IA") e, no caso de handoff, pausa a IA
+ * e avisa o atendente. A etapa (etapa/stage_change_source) não é alterada.
+ */
 async function applyMove(
   supabase: ReturnType<typeof createClient>,
   leadId: string,
@@ -631,28 +637,29 @@ async function applyMove(
   decision: { new_stage: Stage; confidence: number; reason: string },
   trigger: string,
 ) {
-  // stage_change_source = 'ai' → o guard do banco bloqueia se houver override manual
-  await supabase
-    .from("crm_leads")
-    .update({
-      etapa: decision.new_stage,
-      stage_change_source: "ai",
-      ai_moved_at: new Date().toISOString(),
-      ai_last_reason: decision.reason,
-      ai_suggestion: null,
+  if (decision.new_stage !== fromStage) {
+    const patch: Record<string, unknown> = {
+      ai_suggestion: {
+        to_stage: decision.new_stage,
+        confidence: decision.confidence,
+        reason: decision.reason,
+        suggested_at: new Date().toISOString(),
+      },
       updated_at: new Date().toISOString(),
-    })
-    .eq("id", leadId)
-    .eq("manual_stage_override", false);
+    };
+    // Pedido de humano/urgência: a IA para de responder, mas a etapa continua como está.
+    if (decision.new_stage === "encaminhado_humano") patch.ai_paused = true;
+    await supabase.from("crm_leads").update(patch).eq("id", leadId);
 
-  await supabase.from("crm_pipeline_events").insert({
-    lead_id: leadId,
-    tipo: "stage_updated_ai",
-    from_stage: fromStage,
-    to_stage: decision.new_stage,
-    is_manual: false,
-    payload: { ...decision, trigger },
-  });
+    await supabase.from("crm_pipeline_events").insert({
+      lead_id: leadId,
+      tipo: "ai_suggestion",
+      from_stage: fromStage,
+      to_stage: decision.new_stage,
+      is_manual: false,
+      payload: { ...decision, trigger },
+    });
+  }
 
   // Handoff humano → dispara notificação para o número configurado (fire-and-forget)
   if (decision.new_stage === "encaminhado_humano" && fromStage !== "encaminhado_humano") {

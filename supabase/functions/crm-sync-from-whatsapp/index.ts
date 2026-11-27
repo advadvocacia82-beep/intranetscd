@@ -482,20 +482,26 @@ serve(async (req) => {
   };
   if (finalName && (!existingLead?.nome || existingLead.nome === "Lead sem nome")) patch.nome = finalName;
   if (conv.profile_picture_url && !existingLead?.profile_picture_url) patch.profile_picture_url = conv.profile_picture_url;
+  // REGRA DO NEGÓCIO: a automação NUNCA muda a etapa do lead (movimento 100% manual no CRM).
+  // Quando as regras apontam outra etapa, isso vira apenas uma SUGESTÃO visível no card.
+  let sugeridaEtapa: Stage | null = null;
   if (!manualLock && stageKnown && nextStage !== previousStage) {
-    patch.etapa = nextStage;
-    patch.stage_change_source = "automation";
-  } else {
-    nextStage = previousStage;
+    sugeridaEtapa = nextStage;
+    patch.ai_suggestion = {
+      to_stage: nextStage,
+      confidence: 0.7,
+      reason: stageReason,
+      suggested_at: new Date().toISOString(),
+    };
+    if (nextStage === "encaminhado_humano") patch.ai_paused = true;
   }
-  if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) patch.status = "qualificado";
+  nextStage = previousStage; // etapa continua a que a equipe definiu
 
   await supabase.from("crm_leads").update(patch).eq("id", leadId);
 
   const convPatch: any = { updated_at: new Date().toISOString() };
   if (extractedName && !conv.contact_name) convPatch.contact_name = extractedName;
-  if (["encaminhado_humano", "em_atendimento", "qualificado"].includes(nextStage)) convPatch.lead_status = "qualificado";
-  if (nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano") {
+  if (sugeridaEtapa === "encaminhado_humano" && previousStage !== "encaminhado_humano") {
     convPatch.ai_disabled = true;
     convPatch.conversation_state = {
       ...state,
@@ -512,12 +518,12 @@ serve(async (req) => {
     lead_id: leadId, tipo: lastMsg?.is_from_contact ? "message_received" : "message_synced",
     payload: { preview: inboundText.slice(0, 120), at: lastInbound.created_at, reason: stageReason },
   }];
-  if (nextStage !== previousStage) {
+  if (sugeridaEtapa) {
     events.push({
       lead_id: leadId,
-      tipo: "stage_updated_auto",
+      tipo: "ai_suggestion",
       from_stage: previousStage,
-      to_stage: nextStage,
+      to_stage: sugeridaEtapa,
       payload: {
         reason: stageReason,
         trigger: interestTrigger,
@@ -529,8 +535,8 @@ serve(async (req) => {
   if (extractedName) events.push({ lead_id: leadId, tipo: "name_detected", payload: { name: extractedName } });
   if (events.length) await supabase.from("crm_pipeline_events").insert(events);
 
-  if (nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano" && leadId) {
-    const notify = notifyHuman(leadId, stageReason, nextStage);
+  if (sugeridaEtapa === "encaminhado_humano" && previousStage !== "encaminhado_humano" && leadId) {
+    const notify = notifyHuman(leadId, stageReason, sugeridaEtapa);
     (globalThis as any).EdgeRuntime?.waitUntil?.(notify);
   }
 
@@ -539,10 +545,11 @@ serve(async (req) => {
     lead_id: leadId,
     previous_stage: previousStage,
     stage: nextStage,
+    suggested_stage: sugeridaEtapa,
     stage_reason: stageReason,
     trigger: interestTrigger,
     schedule_confirmed: scheduleConfirmed,
-    paused_ai: nextStage === "encaminhado_humano" && previousStage !== "encaminhado_humano",
+    paused_ai: sugeridaEtapa === "encaminhado_humano" && previousStage !== "encaminhado_humano",
     name: finalName,
     override_respected: Boolean(overrideRecent),
   }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });

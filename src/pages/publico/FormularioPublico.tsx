@@ -61,7 +61,21 @@ export default function FormularioPublico() {
   const [carregando, setCarregando] = useState(true);
 
   const [aceitou, setAceitou] = useState(false);
-  const [respostas, setRespostas] = useState<Record<string, unknown>>({});
+  // Link enviado pelo WhatsApp já vem com telefone/nome (?telefone=...&nome=...): pré-preenche para o cliente não digitar
+  // de novo e para a equipe conseguir ligar a resposta ao lead.
+  const [respostas, setRespostas] = useState<Record<string, unknown>>(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const ini: Record<string, unknown> = {};
+      const tel = (q.get("telefone") || "").replace(/[^\d()\-\s+]/g, "").slice(0, 20);
+      const nome = (q.get("nome") || "").trim().slice(0, 80);
+      if (tel.replace(/\D/g, "").length >= 10) ini.telefone = tel;
+      if (nome) ini.nome = nome;
+      return ini;
+    } catch {
+      return {};
+    }
+  });
   const [arquivos, setArquivos] = useState<ArquivoSelecionado[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [passo, setPasso] = useState(0);
