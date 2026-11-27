@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PROMPT_PADRAO_QUALIFICACAO } from "../../../../supabase/functions/_shared/comercial-prompt-padrao";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -390,6 +391,20 @@ function AgentDialog({ open, agent, stages, instances, onClose, onSave }: {
                 Gerar instruções com IA
               </Button>
             </div>
+            {form.sector === "comercial" && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="secondary"
+                  onClick={() => {
+                    if (form.system_prompt?.trim() && !window.confirm("Substituir o prompt atual pelo modelo de qualificação?")) return;
+                    set("system_prompt", PROMPT_PADRAO_QUALIFICACAO);
+                  }}>
+                  Usar modelo de qualificação
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  O texto {"{{LINK_FORMULARIO}}"} é trocado automaticamente pelo link do Formulário Geral na hora do envio; mantenha-o no prompt.
+                </span>
+              </div>
+            )}
             <Textarea rows={8} value={form.system_prompt} onChange={e => set("system_prompt", e.target.value)}
               placeholder="Descreva nome e descrição e clique em 'Gerar instruções com IA'..." className="font-mono text-xs" />
           </div>

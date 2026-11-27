@@ -7,6 +7,37 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { paramsModelo } from "../_shared/modelo-params.ts";
 import { synthesizeSpeech, resolveSueliVoiceId } from "../_shared/elevenlabs-tts.ts";
+import {
+  PROMPT_PADRAO_QUALIFICACAO,
+  aplicarLinkFormulario,
+  atualizarQualificacao,
+  decidirEnvioFormulario,
+  registrarEnvioFormulario,
+  decidirFormato,
+  decidirHandoff,
+  deveUsarIA,
+  detectarSinais,
+  extrairCamposPorRegras,
+  lerQualificacao,
+  marcarHandoff,
+  mascararCpf,
+  mesclarConversationState,
+  montarBlocoQualificacao,
+  montarPatchLeadExistente,
+  montarPromptExtracaoIA,
+  montarResumoCRM,
+  registrarPergunta,
+  textoParaFala,
+  validarExtracaoIA,
+  variantesTelefone,
+  ETAPA_INICIAL_LEAD,
+  STATUS_INICIAL_LEAD,
+  MOTIVO_HANDOFF_LABEL,
+  type Qualificacao,
+  type DecisaoHandoff,
+  type AcaoFormulario,
+} from "../_shared/comercial-qualificacao.ts";
+import { resolverLinkFormulario } from "../_shared/comercial-formulario.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,8 +45,11 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-// SEM mensagens hardcoded. SEM guardrails. SEM fallback.
-// 100% das respostas vêm do prompt configurado em /automacao/agentes.
+// As respostas vêm do prompt configurado em /automacao/agentes, acrescido do
+// protocolo dinâmico de qualificação (_shared/comercial-qualificacao.ts).
+// Sem agente ativo / sem prompt: usa o modelo padrão e registra
+// auto_agent:default_prompt_used no audit log.
+// REGRA: esta função NÃO move leads no CRM (etapa/status são manuais).
 
 
 function normalizeSettingValue(value: any) {
@@ -80,6 +114,81 @@ async function zapiSendText(phone: string, message: string) {
     data,
     latency_ms: Date.now() - started,
   };
+}
+
+async function configuracaoVoz(
+  supabase: any,
+  conv: any,
+): Promise<{ habilitada: boolean; voiceId: string | null }> {
+  try {
+    const { data: vs } = await supabase
+      .from("voice_reply_settings")
+      .select("enabled, voice_id, whatsapp_mode")
+      .eq("id", 1)
+      .maybeSingle();
+    if (vs?.enabled && vs.whatsapp_mode !== "texto") {
+      const id = vs.voice_id || (await resolveSueliVoiceId(supabase));
+      if (id) return { habilitada: true, voiceId: id };
+    }
+    // Legado: configuração por usuário/agente (só se explicitamente ligada).
+    let q = supabase
+      .from("whatsapp_ai_config")
+      .select("voice_response_enabled, elevenlabs_voice_id")
+      .eq("user_id", conv.user_id)
+      .eq("voice_response_enabled", true);
+    q = conv.agent_id ? q.or(`agent_id.eq.${conv.agent_id},agent_id.is.null`) : q.is("agent_id", null);
+    const { data: waCfg } = await q.limit(1).maybeSingle();
+    if (waCfg?.elevenlabs_voice_id) return { habilitada: true, voiceId: waCfg.elevenlabs_voice_id };
+  } catch (e) {
+    console.error("[comercial-auto-agent] configuração de voz falhou — texto", e);
+  }
+  return { habilitada: false, voiceId: null };
+}
+
+// Read-modify-write com leitura FRESCA do conversation_state (evita sobrescrever
+// chaves gravadas por outras funções entre o início e o fim do turno).
+async function patchConversationState(
+  supabase: any,
+  conversationId: string,
+  qualificacao: Qualificacao | null,
+  extras: Record<string, unknown> = {},
+  columns: Record<string, unknown> = {},
+) {
+  const { data } = await supabase
+    .from("whatsapp_conversations")
+    .select("conversation_state")
+    .eq("id", conversationId)
+    .maybeSingle();
+  const base = (data?.conversation_state as any) || {};
+  const merged = qualificacao
+    ? mesclarConversationState(base, qualificacao, extras)
+    : { ...base, ...extras };
+  const { error } = await supabase
+    .from("whatsapp_conversations")
+    .update({ conversation_state: merged, updated_at: new Date().toISOString(), ...columns })
+    .eq("id", conversationId);
+  if (error) console.error("[comercial-auto-agent] state patch failed", error);
+}
+
+async function extrairCamposPorIA(key: string, text: string, ultimo: any) {
+  try {
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash",
+        messages: [{ role: "user", content: montarPromptExtracaoIA(text, ultimo) }],
+        response_format: { type: "json_object" },
+        temperature: 0,
+      }),
+    });
+    if (!res.ok) return {};
+    const j = await res.json().catch(() => ({} as any));
+    return validarExtracaoIA(j?.choices?.[0]?.message?.content, text);
+  } catch (e) {
+    console.error("[comercial-auto-agent] extração IA falhou", e);
+    return {};
+  }
 }
 
 async function safeAudit(supabase: any, payload: Record<string, any>) {
@@ -172,7 +281,9 @@ function isAudioRefusal(text: string | null | undefined) {
 }
 
 function sanitizeAssistantHistory(content: string | null | undefined) {
-  const text = (content || "").trim();
+  const text = (content || "")
+    .replace(/^🎙️\s*\[Resposta por voz\]\s*/i, "")
+    .trim();
   if (!text) return "";
   if (!isAudioRefusal(text)) return text;
   return "Entendi. Para te ajudar melhor, me conte qual é o assunto principal do seu caso.";
@@ -387,6 +498,9 @@ async function extractNameFromMessage(text: string): Promise<string | null> {
   }
 }
 
+// Cria o lead SE não existir (sempre na etapa inicial). Em lead existente NUNCA altera
+// etapa/status (movimento de funil é manual). Busca por telefone usa igualdade
+// normalizada (com/sem 55 e 9º dígito), nunca sufixo/ilike.
 async function upsertCrmLead(
   supabase: any,
   payload: {
@@ -395,27 +509,33 @@ async function upsertCrmLead(
     conversationId: string;
     userId: string;
   },
-) {
+): Promise<{ id: string | null; pontuacao: number | null; observacoes: string | null }> {
   const phone = payload.phone;
+  const cols = "id, nome, pontuacao, observacoes";
   const { data: existingByConversation } = await supabase
     .from("crm_leads")
-    .select("id, nome")
+    .select(cols)
     .eq("whatsapp_conversation_id", payload.conversationId)
     .maybeSingle();
 
   let existing = existingByConversation;
   if (!existing && phone) {
-    const { data: existingByPhone } = await supabase
-      .from("crm_leads")
-      .select("id, nome")
-      .eq("telefone", phone)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    existing = existingByPhone;
+    const variantes = variantesTelefone(phone);
+    if (variantes.length) {
+      const { data: existingByPhone } = await supabase
+        .from("crm_leads")
+        .select(cols)
+        .in("telefone", variantes)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      existing = existingByPhone;
+    }
   }
 
   let leadId: string | null = existing?.id ?? null;
+  let pontuacao: number | null = existing?.pontuacao ?? null;
+  let observacoes: string | null = existing?.observacoes ?? null;
 
   if (leadId) {
     const patch: any = { updated_at: new Date().toISOString() };
@@ -431,14 +551,15 @@ async function upsertCrmLead(
         nome: payload.name || phone,
         telefone: phone,
         origem: "whatsapp_comercial",
-        status: "novo",
-        etapa: "novo_lead",
+        status: STATUS_INICIAL_LEAD,
+        etapa: ETAPA_INICIAL_LEAD,
         whatsapp_conversation_id: payload.conversationId,
         created_by: payload.userId,
       })
       .select("id")
       .single();
     leadId = created?.id ?? null;
+    pontuacao = 0;
   }
 
   if (leadId) {
@@ -448,7 +569,7 @@ async function upsertCrmLead(
       .eq("id", payload.conversationId);
   }
 
-  return leadId;
+  return { id: leadId, pontuacao, observacoes };
 }
 
 serve(async (req) => {
@@ -598,24 +719,30 @@ serve(async (req) => {
         const maybeName = await extractNameFromMessage(msg.content);
         if (maybeName) {
           capturedName = maybeName;
-          await supabase
-            .from("whatsapp_conversations")
-            .update({
-              contact_name: maybeName,
-              conversation_state: {
-                ...state,
-                name_captured_at: new Date().toISOString(),
-              },
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", conversation_id);
+          await patchConversationState(
+            supabase,
+            conversation_id,
+            null,
+            { name_captured_at: new Date().toISOString() },
+            { contact_name: maybeName },
+          );
         }
       } catch (e) {
         console.error("silent name extract failed", e);
       }
     }
 
-    // === EXECUÇÃO 100% BASEADA NO AGENTE ATIVO EM /automacao/agentes ===
+    // Estado do turno (usado após o envio para CRM/handoff/auditoria)
+    let leadTextTurn: string = msg.content || "";
+    let qualFinal: Qualificacao | null = null;
+    let handoffFinal: DecisaoHandoff | null = null;
+    let sinaisFinal = detectarSinais(msg.content || "");
+    let formatoInfo: Record<string, unknown> | null = null;
+    let finalReply = "";
+    let acaoFormulario: AcaoFormulario = null;
+    let linkFormularioTurn: string | null = null;
+
+    // === EXECUÇÃO BASEADA NO AGENTE ATIVO EM /automacao/agentes (ou modelo padrão) ===
     {
 
     // Fonte única de verdade: o agente ATIVO em /automacao/agentes (sector=comercial, is_active=true).
@@ -650,12 +777,24 @@ serve(async (req) => {
       }
 
 
-      if (!agent) {
-        action = "no_agent_available";
-      } else if (!agent.system_prompt || !String(agent.system_prompt).trim()) {
-        // Sem prompt configurado em /automacao/agentes — não improvisa.
-        action = "agent_without_prompt";
-      } else {
+      // Sem agente ativo ou sem prompt: usa o modelo padrão de qualificação (em vez de
+      // deixar o lead sem resposta) e avisa o dono pelo audit log.
+      const semPrompt = !agent || !agent.system_prompt || !String(agent.system_prompt).trim();
+      if (semPrompt) {
+        await safeAudit(supabase, {
+          conversation_id,
+          contact_phone: conv.contact_phone,
+          event_type: "auto_agent:default_prompt_used",
+          ai_response_attempted: "false",
+          metadata: {
+            message_id,
+            reason: !agent ? "no_agent_available" : "agent_without_prompt",
+            agent_id: agent?.id || null,
+          },
+        });
+        agent = { ...(agent || {}), name: agent?.name || "Modelo padrão de qualificação", system_prompt: PROMPT_PADRAO_QUALIFICACAO };
+      }
+      {
         // Últimas 10 mensagens da conversa em ordem cronológica (com mídia)
         const { data: historyRaw } = await supabase
           .from("whatsapp_messages")
@@ -668,12 +807,79 @@ serve(async (req) => {
         // Processa mídias pendentes (transcreve áudios; marca imagens)
         await ensureMediaProcessed(supabase, history);
 
+        // ── Qualificação estruturada: extrai campos da mensagem atual e atualiza o estado ──
+        const currentMessage0 = history.find((m: any) => m.id === message_id) || history[history.length - 1];
+        leadTextTurn = inboundTextForAi(currentMessage0) || msg.content || "";
+        const lovableKey = Deno.env.get("LOVABLE_API_KEY");
+        const prevQ = lerQualificacao(state);
+        const ultimoCampo = prevQ?.proximo_campo || null;
+        let extraidos = extrairCamposPorRegras(leadTextTurn, { ultimoCampo });
+        if (lovableKey && deveUsarIA(leadTextTurn, extraidos, prevQ?.campos || {})) {
+          const ia = await extrairCamposPorIA(lovableKey, leadTextTurn, ultimoCampo);
+          extraidos = { ...ia, ...extraidos }; // regras determinísticas vencem
+        }
+        let qual = atualizarQualificacao(prevQ, extraidos);
+        sinaisFinal = detectarSinais(leadTextTurn);
+        const handoffDec = decidirHandoff(qual, leadTextTurn);
+        if (handoffDec.handoff) {
+          if (handoffDec.motivo !== "ja_encaminhado") qual = marcarHandoff(qual, handoffDec.motivo!);
+        } else {
+          qual = registrarPergunta(qual);
+        }
+        handoffFinal = handoffDec;
+
+        // Link do Formulário Geral (resolvido em runtime; null = não envia/nunca inventa).
+        const linkFormulario = await resolverLinkFormulario(supabase, {
+          telefone: conv.contact_phone,
+          nome: qual.campos.nome || conv.contact_name || null,
+        });
+        const envio = decidirEnvioFormulario({
+          qualificacao: qual,
+          link: linkFormulario,
+          leadText: leadTextTurn,
+          handoff: handoffDec.handoff,
+        });
+        acaoFormulario = envio.acao;
+        if (envio.recusou && !qual.formulario_recusado) qual = { ...qual, formulario_recusado: true };
+        qualFinal = qual;
+
+        const colunasConv: Record<string, unknown> = {};
+        if (qual.campos.nome && !hasName && !capturedName) {
+          capturedName = qual.campos.nome;
+          colunasConv.contact_name = qual.campos.nome;
+        }
+        await patchConversationState(supabase, conversation_id, qual, {}, colunasConv);
+
+        // Voz: só habilitada se a configuração permitir. Resposta com link vai SEMPRE em texto.
+        const voz = msg.message_type === "audio"
+          ? await configuracaoVoz(supabase, conv)
+          : { habilitada: false, voiceId: null as string | null };
+        const forcarTexto = !!envio.acao;
+        const formatoCandidato = decidirFormato({
+          tipoMensagemLead: msg.message_type,
+          resposta: "x",
+          voiceHabilitada: voz.habilitada,
+          voiceId: voz.voiceId,
+          forcarTexto,
+        }).formato;
+
+        // Dados do escritório (opcional) em system_settings.comercial_office_info.
+        const { data: officeSetting } = await supabase
+          .from("system_settings")
+          .select("value")
+          .eq("key", "comercial_office_info")
+          .maybeSingle();
+        const officeRaw = officeSetting?.value;
+        const dadosEscritorio = typeof officeRaw === "string"
+          ? officeRaw
+          : officeRaw ? JSON.stringify(officeRaw) : null;
+
         // Detecta se há imagens no histórico — força modelo com visão
         const hasImage = history.some(
           (m: any) => m.is_from_contact && m.message_type === "image" && m.media_url,
         );
 
-        // FONTE ÚNICA DE VERDADE: prompt + direcionamento configurados em /automacao/agentes
+        // Prompt do agente (UI) + direcionamento
         const directiveBlock = agent.direcionamento
           ? `\n\n## DIRECIONAMENTO CONFIGURADO\n${String(agent.direcionamento)}`
           : "";
@@ -693,11 +899,26 @@ serve(async (req) => {
           `- Se já houve resposta anterior, NÃO reinicie com saudação padrão; responda diretamente à última mensagem do lead.\n` +
           `- Responda em português brasileiro, curto, objetivo, acolhedor e com no máximo uma pergunta por mensagem.`;
 
+        const blocoQualificacao = montarBlocoQualificacao({
+          qualificacao: qual,
+          handoff: handoffDec,
+          nomeContatoWhatsApp: conv.contact_name || null,
+          primeiraResposta: (outboundCount || 0) === 0,
+          formatoSaida: formatoCandidato,
+          dadosEscritorio,
+          linkFormulario,
+          acaoFormulario: envio.acao,
+        });
+        linkFormularioTurn = linkFormulario;
+        const systemPrompt =
+          aplicarLinkFormulario(String(agent.system_prompt), linkFormulario) +
+          directiveBlock + mediaInstructions + contextBlock + blocoQualificacao;
+
         // Monta mensagens: para imagens, content vira array multimodal
         const chatMessages: any[] = [
           {
             role: "system",
-            content: String(agent.system_prompt) + directiveBlock + mediaInstructions + contextBlock,
+            content: systemPrompt,
           },
           ...history.map((m: any) => {
             const role = m.is_from_contact ? "user" : "assistant";
@@ -785,116 +1006,145 @@ serve(async (req) => {
                 reply = await repairAudioRefusalReply({
                   key,
                   model: modelToUse,
-                  agentPrompt: String(agent.system_prompt) + directiveBlock + mediaInstructions + contextBlock,
+                  agentPrompt: systemPrompt,
                   leadText: currentLeadText,
                   contactName: conv.contact_name || null,
                 });
               }
               if (reply) {
-                // ── Resposta por voz (ElevenLabs) ──
-                // Lead mandou ÁUDIO + "Responder por voz" ligado + voice ID →
-                // responde em áudio com a voz clonada. >900 chars ou falha no
-                // TTS → cai para texto (fluxo original).
-                let voiceTts: { dataUri: string } | null = null;
-                // Regra global: lead mandou ÁUDIO → responde em áudio (voz Sueli);
-                // lead mandou texto → responde em texto. Falha no TTS → texto.
-                const sendTextToo = false;
-                if (msg.message_type === "audio" && reply.length <= 2500) {
-                  const sueliId = await resolveSueliVoiceId(supabase);
-                  if (sueliId) voiceTts = await synthesizeSpeech(reply, sueliId);
+                // Nunca repete CPF completo de volta ao lead.
+                reply = mascararCpf(reply);
+                // Garante o link inteiro quando o protocolo mandou enviá-lo (texto clicável).
+                if (acaoFormulario && linkFormularioTurn && !reply.includes(linkFormularioTurn)) {
+                  reply = `${reply}\n\n${linkFormularioTurn}`;
                 }
-                if (!voiceTts && msg.message_type === "audio" && reply.length <= 900) {
-                  try {
-                    let waCfgQ = supabase
-                      .from("whatsapp_ai_config")
-                      .select("voice_response_enabled, elevenlabs_voice_id")
-                      .eq("user_id", conv.user_id)
-                      .eq("voice_response_enabled", true);
-                    waCfgQ = conv.agent_id
-                      ? waCfgQ.or(`agent_id.eq.${conv.agent_id},agent_id.is.null`)
-                      : waCfgQ.is("agent_id", null);
-                    const { data: waCfg } = await waCfgQ.limit(1).maybeSingle();
-                    if (waCfg?.elevenlabs_voice_id) {
-                      voiceTts = await synthesizeSpeech(reply, waCfg.elevenlabs_voice_id);
+                finalReply = reply;
+                // Formato espelhado: áudio do lead → áudio (voz configurada, ≤900 chars);
+                // texto → texto. Nunca áudio+texto no mesmo turno; falha → texto.
+                const fmt = decidirFormato({
+                  tipoMensagemLead: msg.message_type,
+                  resposta: reply,
+                  voiceHabilitada: voz.habilitada,
+                  voiceId: voz.voiceId,
+                  forcarTexto: !!acaoFormulario,
+                });
+                let motivoFormato: string = fmt.motivo;
+                let enviado = false;
+                let formatoFinal: "audio" | "texto" = "texto";
+                const instanciaComercial = Deno.env.get("ZAPI_INSTANCE_ID_COMERCIAL") || null;
+
+                if (fmt.formato === "audio") {
+                  const voiceTts = await synthesizeSpeech(textoParaFala(reply), voz.voiceId);
+                  if (!voiceTts) {
+                    motivoFormato = "tts_falhou";
+                  } else {
+                    const sentAudio = await zapiSendAudio(conv.contact_phone, voiceTts.dataUri);
+                    const zapiIdAudio = sentAudio.data?.messageId || sentAudio.data?.id || null;
+                    if (!sentAudio.ok) {
+                      await safeSendLog(supabase, {
+                        phone: conv.contact_phone,
+                        message: reply,
+                        sent: sentAudio,
+                        reason: `agent_reply_voice_failed:${agent.name || agent.id}`,
+                      });
+                      motivoFormato = `audio_envio_falhou_${sentAudio.status}`;
+                    } else {
+                      const { data: outMsgAudio } = await supabase
+                        .from("whatsapp_messages")
+                        .insert({
+                          conversation_id,
+                          user_id: conv.user_id,
+                          message_type: "audio",
+                          // Texto equivalente fica salvo para o atendente humano ler.
+                          content: `🎙️ [Resposta por voz] ${reply}`,
+                          transcription: reply,
+                          media_url: voiceTts.dataUri,
+                          media_mime: voiceTts.mime,
+                          is_from_contact: false,
+                          is_ai_response: true,
+                          zapi_message_id: zapiIdAudio,
+                          status: "sent",
+                          channel: "whatsapp",
+                          sector: "comercial",
+                          zapi_instance_id: instanciaComercial,
+                          sent_at: new Date().toISOString(),
+                          persisted_at: new Date().toISOString(),
+                        } as any)
+                        .select("id")
+                        .maybeSingle();
+                      await safeSendLog(supabase, {
+                        phone: conv.contact_phone,
+                        message: reply,
+                        sent: sentAudio,
+                        reason: `agent_reply_voice:${agent.name || agent.id}`,
+                        messageId: outMsgAudio?.id,
+                      });
+                      await supabase
+                        .from("whatsapp_conversations")
+                        .update({
+                          last_message: `🎙️ ${reply.slice(0, 120)}`,
+                          last_message_at: new Date().toISOString(),
+                        })
+                        .eq("id", conversation_id);
+                      action = `agent_replied_voice:${agent.name || agent.id}`;
+                      enviado = true;
+                      formatoFinal = "audio";
                     }
-                  } catch (e) {
-                    console.error("[comercial-auto-agent] voice config/TTS falhou — caindo para texto", e);
                   }
                 }
 
-                if (voiceTts) {
-                  const sentAudio = await zapiSendAudio(conv.contact_phone, voiceTts.dataUri);
-                  const zapiIdAudio = sentAudio.data?.messageId || sentAudio.data?.id || null;
-                  const { data: outMsgAudio } = await supabase
+                if (!enviado) {
+                  const sent = await zapiSendText(conv.contact_phone, reply);
+                  const zapiId = sent.data?.messageId || sent.data?.id || null;
+                  const { data: outMsg } = await supabase
                     .from("whatsapp_messages")
                     .insert({
                       conversation_id,
                       user_id: conv.user_id,
-                      message_type: "audio",
-                      content: `🎙️ [Resposta por voz] ${reply}`,
+                      message_type: "text",
+                      content: reply,
                       is_from_contact: false,
                       is_ai_response: true,
-                      zapi_message_id: zapiIdAudio,
-                      status: sentAudio.ok ? "sent" : "failed",
+                      zapi_message_id: zapiId,
+                      status: sent.ok ? "sent" : "failed",
                       channel: "whatsapp",
-                    })
+                      sector: "comercial",
+                      zapi_instance_id: instanciaComercial,
+                      sent_at: new Date().toISOString(),
+                      persisted_at: new Date().toISOString(),
+                    } as any)
                     .select("id")
                     .maybeSingle();
                   await safeSendLog(supabase, {
                     phone: conv.contact_phone,
                     message: reply,
-                    sent: sentAudio,
-                    reason: `agent_reply_voice:${agent.name || agent.id}`,
-                    messageId: outMsgAudio?.id,
+                    sent,
+                    reason: `agent_reply:${agent.name || agent.id}`,
+                    messageId: outMsg?.id,
                   });
-                  await supabase
-                    .from("whatsapp_conversations")
-                    .update({
-                      last_message: `🎙️ ${reply.slice(0, 120)}`,
-                      last_message_at: new Date().toISOString(),
-                    })
-                    .eq("id", conversation_id);
-                  action = sentAudio.ok
-                    ? `agent_replied_voice:${agent.name || agent.id}`
-                    : `zapi_send_failed:${sentAudio.status}`;
+                  if (sent.ok) {
+                    await supabase
+                      .from("whatsapp_conversations")
+                      .update({
+                        last_message: reply,
+                        last_message_at: new Date().toISOString(),
+                      })
+                      .eq("id", conversation_id);
+                  }
+                  action = sent.ok
+                    ? `agent_replied:${agent.name || agent.id}`
+                    : `zapi_send_failed:${sent.status}`;
+                  if (sent.ok && acaoFormulario && qualFinal) {
+                    qualFinal = registrarEnvioFormulario(qualFinal, acaoFormulario);
+                    await patchConversationState(supabase, conversation_id, qualFinal);
+                  }
                 }
-                if (!voiceTts || sendTextToo) {
-                const sent = await zapiSendText(conv.contact_phone, reply);
-                const zapiId = sent.data?.messageId || sent.data?.id || null;
-                const { data: outMsg } = await supabase
-                  .from("whatsapp_messages")
-                  .insert({
-                    conversation_id,
-                    user_id: conv.user_id,
-                    message_type: "text",
-                    content: reply,
-                    is_from_contact: false,
-                    is_ai_response: true,
-                    zapi_message_id: zapiId,
-                    status: sent.ok ? "sent" : "failed",
-                    channel: "whatsapp",
-                  })
-                  .select("id")
-                  .maybeSingle();
-                await safeSendLog(supabase, {
-                  phone: conv.contact_phone,
-                  message: reply,
-                  sent,
-                  reason: `agent_reply:${agent.name || agent.id}`,
-                  messageId: outMsg?.id,
-                });
-                await supabase
-                  .from("whatsapp_conversations")
-                  .update({
-                    last_message: reply,
-                    last_message_at: new Date().toISOString(),
-                  })
-                  .eq("id", conversation_id);
-                action = sent.ok
-                  ? `agent_replied:${agent.name || agent.id}`
-                  : `zapi_send_failed:${sent.status}`;
-                }
-
+                formatoInfo = {
+                  formato: formatoFinal,
+                  motivo: motivoFormato,
+                  lead_tipo: msg.message_type,
+                  resposta_chars: reply.length,
+                };
               } else {
                 action = "ai_empty_reply";
               }
@@ -907,13 +1157,27 @@ serve(async (req) => {
       }
     }
 
-    // SYNC CRM (sempre)
-    const leadId = await upsertCrmLead(supabase, {
+    // SYNC CRM (sempre). Cria o lead se não existir (etapa inicial). Em lead existente
+    // só grava pontuação/observações (sugestão da IA) — NUNCA etapa/status (movimento manual).
+    const lead = await upsertCrmLead(supabase, {
       phone: conv.contact_phone,
       name: capturedName || conv.contact_name || null,
       conversationId: conversation_id,
       userId: conv.user_id,
     });
+    const leadId = lead.id;
+
+    if (leadId && qualFinal) {
+      const patch = montarPatchLeadExistente({
+        lead: { id: leadId, pontuacao: lead.pontuacao, observacoes: lead.observacoes },
+        qualificacao: qualFinal,
+        sinais: sinaisFinal,
+        handoff: handoffFinal || { handoff: false, motivo: null },
+        conversationId: conversation_id,
+      });
+      const { error: leadPatchError } = await supabase.from("crm_leads").update(patch).eq("id", leadId);
+      if (leadPatchError) console.error("crm lead qualification patch failed", leadPatchError);
+    }
 
     if (leadId) {
       const { error: interactionError } = await supabase
@@ -921,7 +1185,7 @@ serve(async (req) => {
         .insert({
           lead_id: leadId,
           tipo: "whatsapp",
-          descricao: (msg.content || "").slice(0, 280),
+          descricao: mascararCpf(leadTextTurn || msg.content || "").slice(0, 280),
           responsavel_id: conv.user_id,
         });
       if (interactionError)
@@ -931,19 +1195,18 @@ serve(async (req) => {
     const forwardPhone = onlyDigits(
       scheduleCfg?.phone || scheduleCfg?.employee_phone || "",
     );
-    // Detecta handoff disparado pela própria resposta do agente (frase de encaminhamento)
-    const replyTriggeredHandoff = /encaminhei seu atendimento/i.test(
-      String(action).startsWith("agent_replied") ? (await supabase
-        .from("whatsapp_messages")
-        .select("content")
-        .eq("conversation_id", conversation_id)
-        .eq("is_from_contact", false)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle()).data?.content || "" : "",
-    );
+    const replyOk = String(action).startsWith("agent_replied");
+    // Handoff disparado pela resposta do agente (frase de encaminhamento) ou pela decisão do protocolo.
+    const replyTriggeredHandoff =
+      replyOk && (/encaminhei seu atendimento/i.test(finalReply) ||
+        (!!handoffFinal?.handoff && handoffFinal.motivo !== "ja_encaminhado"));
+    const resumoParaEquipe = qualFinal
+      ? montarResumoCRM(qualFinal, {
+          motivoHandoff: handoffFinal?.handoff ? handoffFinal.motivo : null,
+        }).replace(/\[\/?QUALIFICACAO-IA\]/g, "").trim()
+      : "";
     if (
-      (wantsScheduling(msg.content) || replyTriggeredHandoff) &&
+      (wantsScheduling(leadTextTurn) || replyTriggeredHandoff) &&
       (scheduleCfg?.enabled ?? true) &&
       forwardPhone
     ) {
@@ -951,7 +1214,8 @@ serve(async (req) => {
         "📅 Lead pediu agendamento pelo WhatsApp Comercial.",
         `Cliente: ${capturedName || conv.contact_name || conv.contact_phone}`,
         `Telefone: ${conv.contact_phone}`,
-        `Mensagem: ${(msg.content || "").slice(0, 500)}`,
+        `Mensagem: ${mascararCpf(leadTextTurn || msg.content || "").slice(0, 500)}`,
+        ...(resumoParaEquipe ? ["", "Resumo da qualificação:", resumoParaEquipe] : []),
       ].join("\n");
       const staffSent = await zapiSendText(forwardPhone, forwardMessage);
       await safeSendLog(supabase, {
@@ -980,19 +1244,29 @@ serve(async (req) => {
       // HANDOFF: após encaminhar para a secretária, PAUSA o agente.
       // Só atendente humano continua a conversa daqui em diante.
       if (staffSent.ok) {
-        await supabase
-          .from("whatsapp_conversations")
-          .update({
-            ai_disabled: true,
-            conversation_state: {
-              ...(state || {}),
-              handoff_at: new Date().toISOString(),
-              handoff_reason: "schedule_forward",
-              agent_active: false,
-            },
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", conversation_id);
+        // Pausa só a IA (needs human); NÃO muda etapa/status do lead. Leitura fresca do estado.
+        await patchConversationState(
+          supabase,
+          conversation_id,
+          null,
+          {
+            handoff_at: new Date().toISOString(),
+            handoff_reason: "schedule_forward",
+            agent_active: false,
+          },
+          { ai_disabled: true },
+        );
+        if (resumoParaEquipe) {
+          await supabase
+            .from("whatsapp_chat_internal_notes")
+            .insert({
+              conversation_id,
+              user_id: "00000000-0000-0000-0000-000000000000",
+              user_name: "Automação Comercial",
+              content: `Resumo da qualificação (IA) para o atendente:\n${resumoParaEquipe}`.slice(0, 3000),
+            })
+            .then(() => null, (e: unknown) => console.error("internal note failed", e));
+        }
         await safeAudit(supabase, {
           conversation_id,
           contact_phone: conv.contact_phone,
@@ -1004,7 +1278,7 @@ serve(async (req) => {
           },
         });
       }
-    } else if (wantsScheduling(msg.content) && !forwardPhone) {
+    } else if (wantsScheduling(leadTextTurn) && !forwardPhone) {
       await safeAudit(supabase, {
         conversation_id,
         contact_phone: conv.contact_phone,
@@ -1034,6 +1308,16 @@ serve(async (req) => {
         captured_name: capturedName,
         lead_id: leadId,
         action,
+        qualificacao: qualFinal
+          ? {
+              completude: qualFinal.completude,
+              etapa_qualificacao: qualFinal.etapa,
+              proximo_campo: qualFinal.proximo_campo,
+              handoff: handoffFinal?.motivo ?? null,
+            }
+          : null,
+        formato: formatoInfo,
+        formulario: acaoFormulario,
       },
     });
 

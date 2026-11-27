@@ -2,6 +2,16 @@
 // Auto-qualifica lead a partir de mensagem recebida no WhatsApp setor=comercial.
 // Estratégia híbrida: regras por palavra-chave + fallback Lovable AI quando ambíguo.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { requireApprovedUser } from "../_shared/auth.ts";
+import {
+  ETAPA_INICIAL_LEAD,
+  STATUS_INICIAL_LEAD,
+  variantesTelefone,
+} from "../_shared/comercial-qualificacao.ts";
+
+// REGRA DO DONO: a IA NÃO move leads no CRM. Esta função apenas CLASSIFICA (sugestão),
+// ajusta pontuação e cria o lead se não existir (sempre na etapa inicial).
+// Nunca altera crm_leads.etapa/status nem whatsapp_conversations.lead_status de existentes.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -180,6 +190,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
 
+  // Autenticação: x-service-role-key == service key (webhook/cron) OU usuário aprovado.
+  try {
+    await requireApprovedUser(req);
+  } catch (resp) {
+    if (resp instanceof Response) {
+      return new Response(await resp.text(), {
+        status: resp.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    throw resp;
+  }
+
   try {
     const body = await req.json();
     const conversation_id: string = body.conversation_id;
@@ -222,7 +245,7 @@ Deno.serve(async (req) => {
     const { data: conv, error: ce } = await supabase
       .from("whatsapp_conversations")
       .select(
-        "id, sector, lead_status, contact_name, contact_phone, ai_disabled, user_id",
+        "id, sector, contact_name, contact_phone, ai_disabled, user_id",
       )
       .eq("id", conversation_id)
       .maybeSingle();
@@ -273,28 +296,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Atualiza lead_status só se mudar pra cima ou se status anterior era novo/em_qualificacao
-    const order: Record<string, number> = {
-      novo: 0,
-      frio: 1,
-      em_qualificacao: 2,
-      qualificado: 3,
-    };
-    const cur = order[conv.lead_status || "novo"] ?? 0;
-    const nxt = order[cls.status] ?? 0;
-    const shouldUpdate = nxt >= cur || cls.status === "frio";
-    if (shouldUpdate) {
-      await supabase
-        .from("whatsapp_conversations")
-        .update({
-          lead_status: cls.status,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", conversation_id);
-    }
+    // lead_status da conversa e status/etapa do lead NÃO são alterados (movimento manual).
+    // A classificação fica como sugestão no audit log/agent_logs e na pontuação.
+    const shouldUpdate = false;
 
     // Upsert lead em crm_leads (chave: telefone + responsavel = user_id da conversa)
     const phone = (conv.contact_phone || "").replace(/\D/g, "");
+    const variantes = variantesTelefone(conv.contact_phone);
     const { data: leadByConversation } = await supabase
       .from("crm_leads")
       .select("id, pontuacao, status")
@@ -302,11 +310,12 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     let existingLead = leadByConversation;
-    if (!existingLead && phone) {
+    if (!existingLead && variantes.length) {
+      // Igualdade de telefone normalizado (com/sem 55 e 9º dígito); nunca sufixo/ilike.
       const { data: leadByPhone } = await supabase
         .from("crm_leads")
         .select("id, pontuacao, status")
-        .eq("telefone", phone)
+        .in("telefone", variantes)
         .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -324,7 +333,6 @@ Deno.serve(async (req) => {
         .from("crm_leads")
         .update({
           pontuacao: newScore,
-          status: cls.status,
           whatsapp_conversation_id: conv.id,
           updated_at: new Date().toISOString(),
         })
@@ -336,13 +344,13 @@ Deno.serve(async (req) => {
           nome: conv.contact_name || phone || "Lead WhatsApp",
           telefone: phone,
           origem: "whatsapp_comercial",
-          status: cls.status,
-          etapa: cls.status === "qualificado" ? "qualificado" : "novo_lead",
+          status: STATUS_INICIAL_LEAD,
+          etapa: ETAPA_INICIAL_LEAD,
           pontuacao: Math.max(0, cls.score_delta),
           responsavel_id: conv.user_id,
           created_by: conv.user_id,
           whatsapp_conversation_id: conv.id,
-          observacoes: `Auto-criado via WhatsApp. Intent: ${cls.intent}. Motivo: ${cls.reason}`,
+          observacoes: `Auto-criado via WhatsApp. IA sugere: ${cls.status}. Intent: ${cls.intent}. Motivo: ${cls.reason}`,
         })
         .select("id")
         .maybeSingle();
