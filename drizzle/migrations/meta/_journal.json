@@ -232,6 +232,13 @@
       "when": 1795742256816,
       "tag": "0032_remove_duplicate_doc_templates_content_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796233757537,
+      "tag": "0033_inss_administrativo_global",
+      "breakpoints": true
     }
   ]
 }
