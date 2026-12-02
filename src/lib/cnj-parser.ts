@@ -32,8 +32,8 @@ const TRIBUNAL_MAP: Record<string, Record<string, { sigla: string; endpoint: str
     "26": { sigla: "TJSE", endpoint: "api_publica_tjse" },
     "27": { sigla: "TJTO", endpoint: "api_publica_tjto" },
   },
-  // Justiça Federal (5)
-  "5": {
+  // Justiça Federal — J=4 (Res. CNJ 65/2008)
+  "4": {
     "01": { sigla: "TRF1", endpoint: "api_publica_trf1" },
     "02": { sigla: "TRF2", endpoint: "api_publica_trf2" },
     "03": { sigla: "TRF3", endpoint: "api_publica_trf3" },
@@ -53,11 +53,11 @@ for (let i = 1; i <= 24; i++) {
   TRT_MAP[key] = { sigla: `TRT${i}`, endpoint: `api_publica_trt${i}` };
 }
 
-// Tribunais Superiores
+// Tribunais Superiores pelo segmento J (Res. CNJ 65/2008): 1 = STF, 3 = STJ.
+// (J=2 é o CNJ; o TST é J=5 com TR=00; o TSE é J=6 com TR=00.)
 const SUPERIOR_MAP: Record<string, { sigla: string; endpoint: string }> = {
   "1": { sigla: "STF", endpoint: "api_publica_stf" },
-  "2": { sigla: "STJ", endpoint: "api_publica_stj" },
-  "3": { sigla: "TST", endpoint: "api_publica_tst" },
+  "3": { sigla: "STJ", endpoint: "api_publica_stj" },
 };
 
 export interface CNJInfo {
@@ -88,38 +88,18 @@ export function parseCNJ(numero: string): CNJInfo | null {
     tribunalInfo = SUPERIOR_MAP[justica];
     justicaNome = "Superior";
   }
-  // Justiça do Trabalho (J=5, TRTs)
-  else if (justica === "5") {
-    // Verificar se é TRT ou TRF — diferenciação pelo TR
-    // TRFs: 01-06, TRTs: 01-24
-    // Na prática, J=5 pode ser Federal ou Trabalho
-    // O CNJ usa J=5 para Federal e J=5 para Trabalho com segmentos diferentes
-    // Correção: J=5 = Federal, J=5 com TR>6 = provavelmente Trabalho... 
-    // Na verdade: J=5 = Justiça do Trabalho no padrão antigo, mas no novo padrão:
-    // J=5 = Federal, J=5 com subsegmento = Trabalho
-    // Vamos usar o mapeamento correto do CNJ:
-    // J=5 = Justiça Estadual Militar... na verdade:
-    // J=1 = STF, J=2 = STJ (CNJ), J=3 = Justiça Federal (CJF)
-    // J=4 = Justiça do Trabalho (TST), J=5 = Justiça Federal (TRFs)
-    // J=6 = Justiça Eleitoral, J=7 = Justiça Militar, J=8 = Justiça Estadual, J=9 = Justiça Militar Estadual
-
-    // Correção final do mapeamento CNJ:
-    tribunalInfo = TRIBUNAL_MAP["5"]?.[tr];
-    if (tribunalInfo) {
-      justicaNome = "Federal";
-    } else {
-      // fallback
-      tribunalInfo = { sigla: `TRF${parseInt(tr)}`, endpoint: `api_publica_trf${parseInt(tr)}` };
-      justicaNome = "Federal";
-    }
-  }
-  // Justiça do Trabalho (J=4 no padrão CNJ correto) — TST e TRTs  
+  // Justiça Federal (J=4) — TRFs. Antes estava trocado com a do Trabalho: processos do INSS na Justiça
+  // Federal (…4.05.8100, JEF/TRF5) apareciam como "TRT5 · Trabalho" e a consulta ia ao tribunal errado.
   else if (justica === "4") {
-    tribunalInfo = TRT_MAP[tr];
+    tribunalInfo = TRIBUNAL_MAP["4"]?.[tr] ?? { sigla: `TRF${parseInt(tr)}`, endpoint: `api_publica_trf${parseInt(tr)}` };
+    justicaNome = "Federal";
+  }
+  // Justiça do Trabalho (J=5) — TRTs; TR=00 é o TST.
+  else if (justica === "5") {
+    tribunalInfo = tr === "00"
+      ? { sigla: "TST", endpoint: "api_publica_tst" }
+      : TRT_MAP[tr] ?? { sigla: `TRT${parseInt(tr)}`, endpoint: `api_publica_trt${parseInt(tr)}` };
     justicaNome = "Trabalho";
-    if (!tribunalInfo) {
-      tribunalInfo = { sigla: `TRT${parseInt(tr)}`, endpoint: `api_publica_trt${parseInt(tr)}` };
-    }
   }
   // Justiça Estadual (J=8)
   else if (justica === "8") {

@@ -39,6 +39,7 @@ export function useImplantacaoBeneficios() {
 
   const query = useQuery({
     queryKey: ["implantacao_beneficios"],
+    refetchOnMount: "always", // o padrão global (false) deixava a lista sem as alterações recém-salvas
     queryFn: async () => {
       const { data, error } = await supabase
         .from("implantacao_beneficios")
@@ -56,7 +57,7 @@ export function useImplantacaoBeneficios() {
       if (error) throw error;
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["implantacao_beneficios"] }); toast.success("Registro cadastrado"); },
-    onError: () => toast.error("Erro ao cadastrar"),
+    onError: (e: any) => toast.error(`Erro ao cadastrar: ${e?.message ?? ""}`),
   });
 
   const update = useMutation({
@@ -65,16 +66,18 @@ export function useImplantacaoBeneficios() {
       if (error) throw error;
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["implantacao_beneficios"] }); toast.success("Registro atualizado"); },
-    onError: () => toast.error("Erro ao atualizar"),
+    onError: (e: any) => toast.error(`Erro ao atualizar: ${e?.message ?? ""}`),
   });
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("implantacao_beneficios").delete().eq("id", id);
+      // Sem permissão o banco apaga 0 linhas SEM erro: antes aparecia "excluído" e o registro voltava.
+      const { data, error } = await supabase.from("implantacao_beneficios").delete().eq("id", id).select("id");
       if (error) throw error;
+      if (!data || data.length === 0) throw new Error("Você não tem permissão para excluir este registro (só quem cadastrou ou um administrador).");
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["implantacao_beneficios"] }); toast.success("Registro excluído"); },
-    onError: () => toast.error("Erro ao excluir"),
+    onError: (e: any) => toast.error(e?.message || "Erro ao excluir"),
   });
 
   const useObservacoes = (implantacaoId: string | null) =>
@@ -101,7 +104,7 @@ export function useImplantacaoBeneficios() {
       qc.invalidateQueries({ queryKey: ["implantacao_observacoes", vars.implantacao_id] });
       toast.success("Observação adicionada");
     },
-    onError: () => toast.error("Erro ao adicionar observação"),
+    onError: (e: any) => toast.error(`Erro ao adicionar observação: ${e?.message ?? ""}`),
   });
 
   return { items: query.data || [], isLoading: query.isLoading, create, update, remove, useObservacoes, addObservacao };

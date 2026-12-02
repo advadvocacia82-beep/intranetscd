@@ -1,3 +1,4 @@
+import { dataBrDeIso } from "@/lib/prazos-processuais";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
@@ -101,7 +102,7 @@ export default function DecisaoDetalhes() {
               )}
               <div>
                 <label className="text-xs font-medium text-muted-foreground uppercase">Data da Decisão</label>
-                <p className="text-sm mt-1">{format(new Date(decisao.data_decisao), "dd/MM/yyyy")}</p>
+                <p className="text-sm mt-1">{dataBrDeIso(decisao.data_decisao)}</p>
               </div>
             </div>
           </div>

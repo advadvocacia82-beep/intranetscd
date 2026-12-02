@@ -1,3 +1,5 @@
+import { isoDia } from "@/lib/prazos-processuais";
+import { hojeFortaleza } from "@/lib/inssJudicial";
 export interface LawsuitPrazo {
   id: number;
   process_number: string;
@@ -34,10 +36,9 @@ export function parseLawsuit(l: any): LawsuitPrazo {
   }
 
   if (statusPrazo === "pendente" && l.process_date) {
-    const pDate = new Date(l.process_date);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (pDate < today) {
+    // Compara só o DIA, em Fortaleza ("2026-12-02" lido como Date virava 01/12 21h e já contava como atrasado).
+    const dia = isoDia(l.process_date);
+    if (dia && dia < hojeFortaleza()) {
       statusPrazo = "atrasado";
     }
   }

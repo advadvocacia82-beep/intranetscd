@@ -68,6 +68,9 @@ function fmtCNJ(num?: string | null) {
 
 function fmtDate(s?: string | null) {
   if (!s) return "-";
+  // Data pura "YYYY-MM-DD": monta o texto direto (como Date ela virava o dia anterior em Fortaleza).
+  const pura = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (pura) return `${pura[3]}/${pura[2]}/${pura[1]}`;
   const d = new Date(s);
   if (isNaN(d.getTime())) return s;
   return d.toLocaleDateString("pt-BR");

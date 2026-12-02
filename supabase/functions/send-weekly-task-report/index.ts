@@ -2,6 +2,7 @@
 // Sempre gera o relatório na hora do envio — nunca reaproveita conteúdo antigo.
 // Modos: { manual: true, groupId? } | { auto: true } (cron) | (sem body = manual da config)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireApprovedUser } from "../_shared/auth.ts";
 import {
   prepararTarefas,
   contar,
@@ -67,6 +68,19 @@ Deno.serve(async (req) => {
       manualGroupName = body?.groupName || "";
       previewColab = body?.colaborador || "";
     } catch { /* sem body */ }
+
+    // SEGURANÇA: a função é pública (verify_jwt=false) para o agendador. Só o modo automático (`auto`, que
+    // envia apenas para os grupos configurados, no máximo 1x por dia) fica aberto. Prévia (devolve tarefas com
+    // nomes de clientes), envio manual (permitia mandar para QUALQUER grupo/número) e o envio sem modo
+    // exigem usuário aprovado da intranet (ou chamada interna com a service role).
+    if (!auto) {
+      try {
+        await requireApprovedUser(req);
+      } catch (resp) {
+        if (resp instanceof Response) return resp;
+        throw resp;
+      }
+    }
 
     const hoje = hojeLocal();
     const agoraMin = minutosLocal();

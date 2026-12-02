@@ -1,3 +1,5 @@
+import { hojeFortaleza } from "@/lib/inssJudicial";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useState } from "react";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent } from "@/components/ui/card";
@@ -103,6 +105,7 @@ export default function ImplantacaoBeneficioPage() {
   const [viewItem, setViewItem] = useState<ImplantacaoBeneficio | null>(null);
   const [historyItem, setHistoryItem] = useState<ImplantacaoBeneficio | null>(null);
   const [obsText, setObsText] = useState("");
+  const [excluir, setExcluir] = useState<ImplantacaoBeneficio | null>(null);
   const obsQuery = useObservacoes(historyItem?.id || null);
 
   const filtered = items.filter((i) => {
@@ -122,7 +125,8 @@ export default function ImplantacaoBeneficioPage() {
 
   // Row alert: prazo vencido or no update in 30+ days
   const rowAlert = (i: ImplantacaoBeneficio) => {
-    if (i.prazo_cumprimento && new Date(i.prazo_cumprimento) < new Date() && i.status_processo !== "finalizado" && i.status_processo !== "implantado") return "prazo_vencido";
+    // Compara só o dia em Fortaleza: "2026-12-02" lido como Date já era "vencido" desde 21h da véspera.
+    if (i.prazo_cumprimento && i.prazo_cumprimento.slice(0, 10) < hojeFortaleza() && i.status_processo !== "finalizado" && i.status_processo !== "implantado") return "prazo_vencido";
     if (differenceInDays(new Date(), new Date(i.updated_at)) > 30 && i.status_processo !== "finalizado" && i.status_processo !== "implantado") return "sem_atualizacao";
     return null;
   };
@@ -256,7 +260,7 @@ export default function ImplantacaoBeneficioPage() {
                         <Button size="icon" variant="ghost" onClick={() => setViewItem(i)}><Eye className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" onClick={() => openEdit(i)}><Pencil className="h-4 w-4" /></Button>
                         <Button size="icon" variant="ghost" onClick={() => setHistoryItem(i)}><History className="h-4 w-4" /></Button>
-                        <Button size="icon" variant="ghost" className="text-destructive" onClick={() => remove.mutate(i.id)}><Trash2 className="h-4 w-4" /></Button>
+                        <Button size="icon" variant="ghost" className="text-destructive" onClick={() => setExcluir(i)}><Trash2 className="h-4 w-4" /></Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -329,7 +333,7 @@ export default function ImplantacaoBeneficioPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!form.nome_cliente || !form.cpf_cliente || !form.numero_processo}>{editing ? "Salvar" : "Cadastrar"}</Button>
+            <Button onClick={handleSave} disabled={create.isPending || update.isPending || !form.nome_cliente || !form.cpf_cliente || !form.numero_processo}>{editing ? "Salvar" : "Cadastrar"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -363,6 +367,27 @@ export default function ImplantacaoBeneficioPage() {
         </SheetContent>
       </Sheet>
 
+      {/* Confirmação de exclusão (antes a lixeira apagava na hora, com as observações junto) */}
+      <AlertDialog open={!!excluir} onOpenChange={(v) => !v && setExcluir(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir registro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {excluir?.nome_cliente} — processo {excluir?.numero_processo}. O histórico de observações também será apagado. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (excluir) remove.mutate(excluir.id); setExcluir(null); }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* History Sheet */}
       <Sheet open={!!historyItem} onOpenChange={() => setHistoryItem(null)}>
         <SheetContent className="overflow-y-auto">
@@ -370,7 +395,7 @@ export default function ImplantacaoBeneficioPage() {
           <div className="mt-4 space-y-3">
             <div className="flex gap-2">
               <Textarea placeholder="Nova observação..." value={obsText} onChange={(e) => setObsText(e.target.value)} className="flex-1" />
-              <Button size="sm" disabled={!obsText.trim()} onClick={() => { addObservacao.mutate({ implantacao_id: historyItem!.id, texto: obsText }); setObsText(""); }}>Enviar</Button>
+              <Button size="sm" disabled={!obsText.trim()} onClick={() => addObservacao.mutate({ implantacao_id: historyItem!.id, texto: obsText }, { onSuccess: () => setObsText("") })}>Enviar</Button>
             </div>
             {obsQuery.data?.map((o) => (
               <Card key={o.id}><CardContent className="p-3"><p className="text-sm">{o.texto}</p><p className="text-[10px] text-muted-foreground mt-1">{format(new Date(o.created_at), "dd/MM/yyyy HH:mm")}</p></CardContent></Card>

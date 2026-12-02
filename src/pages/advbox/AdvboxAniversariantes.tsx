@@ -711,7 +711,9 @@ export default function AdvboxAniversariantes() {
   const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
   const activeVideoUrl = localVideoUrl ?? defaultTemplate?.video_url ?? null;
 
-  const today = new Date().toISOString().split("T")[0];
+  // Dia de hoje em Fortaleza (o ISO em UTC virava o dia seguinte depois das 21h e os status "enviado hoje" sumiam).
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
+  const todayBr = today.split("-").reverse().join("/");
 
   const { data: sentLogs } = useQuery({
     queryKey: ["birthday-logs", today],
@@ -765,6 +767,7 @@ export default function AdvboxAniversariantes() {
       if (filterType === "day") return month === now.getMonth() && day === now.getDate();
       if (filterType === "week") {
         const startOfWeek = new Date(now);
+        startOfWeek.setHours(0, 0, 0, 0); // sem a hora atual: aniversário no domingo não era incluído
         startOfWeek.setDate(now.getDate() - now.getDay());
         const endOfWeek = new Date(startOfWeek);
         endOfWeek.setDate(startOfWeek.getDate() + 6);
@@ -773,15 +776,18 @@ export default function AdvboxAniversariantes() {
       }
       if (filterType === "next7") {
         const bday = new Date(thisYear, month, day);
-        const end = addDays(now, 7);
-        if (bday < now) bday.setFullYear(thisYear + 1);
-        return bday >= now && bday <= end;
+        // Compara com o INÍCIO de hoje: o aniversário de hoje (00:00) era jogado para o ano seguinte e sumia.
+        const inicioHoje = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const end = addDays(inicioHoje, 7);
+        if (bday < inicioHoje) bday.setFullYear(thisYear + 1);
+        return bday >= inicioHoje && bday <= end;
       }
       if (filterType === "next30") {
         const bday = new Date(thisYear, month, day);
-        const end = addDays(now, 30);
-        if (bday < now) bday.setFullYear(thisYear + 1);
-        return bday >= now && bday <= end;
+        const inicioHoje = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const end = addDays(inicioHoje, 30);
+        if (bday < inicioHoje) bday.setFullYear(thisYear + 1);
+        return bday >= inicioHoje && bday <= end;
       }
       return true;
     });
@@ -806,8 +812,9 @@ export default function AdvboxAniversariantes() {
       const message = msgTemplate
         .replace(/\{\{NOME_DO_CLIENTE\}\}/g, client.name || "Cliente")
         .replace(/\{\{primeiro_nome\}\}/g, firstName)
-        .replace(/\{\{data_aniversario\}\}/g, today)
-        .replace(/\{\{DATA\}\}/g, today);
+        // Data em formato brasileiro na mensagem (antes ia "2026-12-03" para o cliente).
+        .replace(/\{\{data_aniversario\}\}/g, todayBr)
+        .replace(/\{\{DATA\}\}/g, todayBr);
       const videoUrl = activeVideoUrl;
 
       const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;

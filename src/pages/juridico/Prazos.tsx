@@ -1,3 +1,5 @@
+import PrazosProcessuaisTab from "@/components/juridico/PrazosProcessuaisTab";
+import { dataBrDeIso } from "@/lib/prazos-processuais";
 import { useState, useMemo, useEffect } from "react";
 import IntegradosSentencas from "@/components/sentencas/IntegradosSentencas";
 import {
@@ -35,7 +37,7 @@ const EXPORT_COLUMNS: ExportColumn[] = [
   { key: "statusPrazo", label: "Status", format: (v) => ({ pendente: "Pendente", atrasado: "Atrasado", a_cumprir: "A cumprir" }[v] || v) },
   { key: "stage", label: "Fase" },
   { key: "step", label: "Etapa" },
-  { key: "process_date", label: "Data do Prazo", format: (v) => v ? new Date(v).toLocaleDateString("pt-BR") : "—" },
+  { key: "process_date", label: "Data do Prazo", format: (v) => dataBrDeIso(v) },
 ];
 
 const STATUS_LABEL: Record<string, string> = {
@@ -58,7 +60,8 @@ export default function JuridicoPrazos() {
   const { data: colaboradores = [] } = useColaboradoresAdvbox();
   const { user } = useAuth();
 
-  const [tab, setTab] = useState("prazos");
+  // Aba inicial: os prazos processuais de verdade (antes a tela só mostrava processos do ADVBox).
+  const [tab, setTab] = useState("processuais");
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
   const [filterResponsavel, setFilterResponsavel] = useState("all");
@@ -174,7 +177,7 @@ export default function JuridicoPrazos() {
         `👨‍💼 *Responsável:* ${prazo.responsible || "N/A"}`,
         `📌 *Fase:* ${prazo.stage || "N/A"}`,
         `📍 *Etapa:* ${prazo.step || "N/A"}`,
-        `📅 *Data:* ${prazo.process_date ? new Date(prazo.process_date).toLocaleDateString("pt-BR") : "N/A"}`,
+        `📅 *Data:* ${prazo.process_date ? dataBrDeIso(prazo.process_date) : "N/A"}`,
         `🔔 *Status:* ${STATUS_LABEL[prazo.statusPrazo] || prazo.statusPrazo}`,
         prazo.notes ? `\n📝 *Obs:* ${prazo.notes}` : "",
       ].filter(Boolean).join("\n");
@@ -288,12 +291,14 @@ export default function JuridicoPrazos() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
-          <TabsTrigger value="prazos" className="gap-1.5 text-xs"><Clock className="h-3.5 w-3.5" />Prazos</TabsTrigger>
+          <TabsTrigger value="processuais" className="gap-1.5 text-xs"><Clock className="h-3.5 w-3.5" />Prazos processuais</TabsTrigger>
+          <TabsTrigger value="prazos" className="gap-1.5 text-xs">Processos (ADVBox)</TabsTrigger>
           <TabsTrigger value="sentencas">Sentenças</TabsTrigger>
           <TabsTrigger value="config" className="gap-1.5 text-xs"><Settings className="h-3.5 w-3.5" />Configurações</TabsTrigger>
         </TabsList>
 
         {/* ── PRAZOS TAB ── */}
+        <TabsContent value="processuais" className="mt-3"><PrazosProcessuaisTab /></TabsContent>
         <TabsContent value="sentencas"><IntegradosSentencas tipo="prazos" /></TabsContent>
         <TabsContent value="prazos" className="space-y-4 mt-3">
           {/* Metrics */}
@@ -389,7 +394,7 @@ export default function JuridicoPrazos() {
                             {p.customers && <span>👤 {p.customers}</span>}
                             {p.responsible && <span>👨‍💼 {p.responsible}</span>}
                             {p.process_date && (
-                              <span>📅 {new Date(p.process_date).toLocaleDateString("pt-BR")}</span>
+                              <span>📅 {dataBrDeIso(p.process_date)}</span>
                             )}
                           </div>
                         </div>
@@ -416,7 +421,7 @@ export default function JuridicoPrazos() {
                             <div><span className="text-muted-foreground">Etapa:</span> {p.step || "—"}</div>
                             <div><span className="text-muted-foreground">Responsável:</span> {p.responsible || "—"}</div>
                             <div><span className="text-muted-foreground">Cliente:</span> {p.customers || "—"}</div>
-                            <div><span className="text-muted-foreground">Data processo:</span> {p.process_date ? new Date(p.process_date).toLocaleDateString("pt-BR") : "—"}</div>
+                            <div><span className="text-muted-foreground">Data processo:</span> {dataBrDeIso(p.process_date)}</div>
                           </div>
                           {p.notes && (
                             <div className="mt-2 text-xs">

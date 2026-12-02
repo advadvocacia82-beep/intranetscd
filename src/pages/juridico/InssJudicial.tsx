@@ -164,10 +164,19 @@ export default function InssJudicial() {
                 <p className="text-xs text-muted-foreground">Cliente *</p>
                 <ClienteBusca
                   value={novo.cliente_nome ?? ""}
-                  onChange={(nome) => setNovo({ ...novo, cliente_nome: nome })}
+                  onChange={(nome) =>
+                    // Mudou o nome depois de escolher um cliente: desfaz o vínculo e os dados dele (antes o processo
+                    // ficava ligado ao cliente anterior, com o CPF e a data de nascimento de outra pessoa).
+                    setNovo(
+                      novo.cliente_advbox_id && nome !== novo.cliente_nome
+                        ? { ...novo, cliente_nome: nome, cliente_advbox_id: null, cpf: null, telefone: null, whatsapp: null, data_nascimento: null }
+                        : { ...novo, cliente_nome: nome },
+                    )
+                  }
                   onSelect={(c) => setNovo({
-                    ...novo, cliente_advbox_id: c.advbox_id, cliente_nome: c.name ?? "", cpf: c.cpf || c.document, telefone: c.phone,
-                    whatsapp: c.phone, data_nascimento: c.raw?.birthdate?.slice?.(0, 10) || novo.data_nascimento,
+                    ...novo, cliente_advbox_id: c.advbox_id, cliente_nome: c.name ?? "", cpf: c.cpf || c.document || null, telefone: c.phone ?? null,
+                    // Sem herdar a data do cliente escolhido antes.
+                    whatsapp: c.phone ?? null, data_nascimento: c.raw?.birthdate?.slice?.(0, 10) || null,
                   })}
                 />
               </div>

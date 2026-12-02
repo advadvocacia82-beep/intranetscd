@@ -67,6 +67,10 @@ function limparRuido(v: string): string {
 }
 
 function diaLocal(iso: string, tz = "America/Fortaleza"): string {
+  // Data pura "YYYY-MM-DD" já é o dia: convertê-la por Date (meia-noite UTC) dava o dia ANTERIOR em Fortaleza,
+  // e a tarefa de hoje saía "atrasada há 1 dia" no relatório.
+  const pura = /^(\d{4}-\d{2}-\d{2})(?:[ T]00:00(?::00(?:\.0+)?)?)?$/.exec(String(iso).trim());
+  if (pura) return pura[1];
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: tz,
     year: "numeric",

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireApprovedUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -45,6 +46,27 @@ serve(async (req) => {
     let body: any = {};
     try { body = await req.json(); } catch { /* cron calls with empty body */ }
 
+    // SEGURANÇA: o agendador chama sem corpo. Chamadas da tela (teste / enviar agora) exigem usuário aprovado
+    // com papel de admin ou administrativo — antes qualquer um com a chave pública disparava WhatsApp.
+    if (body && Object.keys(body).length > 0) {
+      let ctx: Awaited<ReturnType<typeof requireApprovedUser>>;
+      try {
+        ctx = await requireApprovedUser(req);
+      } catch (resp) {
+        if (resp instanceof Response) return resp;
+        throw resp;
+      }
+      if (!ctx.isServiceRole && !ctx.isAdmin) {
+        const { data: papeis } = await supabase.from("user_roles").select("role").eq("user_id", ctx.userId);
+        if (!(papeis || []).some((r: any) => r.role === "administrativo")) {
+          return new Response(JSON.stringify({ error: "Apenas administradores ou o administrativo podem enviar este aviso." }), {
+            status: 403,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+    }
+
     const { test, destinatarioId } = body;
 
     // Get recipients
@@ -89,7 +111,9 @@ serve(async (req) => {
       }
     }
 
-    return new Response(JSON.stringify({ success: true, results }), {
+    // Só é sucesso se ao menos uma mensagem entrou na fila (antes dizia "enviado" mesmo com todas falhando).
+    const enviados = results.filter((r) => r.status === "queued").length;
+    return new Response(JSON.stringify({ success: enviados > 0, enviados, results }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {

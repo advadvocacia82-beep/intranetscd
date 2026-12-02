@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import {
@@ -138,15 +138,24 @@ export default function InssJudicialProcesso() {
   const [enviando, setEnviando] = useState(false);
   const [docsCliente, setDocsCliente] = useState<any[]>([]);
 
-  useEffect(() => { if (data?.processo) setP(data.processo); }, [data?.processo]);
+  // Edições ainda não salvas: uma nova busca (ex.: depois de lançar movimentação, prazo ou documento) NÃO pode
+  // apagar o que o usuário digitou. Só sincroniza com o banco ao trocar de processo ou quando não há edição pendente.
+  const sujoRef = useRef(false);
+  useEffect(() => {
+    const novo = data?.processo;
+    if (!novo) return;
+    setP((atual) => (!atual || atual.id !== novo.id || !sujoRef.current ? novo : atual));
+  }, [data?.processo]);
   useEffect(() => {
     if (!data?.processo?.cliente_advbox_id) return;
     (supabase as any).from("docai_files").select("id,file_name,document_type,web_view_link,status").eq("client_id", data.processo.cliente_advbox_id).order("file_name").limit(300)
       .then(({ data: d }: any) => setDocsCliente(d ?? []));
   }, [data?.processo?.cliente_advbox_id]);
 
-  if (isLoading || !p) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
-  if (!data?.processo) return <div className="p-10 text-center text-muted-foreground">Processo não encontrado.</div>;
+  // Ordem importa: sem processo (inexistente, excluído ou sem permissão) mostra a mensagem em vez de girar para sempre.
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
+  if (!data?.processo) return <div className="p-10 text-center text-muted-foreground">Processo não encontrado ou sem permissão de acesso.</div>;
+  if (!p) return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>;
 
   const { movs, prazos, docs } = data;
   const abertos = prazos.filter((z: any) => z.status === "aberto");
@@ -155,10 +164,11 @@ export default function InssJudicialProcesso() {
   const implAtrasada = impl.data_limite && !impl.data_efetiva && diasAte(impl.data_limite) < 0;
 
   const salvarTudo = (extra: Record<string, any> = {}) => {
-    const { created_at, updated_at, created_by, ...v } = { ...p, ...extra };
-    salvarProcesso.mutate(v);
+    // ultima_analise_ia é gravada só pela função de IA: mandar a cópia local (antiga) apagava a análise.
+    const { created_at, updated_at, created_by, ultima_analise_ia, ...v } = { ...p, ...extra };
+    salvarProcesso.mutate(v, { onSuccess: () => { sujoRef.current = false; } });
   };
-  const setJ = (k: string, v: any) => setP({ ...p, [k]: v });
+  const setJ = (k: string, v: any) => { sujoRef.current = true; setP({ ...p, [k]: v }); };
 
   const salvarDlg = async () => {
     if (!dlg) return;
@@ -182,7 +192,9 @@ export default function InssJudicialProcesso() {
             await (supabase as any).from("prazos_processuais").insert({
               titulo: `INSS Judicial — ${v.tipo} — ${p.cliente_nome}`, descricao: `Processo ${p.numero_processo}. ${v.providencia ?? ""}`,
               data_prazo: fim, tipo_prazo: "judicial", status: "pendente", responsavel_id: user.id,
-            }).then(({ error }: any) => error && console.warn("prazo geral não registrado", error.message));
+            }).then(({ error }: any) => {
+              if (error) toast.warning(`O prazo foi salvo no processo, mas não entrou no painel geral de Prazos: ${error.message}`);
+            });
           }
         },
       });
@@ -216,6 +228,8 @@ export default function InssJudicialProcesso() {
       const { data: r, error } = await supabase.functions.invoke("inss-judicial-ia", { body: { processo_id: p.id, modo } });
       if (error || r?.error) throw new Error(r?.error || "Não foi possível consultar a IA");
       setIa({ modo, texto: r.texto, docs: r.documentos_consultados });
+      // A análise é salva no servidor: mostra na aba IA sem precisar recarregar a página.
+      if (modo === "analisar" && r.texto) setP((x) => (x ? { ...x, ultima_analise_ia: r.texto } : x));
     } catch (e: any) { toast.error(e.message); } finally { setIaLoading(null); }
   };
 
@@ -235,7 +249,8 @@ export default function InssJudicialProcesso() {
   };
   const abrirDoc = async (d: any) => {
     if (d.link) return window.open(d.link, "_blank");
-    const { data: s } = await supabase.storage.from("inss-judicial").createSignedUrl(d.storage_path, 300);
+    const { data: s, error } = await supabase.storage.from("inss-judicial").createSignedUrl(d.storage_path, 300);
+    if (error) return toast.error(`Não foi possível abrir o documento: ${error.message}`);
     if (s?.signedUrl) window.open(s.signedUrl, "_blank");
   };
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import ModulePage from "@/components/layout/ModulePage";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -126,12 +127,40 @@ function OptionsManager({ title, options, isLoading, onCreate, onUpdate, onRemov
   );
 }
 
+/** Motivo legível de um envio que não saiu para ninguém. */
+function falhaEnvio(data: unknown): string {
+  const r = ((data as any)?.results ?? []) as Array<{ nome?: string; error?: string }>;
+  const motivo = r.map((x) => x.error).filter(Boolean)[0];
+  return `A mensagem não foi enviada${motivo ? `: ${motivo}` : "."}`;
+}
+
 export default function InssAdministrativo() {
   const { user } = useAuth();
   const { data: records, isLoading, createRecord, updateRecord, deleteRecord } = useInssAdministrativo();
   const { config, updateConfig, destinatarios, addDestinatario, updateDestinatario, deleteDestinatario } = useInssAlertaConfig();
   const statusOpts = useInssAdminStatus();
   const pedidoOpts = useInssAdminPedidos();
+  const qc = useQueryClient();
+
+  /**
+   * Os registros guardam o NOME do status/pedido. Renomear uma opção sem atualizar os registros deixava os casos
+   * antigos "órfãos" (somem do filtro e abrem com o campo em branco). Atualiza os registros junto.
+   */
+  const renomearOpcao = async (
+    campo: "status" | "pedido",
+    opcoes: InssAdminOption[],
+    id: string,
+    data: Partial<InssAdminOption>,
+    salvarOpcao: () => void,
+  ) => {
+    const antigo = opcoes.find((o) => o.id === id)?.nome;
+    salvarOpcao();
+    const novoNome = (data as { nome?: string }).nome;
+    if (!antigo || !novoNome || antigo === novoNome) return;
+    const { error } = await supabase.from("inss_administrativo" as any).update({ [campo]: novoNome } as any).eq(campo, antigo);
+    if (error) toast.error(`A opção foi renomeada, mas os registros antigos não foram atualizados: ${error.message}`);
+    qc.invalidateQueries({ queryKey: ["inss-administrativo"] });
+  };
 
   const activeStatuses = (statusOpts.data || []).filter((s) => s.ativo);
   const activePedidos = (pedidoOpts.data || []).filter((p) => p.ativo);
@@ -192,13 +221,15 @@ export default function InssAdministrativo() {
       toast.error("CPF inválido");
       return;
     }
-    const payload = { ...form, cpf: cpfClean, user_id: user!.id };
+    const payload = { ...form, cpf: cpfClean };
+    // Fecha só depois de salvar: se der erro, o que foi digitado continua na tela.
+    const fechar = { onSuccess: () => setDialogOpen(false) };
     if (editingRecord) {
-      updateRecord.mutate({ id: editingRecord.id, ...payload });
+      // Na edição NÃO troca o dono do registro (antes o registro passava para quem editou e sumia para o colega).
+      updateRecord.mutate({ id: editingRecord.id, ...payload }, fechar);
     } else {
-      createRecord.mutate(payload as any);
+      createRecord.mutate({ ...payload, user_id: user!.id } as any, fechar);
     }
-    setDialogOpen(false);
   };
 
   const handleDelete = () => {
@@ -262,10 +293,11 @@ export default function InssAdministrativo() {
     }
     setSendingTest(true);
     try {
-      const { error } = await supabase.functions.invoke("send-inss-reminder", {
+      const { data, error } = await supabase.functions.invoke("send-inss-reminder", {
         body: { test: true, destinatarioId: destinatarios[0].id },
       });
       if (error) throw error;
+      if ((data as any)?.success === false) throw new Error(falhaEnvio(data));
       toast.success("Teste enviado com sucesso!");
     } catch (e: any) {
       toast.error(e.message || "Erro ao enviar teste");
@@ -281,11 +313,15 @@ export default function InssAdministrativo() {
     }
     setSendingAll(true);
     try {
-      const { error } = await supabase.functions.invoke("send-inss-reminder", {
+      const { data, error } = await supabase.functions.invoke("send-inss-reminder", {
         body: { test: false },
       });
       if (error) throw error;
-      toast.success("Mensagem enviada para todos os destinatários!");
+      if ((data as any)?.success === false) throw new Error(falhaEnvio(data));
+      const r = (data as any)?.results ?? [];
+      const falhas = r.filter((x: any) => x.status !== "queued").length;
+      if (falhas > 0) toast.warning(`Enviado para ${r.length - falhas} de ${r.length} destinatário(s). ${falhas} falharam.`);
+      else toast.success("Mensagem enviada para todos os destinatários!");
     } catch (e: any) {
       toast.error(e.message || "Erro ao enviar");
     } finally {
@@ -384,7 +420,7 @@ export default function InssAdministrativo() {
             options={statusOpts.data || []}
             isLoading={statusOpts.isLoading}
             onCreate={(nome) => statusOpts.create.mutate(nome)}
-            onUpdate={(id, data) => statusOpts.update.mutate({ id, ...data })}
+            onUpdate={(id, data) => renomearOpcao("status", statusOpts.data || [], id, data, () => statusOpts.update.mutate({ id, ...data }))}
             onRemove={(id) => statusOpts.remove.mutate(id)}
           />
 
@@ -394,7 +430,7 @@ export default function InssAdministrativo() {
             options={pedidoOpts.data || []}
             isLoading={pedidoOpts.isLoading}
             onCreate={(nome) => pedidoOpts.create.mutate(nome)}
-            onUpdate={(id, data) => pedidoOpts.update.mutate({ id, ...data })}
+            onUpdate={(id, data) => renomearOpcao("pedido", pedidoOpts.data || [], id, data, () => pedidoOpts.update.mutate({ id, ...data }))}
             onRemove={(id) => pedidoOpts.remove.mutate(id)}
           />
 

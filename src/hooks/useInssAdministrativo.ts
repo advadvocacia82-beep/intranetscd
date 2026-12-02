@@ -22,6 +22,7 @@ export function useInssAdministrativo() {
 
   const query = useQuery({
     queryKey: ["inss-administrativo"],
+    refetchOnMount: "always", // o padrão global (false) deixava a lista sem as alterações recém-salvas
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inss_administrativo" as any)

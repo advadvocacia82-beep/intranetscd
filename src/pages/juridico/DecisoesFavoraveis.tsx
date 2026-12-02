@@ -1,3 +1,4 @@
+import { dataBrDeIso } from "@/lib/prazos-processuais";
 import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import ModulePage from "@/components/layout/ModulePage";
@@ -122,7 +123,7 @@ export default function DecisoesFavoraveis() {
                     <TableCell className="max-w-[250px] truncate">{d.titulo}</TableCell>
                     <TableCell><Badge variant="secondary">{d.area_direito}</Badge></TableCell>
                     <TableCell>{d.tribunal}</TableCell>
-                    <TableCell>{d.data_decisao ? format(new Date(d.data_decisao), "dd/MM/yyyy") : "-"}</TableCell>
+                    <TableCell>{d.data_decisao ? dataBrDeIso(d.data_decisao) : "-"}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Link to={`/juridico/decisoes-favoraveis/${d.id}`}>

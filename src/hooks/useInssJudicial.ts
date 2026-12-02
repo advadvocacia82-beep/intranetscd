@@ -20,6 +20,7 @@ const db = supabase as any;
 export function useInssJudicialLista() {
   return useQuery({
     queryKey: ["inss-judicial"],
+    refetchOnMount: "always", // o padrão global (false) deixava a lista sem as alterações recém-salvas
     queryFn: async (): Promise<ProcessoLista[]> => {
       const [p, m, z] = await Promise.all([
         db.from("inss_judicial_processos").select("*").order("updated_at", { ascending: false }),
@@ -52,6 +53,7 @@ export function useInssJudicialLista() {
 export function useInssJudicialProcesso(id?: string) {
   return useQuery({
     queryKey: ["inss-judicial", id],
+    refetchOnMount: "always", // o padrão global (false) deixava a lista sem as alterações recém-salvas
     enabled: !!id,
     queryFn: async () => {
       const [p, m, z, d] = await Promise.all([

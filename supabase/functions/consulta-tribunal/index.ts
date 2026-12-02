@@ -20,17 +20,18 @@ const TRIBUNAL_ENDPOINTS: Record<string, Record<string, string>> = {
     "22": "api_publica_tjro", "23": "api_publica_tjrr", "24": "api_publica_tjsc",
     "25": "api_publica_tjsp", "26": "api_publica_tjse", "27": "api_publica_tjto",
   },
-  "5": {
+  // Justiça Federal = J=4 e Trabalho = J=5 (Res. CNJ 65/2008); antes estavam trocados.
+  "4": {
     "01": "api_publica_trf1", "02": "api_publica_trf2", "03": "api_publica_trf3",
     "04": "api_publica_trf4", "05": "api_publica_trf5", "06": "api_publica_trf6",
   },
-  "4": Object.fromEntries(
+  "5": Object.fromEntries(
     Array.from({ length: 24 }, (_, i) => [(i + 1).toString().padStart(2, "0"), `api_publica_trt${i + 1}`])
   ),
 };
 
 const SUPERIOR: Record<string, string> = {
-  "1": "api_publica_stf", "2": "api_publica_stj", "3": "api_publica_tst",
+  "1": "api_publica_stf", "3": "api_publica_stj",
 };
 
 function getEndpoint(numero: string): string | null {
@@ -38,6 +39,7 @@ function getEndpoint(numero: string): string | null {
   if (!match) return null;
   const [, j, tr] = match;
   if (SUPERIOR[j]) return SUPERIOR[j];
+  if (j === "5" && tr === "00") return "api_publica_tst";
   return TRIBUNAL_ENDPOINTS[j]?.[tr] || null;
 }
 

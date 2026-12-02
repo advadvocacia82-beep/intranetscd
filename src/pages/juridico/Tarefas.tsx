@@ -85,7 +85,8 @@ const txt = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const show = (v: unknown) => txt(v) || "—";
 const toDate = (v: unknown) => {
   const s = txt(v); if (!s) return null;
-  const d = new Date(s.includes("T") ? s : s.replace(" ", "T"));
+  // "YYYY-MM-DD" sem hora = data local (meia-noite UTC virava o dia anterior e a tarefa de hoje aparecia atrasada).
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00`) : new Date(s.includes("T") ? s : s.replace(" ", "T"));
   return Number.isNaN(d.getTime()) ? null : d;
 };
 const fmt = (d: Date | null) => d ? format(d, "dd/MM/yy HH:mm") : "—";
