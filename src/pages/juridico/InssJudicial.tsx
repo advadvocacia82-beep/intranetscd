@@ -13,6 +13,17 @@ import { cn } from "@/lib/utils";
 import { useInssJudicialLista, useInssJudicialMutations, type ProcessoLista } from "@/hooks/useInssJudicial";
 import { FASES_INSS_JUDICIAL, STATUS_INFO, fmtData, type StatusKey } from "@/lib/inssJudicial";
 import { CamposForm } from "@/components/inss-judicial/CamposForm";
+
+// ADVBox envia datas como "dd/mm/aaaa" ou ISO; o banco aceita apenas ISO (aaaa-mm-dd).
+function normalizarDataISO(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return null;
+}
 import { ClienteBusca } from "@/components/inss-judicial/ClienteBusca";
 
 type Filtro = { label: string; test: (p: ProcessoLista) => boolean };
@@ -176,7 +187,7 @@ export default function InssJudicial() {
                   onSelect={(c) => setNovo({
                     ...novo, cliente_advbox_id: c.advbox_id, cliente_nome: c.name ?? "", cpf: c.cpf || c.document || null, telefone: c.phone ?? null,
                     // Sem herdar a data do cliente escolhido antes.
-                    whatsapp: c.phone ?? null, data_nascimento: c.raw?.birthdate?.slice?.(0, 10) || null,
+                    whatsapp: c.phone ?? null, data_nascimento: normalizarDataISO(c.raw?.birthdate),
                   })}
                 />
               </div>
