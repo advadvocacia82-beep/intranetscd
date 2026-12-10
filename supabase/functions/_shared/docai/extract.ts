@@ -17,7 +17,8 @@ export interface Extracao {
   motivo?: string;
 }
 
-const OCR_MODEL = "google/gemini-3.7-flash";
+// Rótulo apenas: docai/ai.ts centraliza o modelo (OpenAI/GPT com visão; Claude só se a OpenAI falhar).
+const OCR_MODEL = "openai-vision";
 const MAX_OCR_BYTES = 18 * 1024 * 1024;
 const MAX_PDF_PAGES = 150;
 
@@ -34,8 +35,10 @@ export function tipoDeArquivo(nome: string, mime: string): string {
   if (mime === "application/vnd.google-apps.presentation") return "gslides";
   if (mime.includes("presentationml") || ext === "pptx") return "pptx";
   if (mime === "application/rtf" || ext === "rtf") return "rtf";
+  if (mime.includes("opendocument") || ["odt", "ods", "odp"].includes(ext)) return "odf";
   if (mime.startsWith("text/") || ["txt", "md", "json", "xml", "html", "htm", "log"].includes(ext)) return "text";
-  if (mime.startsWith("audio/") || mime.startsWith("video/")) return "midia";
+  if (mime.startsWith("audio/") || mime.startsWith("video/") ||
+    ["mp3", "m4a", "ogg", "oga", "opus", "wav", "webm", "mp4", "mpeg", "mpga", "aac", "flac", "mov"].includes(ext)) return "midia";
   return ext || "desconhecido";
 }
 
@@ -144,6 +147,37 @@ function paginasDeOcr(texto: string): TrechoBruto[] {
 
 // ─────────── extratores por tipo ───────────
 
+const PAGINAS_POR_BLOCO_OCR = 8;
+const MAX_PAGINAS_OCR = 120;
+
+/**
+ * OCR só das páginas sem texto, em blocos pequenos (cada bloco vira um PDF
+ * separado). Assim PDF grande ou misto (parte digitada, parte escaneada) é
+ * lido por inteiro, sem estourar o tamanho/saída do modelo.
+ */
+async function ocrPaginas(bytes: Uint8Array, nome: string, paginas: number[]): Promise<Map<number, string>> {
+  const { PDFDocument } = await import("https://esm.sh/pdf-lib@1.17.1");
+  const origem = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const out = new Map<number, string>();
+  const alvo = paginas.slice(0, MAX_PAGINAS_OCR);
+  for (let i = 0; i < alvo.length; i += PAGINAS_POR_BLOCO_OCR) {
+    const bloco = alvo.slice(i, i + PAGINAS_POR_BLOCO_OCR);
+    const novo = await PDFDocument.create();
+    const copiadas = await novo.copyPages(origem, bloco.map((n) => n - 1));
+    copiadas.forEach((p: any) => novo.addPage(p));
+    const parte = new Uint8Array(await novo.save());
+    const texto = await ocrPdf(parte, nome, "application/pdf");
+    const lidas = paginasDeOcr(texto);
+    if (lidas.length === bloco.length && lidas.every((t) => t.page !== null)) {
+      // O modelo numera 1..n dentro do bloco: devolve para a página real.
+      lidas.forEach((t, k) => out.set(bloco[k], t.text));
+    } else {
+      out.set(bloco[0], limpar(texto));
+    }
+  }
+  return out;
+}
+
 async function extrairPdf(bytes: Uint8Array, nome: string, mime: string): Promise<Extracao> {
   let paginas: string[] = [];
   let totalPaginas: number | null = null;
@@ -159,6 +193,31 @@ async function extrairPdf(bytes: Uint8Array, nome: string, mime: string): Promis
 
   const chars = paginas.join("").replace(/\s/g, "").length;
   const limiar = Math.max(120, (paginas.length || 1) * 60);
+
+  // Páginas sem texto (escaneadas/foto) dentro de um PDF que tem texto: OCR só nelas.
+  const vazias = paginas
+    .map((t, i) => (t.replace(/\s/g, "").length < 40 ? i + 1 : 0))
+    .filter((n) => n > 0);
+  if (paginas.length > 0 && vazias.length > 0) {
+    try {
+      const lidas = await ocrPaginas(bytes, nome, vazias);
+      const trechos = paginas
+        .map((t, i) => ({ page: i + 1, text: limpar(lidas.get(i + 1) ?? t) }))
+        .filter((t) => t.text.length > 0);
+      const total = trechos.reduce((s, t) => s + t.text.length, 0);
+      if (total > 0) {
+        return {
+          trechos, chars: total, pages: totalPaginas ?? paginas.length,
+          ocrUsed: true, fileType: "pdf", suportado: true,
+          motivo: vazias.length > MAX_PAGINAS_OCR ? `OCR limitado às primeiras ${MAX_PAGINAS_OCR} páginas sem texto` : undefined,
+        };
+      }
+    } catch (e) {
+      if (e instanceof GatewayBlocked) throw e;
+      console.warn("[docai/extract] OCR por páginas falhou, tentando o PDF inteiro:", (e as Error).message);
+    }
+  }
+
   if (chars >= limiar) {
     const trechos = paginas
       .map((t, i) => ({ page: i + 1, text: limpar(t) }))
@@ -171,7 +230,29 @@ async function extrairPdf(bytes: Uint8Array, nome: string, mime: string): Promis
     };
   }
 
-  // PDF escaneado → OCR
+  // Leitor de texto falhou por completo: tenta OCR em blocos de páginas pelo pdf-lib.
+  if (paginas.length === 0) {
+    try {
+      const { PDFDocument } = await import("https://esm.sh/pdf-lib@1.17.1");
+      const n = (await PDFDocument.load(bytes, { ignoreEncryption: true })).getPageCount();
+      const lidas = await ocrPaginas(bytes, nome, Array.from({ length: n }, (_, i) => i + 1));
+      const trechos = [...lidas.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([page, text]) => ({ page, text: limpar(text) }))
+        .filter((t) => t.text.length > 0);
+      if (trechos.length) {
+        return {
+          trechos, chars: trechos.reduce((s, t) => s + t.text.length, 0), pages: n,
+          ocrUsed: true, fileType: "pdf", suportado: true,
+        };
+      }
+    } catch (e) {
+      if (e instanceof GatewayBlocked) throw e;
+      console.warn("[docai/extract] OCR em blocos falhou:", (e as Error).message);
+    }
+  }
+
+  // PDF escaneado → OCR do arquivo inteiro (último recurso)
   const texto = await ocrPdf(bytes, nome, mime);
   const trechos = paginasDeOcr(texto).filter((t) => t.text.length > 0);
   return {
@@ -253,6 +334,63 @@ async function extrairPptx(bytes: Uint8Array): Promise<Extracao> {
   };
 }
 
+async function extrairOdf(bytes: Uint8Array): Promise<Extracao> {
+  // odt/ods/odp (LibreOffice) = zip com content.xml
+  const { unzip } = await import("https://esm.sh/fflate@0.8.2");
+  const arquivos: Record<string, Uint8Array> = await new Promise((resolve, reject) => {
+    unzip(bytes, (err: any, data: any) => (err ? reject(err) : resolve(data)));
+  });
+  const xml = arquivos["content.xml"] ? decodificar(arquivos["content.xml"]) : "";
+  const texto = limpar(xml
+    .replace(/<text:tab\/>/g, "\t")
+    .replace(/<text:line-break\/>/g, "\n")
+    .replace(/<\/table:table-cell>/g, " | ")
+    .replace(/<\/(text:p|text:h|table:table-row)>/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'"));
+  return {
+    trechos: texto ? [{ page: null, text: texto }] : [],
+    chars: texto.length, pages: null, ocrUsed: false, fileType: "odf", suportado: !!texto,
+    motivo: texto ? undefined : "Sem texto extraível",
+  };
+}
+
+const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // limite da transcrição da OpenAI
+
+/** Áudio/vídeo: transcrição pela OpenAI (Whisper). */
+async function transcreverMidia(bytes: Uint8Array, nome: string, mime: string): Promise<string> {
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!key) throw new GatewayBlocked(401, "OPENAI_API_KEY não configurada");
+  const form = new FormData();
+  const nomeOk = /\.[a-z0-9]{2,5}$/i.test(nome) ? nome : `${nome || "audio"}.webm`;
+  form.append("file", new File([bytes as BlobPart], nomeOk, { type: mime || "application/octet-stream" }));
+  form.append("model", "whisper-1");
+  form.append("language", "pt");
+  form.append("response_format", "json");
+  const r = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+    body: form,
+  });
+  if (!r.ok) {
+    const raw = await r.text();
+    if (r.status === 401 || r.status === 402 || r.status === 403 || /quota/i.test(raw)) {
+      throw new GatewayBlocked(r.status, `OpenAI: ${raw.slice(0, 300)}`);
+    }
+    throw new Error(`Transcrição falhou (${r.status}): ${raw.slice(0, 200)}`);
+  }
+  const j = await r.json();
+  return String(j?.text ?? "");
+}
+
+/** Arquivo binário que não é texto (evita mandar "lixo" para a IA). */
+function pareceBinario(bytes: Uint8Array): boolean {
+  const amostra = bytes.subarray(0, Math.min(bytes.length, 4096));
+  let ruins = 0;
+  for (const b of amostra) if (b === 0 || (b < 9) || (b > 13 && b < 32)) ruins++;
+  return ruins > amostra.length * 0.05;
+}
+
 /**
  * Extrai o conteúdo textual real de um arquivo.
  * Lança GatewayBlocked quando a IA (OCR) está bloqueada — o chamador deve pausar o motor.
@@ -295,9 +433,20 @@ export async function extrairConteudo(
       if (texto.replace(/\s/g, "").length < 200) return vazio(`Formato ${tipo} legado sem texto legível — converta para PDF ou DOCX`);
       return { trechos: [{ page: null, text: texto }], chars: texto.length, pages: null, ocrUsed: false, fileType: tipo, suportado: true };
     }
-    case "midia":
-      return vazio("Áudio/vídeo não é indexado");
+    case "odf":
+      return await extrairOdf(bytes);
+    case "midia": {
+      if (bytes.length > MAX_AUDIO_BYTES) return vazio("Áudio/vídeo acima de 25 MB — envie um trecho menor");
+      const texto = limpar(await transcreverMidia(bytes, nome, mime));
+      if (!texto) return vazio("Nenhuma fala detectada no áudio/vídeo");
+      return {
+        trechos: [{ page: null, text: `Transcrição do áudio/vídeo:\n${texto}` }],
+        chars: texto.length, pages: null, ocrUsed: true, fileType: "midia", suportado: true,
+      };
+    }
   }
+
+  if (pareceBinario(bytes)) return vazio(`Formato .${tipo} não suportado — converta para PDF, DOCX ou imagem`);
 
   // texto puro, csv, exportações do Google (gdoc/gslides => text/plain, gsheet => csv)
   const cru = decodificar(bytes);

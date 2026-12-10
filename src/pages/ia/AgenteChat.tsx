@@ -295,12 +295,15 @@ export default function AgenteChat() {
     try {
       const processed: Attachment[] = [];
       for (const f of files) {
-        if (f.size > 100 * 1024 * 1024) {
-          toast.error(`${f.name}: máximo 100MB`);
+        if (f.size > 30 * 1024 * 1024) {
+          toast.error(`${f.name}: máximo 30MB`);
           continue;
         }
         try {
-          processed.push(await processFile(f));
+          const a = await processFile(f);
+          processed.push(a);
+          if (a.kind === "text" && a.aviso) toast.warning(`${f.name}: ${a.aviso}`);
+          if (a.kind === "image" && !a.text) toast.warning(`${f.name}: não consegui ler o texto da imagem; ela vai só como imagem.`);
         } catch (err: any) {
           toast.error(`Falha ao ler ${f.name}: ${err?.message ?? "erro"}`);
         }
@@ -422,8 +425,12 @@ export default function AgenteChat() {
       const textParts: string[] = [];
       if (userText) textParts.push(userText);
       for (const a of textAttachments) {
-        const trimmed = (a as any).text?.slice(0, 50000) ?? "";
+        const trimmed = (a as any).text?.slice(0, 200000) ?? "";
         textParts.push(`\n\n[Anexo: ${a.name}]\n${trimmed}\n[/Anexo]`);
+      }
+      // Texto que o GPT leu das imagens: vai para qualquer modelo e fica no histórico.
+      for (const img of imageAttachments) {
+        if (img.text) textParts.push(`\n\n[Anexo: ${img.name} — texto lido da imagem]\n${img.text.slice(0, 200000)}\n[/Anexo]`);
       }
       for (const u of uploadedImages) {
         textParts.push(`\n\n![${u.name}](${u.publicUrl})`);
@@ -443,13 +450,13 @@ export default function AgenteChat() {
       const provider = (agent as any).provider ?? deriveProvider(agent.model);
       const supportsImages = providerSupportsImages(provider, agent.model);
       if (uploadedImages.length && !supportsImages) {
-        toast.warning("Este modelo não suporta imagens. Apenas o texto será enviado.");
+        toast.info("Este modelo não enxerga imagens: vai o texto lido da imagem.");
       }
 
       const lastUserContent: any =
         uploadedImages.length && supportsImages
           ? [
-              { type: "text", text: userText || "(ver imagens em anexo)" },
+              { type: "text", text: consolidatedText.replace(/\n\n!\[[^\]]*\]\([^)]*\)/g, "") || "(ver imagens em anexo)" },
               ...uploadedImages.map((u) => ({
                 type: "image_url",
                 image_url: { url: u.dataUrl },
@@ -991,7 +998,7 @@ export default function AgenteChat() {
                 type="file"
                 multiple
                 hidden
-                accept=".pdf,.txt,.md,.csv,.json,.docx,image/*"
+                accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.json,.xml,.html,.xls,.xlsx,.ods,.ppt,.pptx,.odp,image/*,audio/*,video/*"
                 onChange={handleFilesSelected}
               />
               <Button
@@ -1002,7 +1009,7 @@ export default function AgenteChat() {
                 onClick={handlePickFiles}
                 disabled={isStreaming || isProcessingFile}
                 aria-label="Anexar arquivo"
-                title="Anexar arquivo (PDF, imagem, texto, DOCX)"
+                title="Anexar qualquer documento: PDF (até escaneado), foto, Word, planilha, apresentação, áudio ou vídeo"
               >
                 <Paperclip className="h-4 w-4" />
               </Button>

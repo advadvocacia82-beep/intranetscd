@@ -32,8 +32,43 @@ export async function fileToDataUrl(file: File): Promise<string> {
 }
 
 export type Attachment =
-  | { kind: "text"; name: string; mime: string; text: string }
-  | { kind: "image"; name: string; mime: string; dataUrl: string; file?: File };
+  | { kind: "text"; name: string; mime: string; text: string; aviso?: string | null }
+  | { kind: "image"; name: string; mime: string; dataUrl: string; file?: File; text?: string };
+
+/** Texto puro: lido aqui mesmo, sem servidor. */
+const TEXTO_LOCAL = /\.(txt|md|markdown|csv|tsv|json|xml|log|html?|srt|vtt)$/i;
+
+export interface LeituraServidor {
+  ok: boolean;
+  texto?: string;
+  tipo?: string;
+  paginas?: number | null;
+  ocr?: boolean;
+  aviso?: string | null;
+  motivo?: string;
+  error?: string;
+}
+
+/**
+ * Leitura pelo servidor (função ia-ler-anexo): o GPT extrai o conteúdo de
+ * qualquer formato — PDF (inclusive escaneado), imagem/foto/manuscrito, Word
+ * (.docx/.doc), planilhas, apresentações, LibreOffice, RTF, áudio e vídeo.
+ */
+export async function lerNoServidor(file: File): Promise<LeituraServidor> {
+  const { supabase } = await import("@/integrations/supabase/client");
+  const session = await supabase.auth.getSession();
+  const token = session.data.session?.access_token;
+  const fd = new FormData();
+  fd.append("file", file, file.name);
+  const resp = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ia-ler-anexo`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: fd,
+  });
+  const data = (await resp.json().catch(() => ({}))) as LeituraServidor;
+  if (!resp.ok) throw new Error(data.error || `Falha ao ler ${file.name} (${resp.status})`);
+  return data;
+}
 
 export async function processFile(file: File): Promise<Attachment> {
   const name = file.name;
@@ -41,24 +76,40 @@ export async function processFile(file: File): Promise<Attachment> {
 
   if (mime.startsWith("image/")) {
     const dataUrl = await fileToDataUrl(file);
-    return { kind: "image", name, mime, dataUrl, file };
+    // O GPT transcreve o texto da imagem (documento fotografado, print, manuscrito);
+    // a imagem continua indo junto para modelos que enxergam imagem.
+    let text: string | undefined;
+    try {
+      const r = await lerNoServidor(file);
+      if (r.ok && r.texto) text = r.texto;
+    } catch (e) {
+      console.warn("[fileExtract] leitura da imagem falhou", e);
+    }
+    return { kind: "image", name, mime, dataUrl, file, text };
   }
 
-  if (mime === "application/pdf" || /\.pdf$/i.test(name)) {
-    const text = await extractPdfText(file);
-    return { kind: "text", name, mime: "application/pdf", text };
+  if (mime.startsWith("text/") || TEXTO_LOCAL.test(name)) {
+    const text = await extractPlainText(file);
+    return { kind: "text", name, mime: mime || "text/plain", text };
   }
 
-  if (
-    mime ===
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    /\.docx$/i.test(name)
-  ) {
-    const text = await extractDocxText(file);
-    return { kind: "text", name, mime: "docx", text };
+  // Todo o resto vai para o servidor (PDF, Word, planilha, áudio, etc.).
+  try {
+    const r = await lerNoServidor(file);
+    if (r.ok && r.texto) {
+      return { kind: "text", name, mime: r.tipo || mime, text: r.texto, aviso: r.aviso ?? null };
+    }
+    if (!r.ok) throw new Error(r.motivo || `Não foi possível ler ${name}`);
+  } catch (e) {
+    // Sem servidor: PDF e DOCX ainda podem ser lidos aqui (sem OCR).
+    if (mime === "application/pdf" || /\.pdf$/i.test(name)) {
+      const text = await extractPdfText(file);
+      if (text.trim()) return { kind: "text", name, mime: "application/pdf", text, aviso: "Lido sem OCR (servidor indisponível)." };
+    } else if (/\.docx$/i.test(name) || mime.includes("wordprocessingml")) {
+      const text = await extractDocxText(file);
+      if (text.trim()) return { kind: "text", name, mime: "docx", text };
+    }
+    throw e;
   }
-
-  // texto puro / md / csv / json
-  const text = await extractPlainText(file);
-  return { kind: "text", name, mime: mime || "text/plain", text };
+  throw new Error(`Não foi possível ler ${name}`);
 }

@@ -221,3 +221,6 @@ verify_jwt = false
 
 [functions.zapi-contatos]
 verify_jwt = true
+
+[functions.ia-ler-anexo]
+verify_jwt = true

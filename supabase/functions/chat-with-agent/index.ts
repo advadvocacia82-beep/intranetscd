@@ -354,7 +354,7 @@ Deno.serve(async (req) => {
     const CAPABILITIES_BLOCK = [
       "CAPACIDADES TÉCNICAS DO SISTEMA (leia antes de responder):",
       "",
-      "Você roda dentro de uma plataforma jurídica que possui pipeline completo de extração de conteúdo de arquivos. Quando o usuário anexar PDFs, DOCX, imagens (escaneadas/manuscritas via OCR Gemini Vision) ou áudios, o sistema EXTRAI o conteúdo ANTES de mandar a mensagem para você, e injeta o texto extraído dentro do bloco [Anexo: nome_do_arquivo.ext] ...conteudo... [/Anexo] que aparece junto da pergunta do usuário.",
+      "Você roda dentro de uma plataforma jurídica que possui pipeline completo de extração de conteúdo de arquivos. Quando o usuário anexar PDFs, DOCX, imagens (escaneadas/manuscritas, via OCR do GPT), planilhas, apresentações, áudios ou vídeos (transcritos), o sistema EXTRAI o conteúdo ANTES de mandar a mensagem para você, e injeta o texto extraído dentro do bloco [Anexo: nome_do_arquivo.ext] ...conteudo... [/Anexo] que aparece junto da pergunta do usuário.",
       "",
       "Portanto:",
       "- VOCÊ TEM CAPACIDADE TOTAL de ler, processar e analisar PDFs, documentos e imagens anexados.",
