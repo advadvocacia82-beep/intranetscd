@@ -26,3 +26,4 @@
 
 - Pesquisa de Satisfação is a fixed public form saved to its own table via the `satisfacao-publica` function (service role, server-side validation); only admins read results, keeping the editable Avaliações forms untouched.
 - NFS-e uses `fin_notas_fiscais` written only by the `asaas-invoices`/`asaas-webhook` functions, inserting a pending row (unique active note per payment) and checking Asaas by payment/externalReference before any retry, because Asaas has no idempotency key and duplicate fiscal notes cannot be undone.
+- A busca do WhatsApp também procura contatos sem conversa (agenda/conversas do celular via `zapi-contatos` e clientes ADVBox via `wa_buscar_clientes_advbox`); abrir confirma o número com phone-exists e reaproveita a conversa do mesmo número com/sem nono dígito, gravando os mesmos campos do webhook para a resposta do cliente não duplicar a conversa — e nunca envia mensagem sozinho.

@@ -218,3 +218,6 @@ verify_jwt = false
 
 [functions.fin-api]
 verify_jwt = false
+
+[functions.zapi-contatos]
+verify_jwt = true

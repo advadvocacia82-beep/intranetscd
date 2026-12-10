@@ -15,6 +15,8 @@ import {
   type WMessage,
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
+import { BuscaContatos } from "@/components/whatsapp/BuscaContatos";
+import { normalizarTexto } from "../../../supabase/functions/_shared/wa-contatos-core";
 import { WhatsAppText } from "@/lib/whatsapp-format";
 import { whatsappDisplayName, whatsappPhoneLabel } from "@/lib/whatsapp-identity";
 import { useMySignature } from "@/hooks/useWhatsappSignature";
@@ -2030,12 +2032,12 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   // filter to comercial sector (cast for sector field not yet typed)
   const convs = useMemo(() => {
     const list = allConvs as Array<WConversation & { sector?: string | null }>;
-    const q = search.trim().toLowerCase();
+    const q = normalizarTexto(search);
     const qDigits = q.replace(/\D/g, "");
     if (!q) return list;
     return list.filter(
       (c) =>
-        (c.contact_name || "").toLowerCase().includes(q) ||
+        normalizarTexto(c.contact_name).includes(q) ||
         (c.contact_phone || "").toLowerCase().includes(q) ||
         String((c as any).canonical_chat_id || "").toLowerCase().includes(q) ||
         (qDigits.length >= 3 && String(c.contact_phone || "").replace(/\D/g, "").includes(qDigits)),
@@ -2501,7 +2503,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
           <div className="flex-1 overflow-y-auto">
             {convs.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground">
-                {cfg.vazio}
+                {search.trim() ? "Nenhuma conversa com esse nome." : cfg.vazio}
               </div>
             ) : (
               convs.map((c) => (
@@ -2529,6 +2531,18 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   }}
                 />
               ))
+            )}
+            {search.trim() && (
+              <BuscaContatos
+                sector={cfg.sector}
+                termo={search}
+                conversas={allConvs as Array<{ contact_phone?: string | null }>}
+                onAberta={async (id) => {
+                  await qc.refetchQueries({ queryKey: ["whatsapp_conversations", cfg.sector] });
+                  setSearch("");
+                  setActiveId(id);
+                }}
+              />
             )}
           </div>
         </div>
