@@ -1,6 +1,6 @@
 // Operações de NFS-e no Asaas reaproveitando o cliente compartilhado (fila + backoff).
 import { asaasFetch } from "./asaas-client.ts";
-import { podeEmitirParaCobranca, statusDoEvento } from "./nfse-regras.ts";
+import { erroDeNotaJaVinculada, notaComErroDaCobranca, podeEmitirParaCobranca, statusDoEvento } from "./nfse-regras.ts";
 
 export interface EmissaoInput {
   payment?: string | null;
@@ -63,6 +63,82 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
   return { notaId, status: novo };
 }
 
+/**
+ * Notas do Asaas ligadas à cobrança. Filtra pelo `payment` também no código (se o filtro da API
+ * for ignorado) e, se a busca por cobrança vier vazia, procura pelas notas do cliente.
+ */
+async function buscarNotasDaCobranca(payment: string, customer: string | null): Promise<any[]> {
+  const r = await asaasFetch(`/invoices?payment=${encodeURIComponent(payment)}&limit=20`);
+  let lista = (r.data?.data ?? []).filter((i: any) => !i.payment || i.payment === payment);
+  if (lista.length) return lista;
+  let cliente = customer;
+  if (!cliente) {
+    const p = await asaasFetch(`/payments/${encodeURIComponent(payment)}`);
+    cliente = p.ok ? (p.data?.customer ?? null) : null;
+  }
+  if (cliente) {
+    const c = await asaasFetch(`/invoices?customer=${encodeURIComponent(cliente)}&limit=100`);
+    lista = (c.data?.data ?? []).filter((i: any) => i.payment === payment);
+  }
+  return lista;
+}
+
+function corpoDaNota(input: EmissaoInput): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    serviceDescription: input.descricao,
+    observations: input.observacoes || input.descricao,
+    value: input.valor,
+    deductions: 0,
+    effectiveDate: input.data_efetiva,
+    taxes: input.impostos,
+    updatePayment: false,
+  };
+  if (input.municipal_service_id) { body.municipalServiceId = input.municipal_service_id; body.municipalServiceName = input.municipal_service_name; }
+  else { body.municipalServiceCode = input.municipal_service_code; body.municipalServiceName = input.municipal_service_name || input.descricao.slice(0, 100); }
+  return body;
+}
+
+/**
+ * Reenvia a nota com erro que prende a cobrança, em vez de criar outra (que o Asaas recusa).
+ * 1) atualiza a nota com os dados atuais; 2) pede a emissão (authorize);
+ * 3) se o Asaas não aceitar o reenvio, cancela a nota com erro (nunca autorizada pela prefeitura)
+ *    e devolve null para a emissão seguir criando a nota nova — só se o cancelamento for confirmado.
+ */
+async function reenviarNotaComErro(sb: any, presa: any, input: EmissaoInput, userId: string | null) {
+  const { data: local } = await sb.from("fin_notas_fiscais").select("id").eq("asaas_invoice_id", presa.id).maybeSingle();
+  const base = { nota_id: local?.id ?? null, asaas_invoice_id: presa.id, user_id: userId };
+  try {
+    const put = await asaasFetch(`/invoices/${presa.id}`, { method: "PUT", body: JSON.stringify(corpoDaNota(input)) });
+    if (!put.ok) await registrarEvento(sb, { ...base, tipo: "REENVIO_ATUALIZACAO_RECUSADA", mensagem: erroAsaas(put.data) });
+
+    const a = await asaasFetch(`/invoices/${presa.id}/authorize`, { method: "POST", body: "{}" });
+    if (a.ok) {
+      const ap = await aplicarInvoice(sb, a.data, "REENVIO_SOLICITADO", null, userId);
+      return { ok: true, nota_id: ap.notaId, status: ap.status, reenviada: true };
+    }
+    const motivo = erroAsaas(a.data);
+    await registrarEvento(sb, { ...base, tipo: "REENVIO_RECUSADO", mensagem: motivo });
+
+    const c = await asaasFetch(`/invoices/${presa.id}/cancel`, { method: "POST", body: "{}" });
+    if (c.ok) {
+      const g = await asaasFetch(`/invoices/${presa.id}`);
+      const inv = g.ok ? g.data : c.data;
+      await aplicarInvoice(sb, inv, "CANCELAMENTO_SOLICITADO", null, userId);
+      if (inv?.status === "CANCELED") return null;
+    } else {
+      await registrarEvento(sb, { ...base, tipo: "CANCELAMENTO_RECUSADO", mensagem: erroAsaas(c.data) });
+    }
+    return {
+      ok: false, nota_id: local?.id ?? null,
+      erro: `A nota com erro ligada a esta cobrança não pôde ser reenviada (${motivo}) nem cancelada automaticamente. Cancele-a no Asaas e emita de novo.`,
+    };
+  } catch (e) {
+    // Sem resposta no meio do reenvio: não cria nota nova às cegas.
+    await registrarEvento(sb, { ...base, tipo: "REENVIO_SEM_RESPOSTA", mensagem: (e as Error).message });
+    return { ok: false, nota_id: local?.id ?? null, erro: "O Asaas não respondeu ao reenvio. Use \"Atualizar status\" na nota antes de tentar de novo." };
+  }
+}
+
 /** Emite nota com proteção contra duplicidade. Nunca reenvia sem antes consultar o Asaas. */
 export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" | "automatica", userId: string | null) {
   if (input.payment) {
@@ -71,11 +147,18 @@ export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" 
       return { ok: false, duplicada: true, erro: "Esta cobrança já possui nota fiscal ativa." };
     }
     // Confere no Asaas se já existe nota para a cobrança (ex.: emitida no painel ou envio anterior sem resposta).
-    const r = await asaasFetch(`/invoices?payment=${encodeURIComponent(input.payment)}&limit=20`);
-    const ativa = (r.data?.data ?? []).find((i: any) => !["CANCELED", "ERROR"].includes(i.status));
+    const notasDaCobranca = await buscarNotasDaCobranca(input.payment, input.customer ?? null);
+    const ativa = notasDaCobranca.find((i: any) => !["CANCELED", "ERROR"].includes(i.status));
     if (ativa) {
       const ap = await aplicarInvoice(sb, ativa, "IMPORTADA_DO_ASAAS", null, userId);
       return { ok: false, duplicada: true, nota_id: ap.notaId, erro: "O Asaas já possui nota ativa para esta cobrança; ela foi registrada aqui." };
+    }
+    // Nota com erro presa à cobrança: o Asaas recusa uma nota nova enquanto ela existir.
+    const presa = notaComErroDaCobranca(notasDaCobranca);
+    if (presa) {
+      const reenvio = await reenviarNotaComErro(sb, presa, input, userId);
+      if (reenvio) return reenvio;
+      // reenvio === null: a nota presa foi cancelada no Asaas; segue para criar a nota nova.
     }
   }
 
@@ -92,19 +175,8 @@ export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" 
     throw new Error(insErr.message);
   }
 
-  const body: Record<string, unknown> = {
-    serviceDescription: input.descricao,
-    observations: input.observacoes || input.descricao,
-    externalReference: nota.id,
-    value: input.valor,
-    deductions: 0,
-    effectiveDate: input.data_efetiva,
-    taxes: input.impostos,
-    updatePayment: false,
-  };
+  const body: Record<string, unknown> = { ...corpoDaNota(input), externalReference: nota.id };
   if (input.payment) body.payment = input.payment; else body.customer = input.customer;
-  if (input.municipal_service_id) { body.municipalServiceId = input.municipal_service_id; body.municipalServiceName = input.municipal_service_name; }
-  else { body.municipalServiceCode = input.municipal_service_code; body.municipalServiceName = input.municipal_service_name || input.descricao.slice(0, 100); }
 
   await registrarEvento(sb, { nota_id: nota.id, tipo: "ENVIO_SOLICITADO", status_novo: "PENDENTE_ENVIO", user_id: userId, detalhes: { origem } });
 
@@ -117,7 +189,9 @@ export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" 
     return { ok: false, nota_id: nota.id, erro: "O Asaas não respondeu. A nota ficou pendente e será conferida automaticamente." };
   }
   if (!r.ok) {
-    const msg = erroAsaas(r.data);
+    let msg = erroAsaas(r.data);
+    if (erroDeNotaJaVinculada(msg))
+      msg += " — Existe uma nota antiga ligada a esta cobrança no Asaas. Abra a nota com erro e use \"Emitir agora\" para reenviá-la, ou cancele-a e emita de novo.";
     await sb.from("fin_notas_fiscais").update({ status: "FALHA_ENVIO", erro: msg, updated_at: new Date().toISOString() }).eq("id", nota.id);
     await registrarEvento(sb, { nota_id: nota.id, tipo: "ENVIO_RECUSADO", status_anterior: "PENDENTE_ENVIO", status_novo: "FALHA_ENVIO", mensagem: msg, detalhes: { http: r.status }, user_id: userId });
     return { ok: false, nota_id: nota.id, erro: msg };

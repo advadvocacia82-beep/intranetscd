@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
+import { avisoSerieDps, serieDpsValida } from "../../../supabase/functions/_shared/nfse-regras";
 
 const sbAny = supabase as any;
 const fmtBRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -276,7 +277,7 @@ function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any;
           {nota.pdf_url && <Button asChild size="sm" variant="outline"><a href={nota.pdf_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />PDF</a></Button>}
           {nota.xml_url && <Button asChild size="sm" variant="outline"><a href={nota.xml_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />XML</a></Button>}
           {podeEditar && nota.asaas_invoice_id && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => acao("consultar")}><RefreshCw className="h-4 w-4 mr-1" />Atualizar status</Button>}
-          {podeCancelar && nota.asaas_invoice_id && nota.status === "SCHEDULED" && <Button size="sm" disabled={ocupado} onClick={() => acao("emitir_agora")}><FileText className="h-4 w-4 mr-1" />Emitir agora</Button>}
+          {podeCancelar && nota.asaas_invoice_id && (nota.status === "SCHEDULED" || nota.status === "ERROR") && <Button size="sm" disabled={ocupado} onClick={() => acao("emitir_agora")}><FileText className="h-4 w-4 mr-1" />{nota.status === "ERROR" ? "Reenviar à prefeitura" : "Emitir agora"}</Button>}
           {podeCancelar && nota.asaas_invoice_id && ["AUTHORIZED", "SCHEDULED", "SYNCHRONIZED", "CANCELLATION_DENIED"].includes(nota.status) &&
             <Button size="sm" variant="destructive" disabled={ocupado} onClick={() => setConfirmar(true)}><Ban className="h-4 w-4 mr-1" />Cancelar nota</Button>}
         </div>
@@ -352,13 +353,14 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
   const servicos: any[] = fiscal?.servicos ?? [];
   const vz = (v: any) => v === null || v === undefined || String(v).trim() === "";
   const usaPortal = !vz(form.username) || !vz(form.password) || !!info.username;
+  const comCertificado = !!info.certificateSent;
   const pendentes: string[] = [
     vz(form.email) && "E-mail para notas",
     vz(form.municipalInscription) && "Inscrição municipal",
     vz(form.rpsSerie) && "Série da DPS",
     vz(form.rpsNumber) && "Número inicial do RPS/DPS",
     vz(form.specialTaxRegime) && "Regime de tributação especial",
-    usaPortal && !vz(form.rpsSerie) && !/^8\d{4}$/.test(String(form.rpsSerie).trim()) && "Série da DPS entre 80000 e 89999 (Portal Nacional)",
+    (usaPortal || comCertificado) && !vz(form.rpsSerie) && !serieDpsValida(form.rpsSerie, comCertificado) && avisoSerieDps(comCertificado),
     vz(form.username) && !info.username && "CNPJ do Portal Nacional",
     vz(form.password) && !info.username && "Senha do Portal Nacional",
   ].filter(Boolean) as string[];
@@ -395,7 +397,7 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
                     {fiscal.opcoes.supportsCancellation === false && " · prefeitura não permite cancelamento pela API"}
                     {fiscal.opcoes.usesSpecialTaxRegimes && " · exige regime especial"}
                     {fiscal.opcoes.usesServiceListItem && " · exige item da lista de serviço"}</p>
-                  {fiscal.opcoes.authenticationType === "CERTIFICATE" && <p>A prefeitura pede certificado digital A1. Para emitir pelo Portal Nacional com CNPJ e senha, use a série entre 80000 e 89999.</p>}
+                  {fiscal.opcoes.authenticationType === "CERTIFICATE" && <p>A prefeitura pede certificado digital A1. Com certificado, use a série da DPS entre 00001 e 49999; sem certificado (só CNPJ e senha do Portal Nacional), entre 80000 e 89999.</p>}
                   {fiscal.opcoes.municipalInscriptionHelp && <p>{fiscal.opcoes.municipalInscriptionHelp}</p>}
                 </div>
               )}
@@ -413,7 +415,7 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
                     </Select></div>
                 ) : campo("specialTaxRegime", "Regime de tributação especial *")}
                 {campo("serviceListItem", "Item da lista de serviço")}
-                {campo("rpsSerie", "Série da DPS * (Portal Nacional: 80000 a 89999)", { inputMode: "numeric" })}
+                {campo("rpsSerie", `Série da DPS * (${comCertificado ? "com certificado: 00001 a 49999" : "sem certificado: 80000 a 89999"})`, { inputMode: "numeric" })}
                 {campo("rpsNumber", "Número inicial do RPS/DPS *", { inputMode: "numeric" })}
                 {campo("loteNumber", "Número do lote", { inputMode: "numeric" })}
                 {fiscal?.opcoes?.nationalPortalTaxCalculationRegimeList?.length ? (
