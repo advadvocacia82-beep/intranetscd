@@ -7560,6 +7560,49 @@ export type Database = {
         }
         Relationships: []
       }
+      fin_despesas_pessoais: {
+        Row: {
+          categoria: string
+          created_at: string
+          data: string
+          descricao: string
+          forma_pagamento: string | null
+          id: string
+          observacao: string | null
+          pago: boolean
+          updated_at: string
+          user_id: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          categoria?: string
+          created_at?: string
+          data: string
+          descricao: string
+          forma_pagamento?: string | null
+          id?: string
+          observacao?: string | null
+          pago?: boolean
+          updated_at?: string
+          user_id?: string
+          valor: number
+        }
+        Update: {
+          categoria?: string
+          created_at?: string
+          data?: string
+          descricao?: string
+          forma_pagamento?: string | null
+          id?: string
+          observacao?: string | null
+          pago?: boolean
+          updated_at?: string
+          user_id?: string
+          valor?: number
+        }
+        Relationships: []
+      }
       fin_import_audit_2026_04: {
         Row: {
           acao: string
