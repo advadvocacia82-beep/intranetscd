@@ -19717,6 +19717,14 @@ export type Database = {
           intensidade: string
         }[]
       }
+      wa_buscar_clientes_advbox: {
+        Args: { p_limit?: number; p_termo: string }
+        Returns: {
+          advbox_id: number
+          name: string
+          phone: string
+        }[]
+      }
       wa_repair_dry_run: {
         Args: { p_sector?: string }
         Returns: {
