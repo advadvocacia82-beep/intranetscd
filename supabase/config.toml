@@ -215,3 +215,6 @@ verify_jwt = true
 
 [functions.satisfacao-publica]
 verify_jwt = false
+
+[functions.fin-api]
+verify_jwt = false

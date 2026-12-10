@@ -196,6 +196,7 @@ const navSections: NavSection[] = [
       { label: "Contratos", path: "/financeiro/contratos" },
       { label: "Notas Fiscais", path: "/financeiro/notas-fiscais" },
       { label: "Despesa pessoal", path: "/financeiro/despesa-pessoal", synonyms: ["despesa pessoal","pessoal","gastos pessoais","controle pessoal","minhas despesas"] },
+      { label: "Integração com Claude", path: "/financeiro/integracao-claude", synonyms: ["claude","mcp","api","api key","chave","cli","terminal","integracao","integração"] },
       { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
     ],

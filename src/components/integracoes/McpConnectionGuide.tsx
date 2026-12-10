@@ -19,6 +19,10 @@ const tools: [string, string][] = [
   ['financial_report', 'Relatório financeiro por período'],
   ['request_financial_operation', 'Pedir boleto/Pix, alteração, cancelamento ou exclusão (só executa após sua autorização aqui)'],
   ['get_operation_status', 'Ver situação de um pedido'],
+  ['create_transaction', 'Lançar receita ou despesa interna (operator/manager; não gera cobrança)'],
+  ['mark_transaction_paid', 'Dar baixa em lançamento manual sem cobrança Asaas'],
+  ['list_personal_expenses', 'Ver suas despesas pessoais (privadas)'],
+  ['create_personal_expense', 'Lançar despesa pessoal (privada)'],
 ];
 
 function CopyLine({ label, value }: { label: string; value: string }) {
