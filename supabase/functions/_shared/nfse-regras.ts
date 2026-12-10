@@ -14,6 +14,49 @@ export function podeEmitirParaCobranca(notasExistentes: { status: string }[]): b
   return !notasExistentes.some((n) => notaAtiva(n.status));
 }
 
+/**
+ * Faixas da série da DPS no padrão nacional, conforme a recusa devolvida pela prefeitura
+ * ("utilize uma série nova entre 00001 e 49999 se usar Certificado Digital, ou entre
+ * 80000 e 89999 se emitir sem certificado"). Quem usa certificado A1 NÃO pode usar 8xxxx.
+ */
+export function faixaSerieDps(comCertificado: boolean): { min: number; max: number; rotulo: string } {
+  return comCertificado
+    ? { min: 1, max: 49999, rotulo: "00001 e 49999" }
+    : { min: 80000, max: 89999, rotulo: "80000 e 89999" };
+}
+
+export function serieDpsValida(serie: unknown, comCertificado: boolean): boolean {
+  const s = String(serie ?? "").trim();
+  if (!/^\d{1,5}$/.test(s)) return false;
+  const n = Number(s);
+  const f = faixaSerieDps(comCertificado);
+  return n >= f.min && n <= f.max;
+}
+
+export function avisoSerieDps(comCertificado: boolean): string {
+  return comCertificado
+    ? `Série da DPS entre ${faixaSerieDps(true).rotulo} (emissão com certificado digital A1)`
+    : `Série da DPS entre ${faixaSerieDps(false).rotulo} (emissão sem certificado, com CNPJ e senha do Portal Nacional)`;
+}
+
+/**
+ * Nota com erro que continua presa à cobrança no Asaas. Enquanto ela existir, o Asaas recusa
+ * uma nota nova ("Já existe uma nota fiscal agendada para essa cobrança"); por isso ela deve
+ * ser reenviada (ou cancelada) em vez de criar outra. Devolve a mais recente.
+ */
+export function notaComErroDaCobranca<T extends { status?: string | null; dateCreated?: string | null; effectiveDate?: string | null }>(
+  invoices: T[],
+): T | null {
+  const comErro = invoices.filter((i) => i.status === "ERROR");
+  if (!comErro.length) return null;
+  const quando = (i: T) => String(i.dateCreated ?? i.effectiveDate ?? "");
+  return [...comErro].sort((a, b) => quando(b).localeCompare(quando(a)))[0];
+}
+
+export function erroDeNotaJaVinculada(msg: string | null | undefined): boolean {
+  return /j[aá] existe (uma )?nota fiscal/i.test(String(msg ?? ""));
+}
+
 export interface ConfigAuto {
   emissao_automatica: boolean;
   descricao_padrao: string | null;

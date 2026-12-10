@@ -5,6 +5,7 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
+import { avisoSerieDps, notaComErroDaCobranca, serieDpsValida } from "../_shared/nfse-regras.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -93,8 +94,10 @@ async function validar(v: z.infer<typeof Validar>) {
     if (opcoes.data?.usesNbs && !f.nbsCode) avisos.push("Código NBS não informado (exigido no Portal Nacional).");
   }
   const auth = opcoes.data?.authenticationType ?? null;
-  const portalOk = !!f?.username && /^8\d{4}$/.test(String(f?.rpsSerie ?? "").trim());
-  if (auth === "CERTIFICATE" && !portalOk) pend.push("A prefeitura configurada exige certificado digital A1, ou credenciais do Portal Nacional (CNPJ e senha) com série DPS entre 80000 e 89999.");
+  const comCertificado = !!f?.certificateSent;
+  if (auth === "CERTIFICATE" && !comCertificado && !f?.username)
+    pend.push("A prefeitura exige certificado digital A1 ou o CNPJ e a senha do Portal Nacional.");
+  if (f?.rpsSerie && !serieDpsValida(f.rpsSerie, comCertificado)) pend.push(avisoSerieDps(comCertificado) + `; hoje está "${f.rpsSerie}".`);
   const cod = (v.municipal_service_code ?? "").replace(/\D/g, "");
   if (!cod) pend.push("Código do serviço não informado.");
   else if (cod !== "171401") avisos.push(`Código informado (${v.municipal_service_code}) difere do código nacional 171401 (item 17.14 – advocacia).`);
@@ -107,6 +110,9 @@ async function validar(v: z.infer<typeof Validar>) {
     .eq("asaas_customer_id", customerId).not("status", "in", "(CANCELED,ERROR,FALHA_ENVIO)") : { data: [] as any[] };
   const dupPagamento = v.payment ? [...ativasAsaas.filter((i: any) => i.payment === v.payment), ...(locais ?? []).filter((n: any) => n.asaas_payment_id === v.payment)] : [];
   if (dupPagamento.length) pend.push("Já existe NFS-e ativa para esta cobrança.");
+  const presa = v.payment ? notaComErroDaCobranca((notasAsaas.data?.data ?? []).filter((i: any) => i.payment === v.payment)) : null;
+  if (presa && !dupPagamento.length)
+    avisos.push("Esta cobrança tem uma nota com erro no Asaas. Ao emitir, a intranet reenvia essa mesma nota em vez de criar outra.");
   const mesmoValor = ativasAsaas.filter((i: any) => Math.round(i.value * 100) === Math.round(v.valor * 100));
   if (!v.payment && mesmoValor.length) avisos.push(`A cliente já tem ${mesmoValor.length} nota(s) ativa(s) com o mesmo valor. Confira antes de emitir.`);
   return {

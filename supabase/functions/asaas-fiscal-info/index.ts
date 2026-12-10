@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
+import { avisoSerieDps, serieDpsValida } from "../_shared/nfse-regras.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -98,7 +99,12 @@ Deno.serve(async (req) => {
       if (vazio(d.specialTaxRegime)) pendentes.push("Regime de tributação especial");
       const portal = !vazio(d.username) || !vazio(d.password);
       if (portal && vazio(d.username)) pendentes.push("CNPJ do Portal Nacional");
-      if (portal && !vazio(d.rpsSerie) && !/^8\d{4}$/.test(String(d.rpsSerie).trim())) pendentes.push("Série da DPS entre 80000 e 89999 (exigência do Portal Nacional)");
+      // Com certificado A1 a série vai de 00001 a 49999; sem certificado, de 80000 a 89999.
+      if (!vazio(d.rpsSerie)) {
+        const atualCert = await asaasFetch("/fiscalInfo/");
+        const comCertificado = !!(atualCert.ok && atualCert.data?.certificateSent);
+        if ((portal || comCertificado) && !serieDpsValida(d.rpsSerie, comCertificado)) pendentes.push(avisoSerieDps(comCertificado));
+      }
       if (pendentes.length) {
         return json({ error: `Preencha antes de salvar: ${pendentes.join("; ")}.`, pendentes }, 400);
       }
