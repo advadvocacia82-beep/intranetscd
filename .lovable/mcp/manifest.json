@@ -543,6 +543,167 @@
           "$schema": "http://json-schema.org/draft-07/schema#"
         },
         "outputSchema": null
+      },
+      {
+        "name": "create_transaction",
+        "title": "Lançar receita ou despesa",
+        "description": "Cria um lançamento interno (receita ou despesa) no Financeiro. NÃO gera boleto/PIX: para isso use request_financial_operation depois. Valor em reais; datas AAAA-MM-DD (Fortaleza). Confirme os dados com o usuário antes de lançar.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "enum": [
+                "receita",
+                "despesa"
+              ]
+            },
+            "descricao": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "valor": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10000000
+            },
+            "vencimento": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "pago": {
+              "type": "boolean",
+              "default": false
+            },
+            "data_pagamento": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "categoria": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "cliente_nome": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "tipo",
+            "descricao",
+            "valor"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "mark_transaction_paid",
+        "title": "Dar baixa em lançamento manual",
+        "description": "Marca como pago/recebido um lançamento SEM cobrança no Asaas. Lançamentos com cobrança Asaas devem ter baixa pela intranet. Confirme com o usuário antes.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "data_pagamento": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_personal_expenses",
+        "title": "Minhas despesas pessoais",
+        "description": "Lista as despesas pessoais PRIVADAS do usuário conectado no mês (AAAA-MM). Não são despesas do escritório.",
+        "annotations": {
+          "readOnlyHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mes": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "create_personal_expense",
+        "title": "Lançar despesa pessoal",
+        "description": "Lança uma despesa pessoal PRIVADA do usuário conectado (não entra nas contas do escritório).",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "descricao": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "valor": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10000000
+            },
+            "data": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "categoria": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "forma_pagamento": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "pago": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [
+            "descricao",
+            "valor"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
       }
     ]
   }
