@@ -195,6 +195,7 @@ const navSections: NavSection[] = [
       { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
       { label: "Contratos", path: "/financeiro/contratos" },
       { label: "Notas Fiscais", path: "/financeiro/notas-fiscais" },
+      { label: "Despesa pessoal", path: "/financeiro/despesa-pessoal", synonyms: ["despesa pessoal","pessoal","gastos pessoais","controle pessoal","minhas despesas"] },
       { label: "Auditoria ADVBox", path: "/financeiro/auditoria" },
       { label: "Configurações", path: "/financeiro/centros-custo" },
     ],

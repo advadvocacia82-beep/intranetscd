@@ -10,6 +10,7 @@ import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import VerificarDocumento from "@/pages/VerificarDocumento";
 import MarcarDocumentoCliente from "@/pages/documentos/MarcarDocumentoCliente";
 import FinancialProtectedRoute from "@/components/auth/FinancialProtectedRoute";
+import DespesasPessoais from "@/pages/financeiro/DespesasPessoais";
 import AppLayout from "@/components/layout/AppLayout";
 import AuthPage from "@/pages/Auth";
 import OAuthConsent from "@/pages/OAuthConsent";
@@ -371,6 +372,7 @@ const App = () => (
                 {/* Financeiro - Protected */}
                 <Route path="/financeiro" element={<FinancialProtectedRoute><VisaoPorClientePage /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/transacoes" element={<FinancialProtectedRoute><TransacoesPage /></FinancialProtectedRoute>} />
+                <Route path="/financeiro/despesa-pessoal" element={<FinancialProtectedRoute><DespesasPessoais /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/painel" element={<FinancialProtectedRoute><Financeiro /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/painel-advbox" element={<FinancialProtectedRoute><PainelAdvbox /></FinancialProtectedRoute>} />
                 <Route path="/financeiro/legado" element={<Navigate to="/financeiro" replace />} />

@@ -165,6 +165,9 @@ const SNAP: Record<string, Snap> = {
  },
  "TELA_FIN_SEM_FONTE_UNICA": {
   "src/pages/financeiro/AuditoriaAdvbox.tsx": 1,
+  // Legítima: Despesa pessoal é o controle PRIVADO de cada usuário (tabela fin_despesas_pessoais), de propósito
+  // fora da fonte única do escritório — não pode entrar em nenhum total do escritório.
+  "src/pages/financeiro/DespesasPessoais.tsx": 1,
   "src/pages/financeiro/FinanceiroLegado.tsx": 1,
   "src/pages/financeiro/FluxoCaixa.tsx": 1,
   "src/pages/financeiro/Lancamentos.tsx": 1,
