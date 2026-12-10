@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import React from "react";
-import { bateria, setClock, loadDataset, wrap, settle, pageText, kpiAfter, badTexts, badMoney, CLOCKS, leafTexts } from "./fixtures.smoke.test";
+import { bateria, setClock, loadDataset, wrap, settle, pageText, kpiAfter, badTexts, badMoney, CLOCKS, leafTexts, db } from "./fixtures.smoke.test";
 
 vi.mock("@/integrations/supabase/client", async () => ({ supabase: (await import("./fixtures.smoke.test")).supabase }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "u1", email: "a@b.c" }, loading: false }) }));
@@ -40,7 +40,7 @@ const extra = {
 bateria("Notas Fiscais", NotasFiscais, { settleMs: 450, extra });
 
 describe("Notas Fiscais — semântica", () => {
-  afterEach(() => { cleanup(); setClock(null); });
+  afterEach(() => { cleanup(); setClock(null); db.fnResult = { data: {}, error: null }; });
 
   it("abre o detalhe de todas as notas do dataset rico e o diálogo Emitir nota sem NaN/null/undefined", async () => {
     setClock(CLOCKS.nov26);
@@ -78,6 +78,35 @@ describe("Notas Fiscais — semântica", () => {
     const j = t.indexOf("Autorizadas");
     console.log("NOTAS Autorizadas:", t[j + 1]);
     expect(t[j + 1]).toMatch(/^\d+ · R\$ /);
+  });
+
+  it("preenche automaticamente os dados fiscais e o CNPJ do Asaas, sem exibir a senha", async () => {
+    setClock(CLOCKS.nov26);
+    loadDataset("rico", extra);
+    db.fnResult = { data: {
+      info: {
+        email: "fiscal@empresa.test", simplesNacional: true, municipalInscription: "00.04.71",
+        cnae: "6911-7/01", nbsCode: "1.1301.20.00", specialTaxRegime: "0", serviceListItem: null,
+        rpsSerie: "80000", rpsNumber: 1, loteNumber: null, nationalPortalTaxCalculationRegime: "1",
+        serviceProvisionCityDefaultType: "MY_ACCOUNT_CITY", username: "58386869000104",
+        passwordSent: true, certificateSent: true,
+      },
+      opcoes: { authenticationType: "USER_AND_PASSWORD", usesSpecialTaxRegimes: true, specialTaxRegimesList: [{ value: "0", label: "Nenhum" }] },
+      servicos: [],
+    }, error: null };
+    wrap(<NotasFiscais />);
+    await settle(500);
+    const aba = screen.getByRole("tab", { name: /Configuração fiscal/ });
+    fireEvent.mouseDown(aba);
+    fireEvent.click(aba);
+    await settle(500);
+    expect((screen.getByDisplayValue("fiscal@empresa.test") as HTMLInputElement).value).toBe("fiscal@empresa.test");
+    expect((screen.getByDisplayValue("58386869000104") as HTMLInputElement).value).toBe("58386869000104");
+    expect((screen.getByDisplayValue("00.04.71") as HTMLInputElement).value).toBe("00.04.71");
+    expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("");
+    expect(document.body.textContent).toContain("Senha já cadastrada no Asaas");
+    expect(document.body.textContent).toContain("Certificado A1 já cadastrado no Asaas");
+    db.fnResult = { data: {}, error: null };
   });
 
   it("nota sem data_efetiva usa created_at em UTC (slice(0,10)) → nota criada 30/11 23:30 (Fortaleza) aparece como 01/12/2026", async () => {

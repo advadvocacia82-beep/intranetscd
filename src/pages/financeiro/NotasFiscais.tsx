@@ -308,7 +308,7 @@ function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any;
 /* ───────────── Configuração ───────────── */
 function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) {
   const qc = useQueryClient();
-  const { data: fiscal, isLoading, refetch } = useQuery({
+  const { data: fiscal, isLoading, isFetching, error: fiscalErro, refetch } = useQuery({
     queryKey: ["nf-fiscal-info"], queryFn: () => chamar("asaas-fiscal-info", { action: "consultar" }), staleTime: 5 * 60_000, retry: false,
   });
   const info = fiscal?.info ?? {};
@@ -318,7 +318,8 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
     cnae: info.cnae ?? "", specialTaxRegime: info.specialTaxRegime ?? "", serviceListItem: info.serviceListItem ?? "", nbsCode: info.nbsCode ?? "",
     rpsSerie: info.rpsSerie ?? "", rpsNumber: info.rpsNumber ?? "", loteNumber: info.loteNumber ?? "",
     nationalPortalTaxCalculationRegime: info.nationalPortalTaxCalculationRegime ?? "", serviceProvisionCityDefaultType: info.serviceProvisionCityDefaultType ?? "",
-    username: "", password: "",
+    // O Asaas devolve o usuário do Portal, mas nunca a senha. Preenche só o que pode ser lido com segurança.
+    username: info.username ?? "", password: "",
   };
   const set = (k: string, v: any) => setF({ ...form, [k]: v });
   const [salvando, setSalvando] = useState(false);
@@ -369,9 +370,23 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
     <div className="space-y-4">
       {!podeAlterar && <p className="text-sm text-muted-foreground">Somente o gestor financeiro pode alterar estas configurações.</p>}
       <Card className="rounded-2xl">
-        <CardHeader><CardTitle className="text-base">Dados fiscais da empresa (Asaas)</CardTitle></CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle className="text-base">Dados fiscais da empresa (Asaas)</CardTitle>
+            {fiscal?.info && <p className="mt-1 text-xs text-muted-foreground">Preenchidos automaticamente com a consulta ao Asaas.</p>}
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => { setF(null); refetch(); }} disabled={isFetching}>
+            <RefreshCw className={`h-4 w-4 mr-1 ${isFetching ? "animate-spin" : ""}`} />Atualizar do Asaas
+          </Button>
+        </CardHeader>
         <CardContent className="space-y-4">
-          {isLoading ? <p className="text-sm text-muted-foreground">Consultando o Asaas…</p> : (
+          {isLoading ? <p className="text-sm text-muted-foreground">Consultando o Asaas…</p> : fiscalErro ? (
+            <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm space-y-2">
+              <p className="font-medium text-destructive">Não foi possível consultar a configuração fiscal no Asaas.</p>
+              <p className="break-words">{fiscalErro.message}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => refetch()}>Tentar novamente</Button>
+            </div>
+          ) : (
             <>
               {fiscal && !fiscal.info && <p className="text-sm text-muted-foreground">Ainda não há dados fiscais cadastrados no Asaas.</p>}
               {fiscal?.opcoes && (
@@ -423,7 +438,7 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
               </div>
               <div className="rounded-xl border p-3 space-y-3">
                 <p className="text-sm font-medium">Portal Nacional da NFS-e</p>
-                <p className="text-xs text-muted-foreground">CNPJ e senha do contribuinte no Portal Nacional. São enviados direto ao Asaas e não ficam guardados na intranet. Deixe a senha em branco para manter a atual.</p>
+                <p className="text-xs text-muted-foreground">O CNPJ é preenchido pela consulta ao Asaas. A senha nunca é exibida nem fica guardada na intranet; deixe-a em branco para manter a atual.</p>
                 <div className="grid sm:grid-cols-2 gap-3">
                   {campo("username", "CNPJ (usuário)", { placeholder: info.username ? "já cadastrado" : "" })}
                   {campo("password", "Senha", { type: "password", autoComplete: "new-password" })}
@@ -435,7 +450,11 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
                   <ul className="list-disc pl-5 mt-1">{pendentes.map((x) => <li key={x}>{x}</li>)}</ul>
                 </div>
               ) : <p className="text-sm text-muted-foreground">Todos os campos obrigatórios estão preenchidos.</p>}
-              {info.username && <p className="text-xs text-muted-foreground">O Asaas já tem um CNPJ do Portal Nacional cadastrado.</p>}
+              <div className="space-y-1 text-xs text-muted-foreground">
+                {info.username && <p>CNPJ do Portal Nacional preenchido pelo Asaas.</p>}
+                {info.passwordSent && <p>Senha já cadastrada no Asaas; por segurança, ela não é exibida.</p>}
+                {info.certificateSent && <p>Certificado A1 já cadastrado no Asaas.</p>}
+              </div>
               {podeAlterar && <Button onClick={salvarFiscal} disabled={salvando || pendentes.length > 0}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar no Asaas</Button>}
             </>
           )}
