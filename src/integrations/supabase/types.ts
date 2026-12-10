@@ -7231,6 +7231,43 @@ export type Database = {
           },
         ]
       }
+      fin_api_keys: {
+        Row: {
+          criado_em: string
+          expira_em: string | null
+          hash: string
+          id: string
+          nome: string
+          prefixo: string
+          revogado_em: string | null
+          ultimo_uso_em: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          expira_em?: string | null
+          hash: string
+          id?: string
+          nome: string
+          prefixo: string
+          revogado_em?: string | null
+          ultimo_uso_em?: string | null
+          user_id: string
+        }
+        Update: {
+          criado_em?: string
+          expira_em?: string | null
+          hash?: string
+          id?: string
+          nome?: string
+          prefixo?: string
+          revogado_em?: string | null
+          ultimo_uso_em?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       fin_asaas_sync_runs: {
         Row: {
           clientes_sincronizados: number
