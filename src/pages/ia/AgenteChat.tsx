@@ -46,7 +46,7 @@ import {
   BadgeClienteAtivo,
   type ClienteContexto,
 } from "@/components/ia/MencaoClienteDocumentos";
-import { processFile, type Attachment } from "@/lib/fileExtract";
+import { MAX_ANEXO_BYTES, processFile, type Attachment } from "@/lib/fileExtract";
 import { UserMessageWithAttachments } from "@/components/ia/UserMessageWithAttachments";
 import { deriveProvider, providerSupportsImages } from "@/lib/aiProvider";
 import {
@@ -146,6 +146,7 @@ export default function AgenteChat() {
   const [showArchived, setShowArchived] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
+  const [progressoArquivo, setProgressoArquivo] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   // Contexto documental: cliente selecionado com "@" (lê os arquivos da pasta dele)
@@ -295,12 +296,13 @@ export default function AgenteChat() {
     try {
       const processed: Attachment[] = [];
       for (const f of files) {
-        if (f.size > 30 * 1024 * 1024) {
-          toast.error(`${f.name}: máximo 30MB`);
+        if (f.size > MAX_ANEXO_BYTES) {
+          toast.error(`${f.name}: máximo ${MAX_ANEXO_BYTES / 1024 / 1024} MB por arquivo`);
           continue;
         }
         try {
-          const a = await processFile(f);
+          setProgressoArquivo(`Lendo ${f.name}…`);
+          const a = await processFile(f, setProgressoArquivo);
           processed.push(a);
           if (a.kind === "text" && a.aviso) toast.warning(`${f.name}: ${a.aviso}`);
           if (a.kind === "image" && !a.text) toast.warning(`${f.name}: não consegui ler o texto da imagem; ela vai só como imagem.`);
@@ -311,6 +313,7 @@ export default function AgenteChat() {
       setAttachments((prev) => [...prev, ...processed]);
     } finally {
       setIsProcessingFile(false);
+      setProgressoArquivo(null);
     }
   };
 
@@ -959,7 +962,7 @@ export default function AgenteChat() {
                 {isProcessingFile && (
                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-2 py-1">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Processando arquivo...
+                    {progressoArquivo || "Processando arquivo..."}
                   </div>
                 )}
               </div>
@@ -1009,7 +1012,7 @@ export default function AgenteChat() {
                 onClick={handlePickFiles}
                 disabled={isStreaming || isProcessingFile}
                 aria-label="Anexar arquivo"
-                title="Anexar qualquer documento: PDF (até escaneado), foto, Word, planilha, apresentação, áudio ou vídeo"
+                title="Anexar qualquer documento (até 300 MB): PDF (até escaneado), foto, Word, planilha, apresentação, áudio ou vídeo"
               >
                 <Paperclip className="h-4 w-4" />
               </Button>

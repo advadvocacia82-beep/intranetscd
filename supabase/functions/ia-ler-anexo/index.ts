@@ -49,6 +49,9 @@ serve(async (req) => {
       return json({ error: `Arquivo acima de ${MAX_BYTES / 1024 / 1024} MB.` }, 413);
     }
     const bytes = new Uint8Array(await (file as File).arrayBuffer());
+    // Parte de um PDF maior dividido no navegador: numera as páginas como no original.
+    const inicial = Math.max(1, Math.min(100000, Number(form.get("pagina_inicial")) || 1));
+    const parteDeOutro = form.get("pagina_inicial") != null;
 
     const ext = await extrairConteudo(bytes, nome, mime);
     if (!ext.suportado || !ext.trechos.length) {
@@ -62,7 +65,11 @@ serve(async (req) => {
 
     let texto = ext.trechos
       .map((t) => {
-        const rotulo = t.sheet ? "" : t.page != null && (ext.pages ?? 0) > 1 ? `--- Página ${t.page} ---\n` : "";
+        const rotulo = t.sheet
+          ? ""
+          : t.page != null && ((ext.pages ?? 0) > 1 || parteDeOutro)
+          ? `--- Página ${t.page + inicial - 1} ---\n`
+          : "";
         return rotulo + t.text;
       })
       .join("\n\n");
