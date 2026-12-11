@@ -134,6 +134,77 @@ export async function paginateAll<T = any>(
   return { items, total, reachedMaxOffset, complete, failedPages, duplicates };
 }
 
+/**
+ * Coleta uma listagem do ADVBox andando até a lista ACABAR (página vazia), sem confiar no
+ * `totalCount` — que o ADVBox infla (ex.: anuncia 1065 e entrega 1010; pedir além do fim devolve
+ * lista vazia). Por isso a coleta antiga ficava eternamente "parcial 1010/1065".
+ *  - anda de acordo com o que cada página realmente trouxe (o ADVBox pode entregar menos que o pedido);
+ *  - descarta repetidos pelo id;
+ *  - se apareceu repetido (a lista "andou" durante a coleta) refaz a passada e junta tudo;
+ *  - `complete` = chegou à página vazia sem nenhuma página falhar.
+ */
+export async function paginateUntilEmpty<T = any>(
+  endpoint: string,
+  token: string,
+  opts: { pageSize?: number; maxPages?: number; params?: Record<string, string>; fetcher?: (url: string, token: string) => Promise<any> } = {},
+): Promise<{ items: T[]; total: number; declaredTotal: number; complete: boolean; failedPages: number; duplicates: number; pages: number }> {
+  const pageSize = opts.pageSize ?? PAGE_SIZE;
+  const maxPages = opts.maxPages ?? 400;
+  const buscar = opts.fetcher ?? advboxFetch;
+  const extra = opts.params ? `&${new URLSearchParams(opts.params).toString()}` : "";
+  const porId = new Map<string, T>();
+  const semId: T[] = [];
+  let declaredTotal = 0;
+  let pages = 0;
+
+  const passada = async (): Promise<{ chegouAoFim: boolean; falhas: number; repetidos: number }> => {
+    let offset = 0, falhas = 0, repetidos = 0;
+    for (let n = 0; n < maxPages; n++) {
+      let resp: any = null;
+      for (let tent = 0; tent < 3 && !resp; tent++) {
+        try {
+          const r = await buscar(`${endpoint}?limit=${pageSize}&offset=${offset}${extra}`, token);
+          if (Array.isArray(r?.data)) resp = r;
+        } catch (e) {
+          console.warn(`[paginateUntilEmpty] ${endpoint} offset=${offset}: ${(e as Error).message}`);
+        }
+        if (!resp) await sleep(1500 * (tent + 1));
+      }
+      pages++;
+      // Sem resposta válida depois das tentativas: não dá para saber onde a lista acaba.
+      if (!resp) return { chegouAoFim: false, falhas: falhas + 1, repetidos };
+      declaredTotal = Math.max(declaredTotal, Number(resp.totalCount ?? resp.total ?? 0) || 0);
+      const lista: any[] = resp.data;
+      if (lista.length === 0) return { chegouAoFim: true, falhas, repetidos };
+      for (const it of lista) {
+        const id = it?.id ?? it?.uuid;
+        if (id === undefined || id === null) { semId.push(it); continue; }
+        const k = String(id);
+        if (porId.has(k)) repetidos++;
+        porId.set(k, it);
+      }
+      offset += lista.length;
+      await sleep(350); // ~3 páginas por segundo no máximo: bem abaixo do limite de 30 req/min em listas pequenas
+    }
+    return { chegouAoFim: false, falhas, repetidos };
+  };
+
+  let r = await passada();
+  let duplicates = r.repetidos;
+  // Lista andou no meio da coleta (ou faltou página): refaz uma vez e junta, para não perder item que escorregou.
+  if ((r.repetidos > 0 || !r.chegouAoFim) && semId.length === 0) {
+    await sleep(BATCH_SLEEP_MS);
+    const antes = porId.size;
+    const r2 = await passada();
+    duplicates = Math.max(0, r2.repetidos - antes) + r.repetidos;
+    r = { chegouAoFim: r2.chegouAoFim, falhas: r2.falhas, repetidos: r.repetidos };
+  }
+  const items = [...porId.values(), ...semId];
+  const complete = r.chegouAoFim && r.falhas === 0;
+  if (!complete) console.warn(`[paginateUntilEmpty] ${endpoint}: coleta incompleta (${items.length} recebidos, anunciado ${declaredTotal})`);
+  return { items, total: items.length, declaredTotal, complete, failedPages: r.falhas, duplicates, pages };
+}
+
 // Cria registro de auditoria de sync
 export async function startSyncRun(supabase: any, functionName: string): Promise<string> {
   // Execuções que morreram no tempo limite ficavam "running" para sempre: encerra as antigas.

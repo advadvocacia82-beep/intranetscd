@@ -1,77 +1,66 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from "recharts";
-import {
-  AlertTriangle, Bot, CalendarClock, CalendarDays, CheckCircle2, Clock3, Hourglass, Loader2, Percent, RefreshCw, Sparkles,
+  AlertTriangle, CalendarClock, CalendarDays, CalendarRange, CheckCircle2, ChevronDown, ChevronRight, Hourglass,
+  MessageSquareWarning, Percent,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { TarefasDados } from "@/hooks/useTarefasDados";
 import {
-  type ColaboradorPainel, type TarefaPainel, type TipoPeriodo, agendaProximaSemana, calcularKpis, concluidasPorDia,
-  diaDoPrazo, diaFortaleza, diasDeAtraso, estaConcluida, fmtDia, nomeDoDia, paradas, periodoDe, pertenceA,
-  porColaborador, situacao,
+  type ColaboradorPainel, type TarefaPainel, type TipoPeriodo, agendaDaSemana, concluidasPorDia, diaDoPrazo, ehTarefaReal, fmtDia,
+  indicadores, intervaloProximos3, linhasGestao, nomeCurto, nomeDoDia, paradas, periodoDe, pertenceA, segundaDaSemana,
+  separarPorBloco, somarDias, tarefasDe,
 } from "../../../supabase/functions/_shared/tarefas-painel-core";
-
-interface Props {
-  /** Linhas do cache de tarefas do ADVBox (select *). */
-  tarefas: TarefaPainel[];
-  /** Colaboradores válidos (ativos na intranet e no ADVBox). */
-  colaboradores: ColaboradorPainel[];
-  isAdmin: boolean;
-  /** Colaborador do usuário logado (colaborador comum só vê os próprios dados). */
-  meuColaborador: ColaboradorPainel | null;
-}
+import { TarefaCartao } from "./TarefaCartao";
+import { AssistenteIaCard, ChatTarefasIa } from "./AssistenteIa";
 
 const curto = (dia: string) => fmtDia(dia).slice(0, 5);
+const PERIODOS: Array<{ v: TipoPeriodo; rotulo: string }> = [
+  { v: "hoje", rotulo: "Hoje" }, { v: "semana", rotulo: "Esta semana" }, { v: "semana_passada", rotulo: "Semana passada" }, { v: "mes", rotulo: "Mês" },
+];
+const SEMAFORO: Record<string, { cor: string; texto: string }> = {
+  verde: { cor: "bg-emerald-500", texto: "Em dia" },
+  amarelo: { cor: "bg-amber-500", texto: "Atenção" },
+  vermelho: { cor: "bg-destructive", texto: "Crítico" },
+};
 
-export function PainelTarefas({ tarefas, colaboradores, isAdmin, meuColaborador }: Props) {
-  const hoje = diaFortaleza();
+/** Painel da gestão: quem fez o quê, o que falta e o que não foi respondido. Só tarefas reais entram nos números. */
+export function PainelTarefas({ dados }: { dados: TarefasDados }) {
+  const { hoje, tarefas, colaboradores, meuColaborador, isAdmin } = dados;
   const [tipoPeriodo, setTipoPeriodo] = useState<TipoPeriodo>("semana");
-  const [de, setDe] = useState("");
-  const [ate, setAte] = useState("");
-  const [colabSel, setColabSel] = useState<string>(isAdmin ? "todos" : meuColaborador?.id ?? "");
+  const [colabSel, setColabSel] = useState<string>("todos");
   const [detalhe, setDetalhe] = useState<ColaboradorPainel | null>(null);
+  const [semanaAgenda, setSemanaAgenda] = useState<0 | 1>(0);
+  const [fechados, setFechados] = useState<Set<string>>(new Set());
 
-  const periodo = useMemo(() => periodoDe(tipoPeriodo, hoje, de, ate), [tipoPeriodo, hoje, de, ate]);
-
+  const periodo = useMemo(() => periodoDe(tipoPeriodo, hoje), [tipoPeriodo, hoje]);
   // Colaborador comum: sempre e só ele mesmo.
-  const alvoId = isAdmin ? colabSel : meuColaborador?.id ?? "";
-  const alvo = alvoId && alvoId !== "todos" ? colaboradores.find((c) => c.id === alvoId) ?? null : null;
-  const pessoas = useMemo(
-    () => (alvo ? [alvo] : isAdmin ? colaboradores : []),
-    [alvo, isAdmin, colaboradores],
-  );
+  const alvo = isAdmin ? (colabSel !== "todos" ? colaboradores.find((c) => c.id === colabSel) ?? null : null) : meuColaborador;
+  const pessoas = useMemo(() => (alvo ? [alvo] : isAdmin ? colaboradores : []), [alvo, isAdmin, colaboradores]);
+  // Uma pessoa: a visão dela (o que ELA já concluiu conta como concluído). Equipe: cada tarefa uma vez.
   const doEscopo = useMemo(
-    () => tarefas.filter((t) => pessoas.some((c) => pertenceA(t, c))),
-    [tarefas, pessoas],
+    () => (alvo ? tarefasDe(tarefas, alvo) : tarefas.filter((t) => pessoas.some((c) => pertenceA(t, c)))),
+    [tarefas, pessoas, alvo],
   );
 
-  const kpis = useMemo(() => calcularKpis(doEscopo, hoje, periodo), [doEscopo, hoje, periodo]);
-  const linhas = useMemo(() => porColaborador(doEscopo, pessoas, hoje, periodo), [doEscopo, pessoas, hoje, periodo]);
+  const ind = useMemo(() => indicadores(doEscopo, hoje, periodo), [doEscopo, hoje, periodo]);
+  const linhas = useMemo(() => linhasGestao(tarefas, pessoas, hoje, periodo), [tarefas, pessoas, hoje, periodo]);
   const serie = useMemo(() => concluidasPorDia(doEscopo, hoje, 28).map((x) => ({ ...x, rotulo: curto(x.dia) })), [doEscopo, hoje]);
-  const agenda = useMemo(() => agendaProximaSemana(doEscopo, hoje), [doEscopo, hoje]);
   const paradasLista = useMemo(() => paradas(doEscopo, hoje, 15), [doEscopo, hoje]);
-  const barras = useMemo(
-    () => linhas.filter((l) => l.pendentes > 0).slice(0, 20).map((l) => ({
-      nome: String(l.colaborador.nome || "").split(" ").slice(0, 2).join(" "),
-      emDia: l.pendentes - l.atrasadas,
-      atrasadas: l.atrasadas,
-    })),
-    [linhas],
-  );
+  const segunda = somarDias(segundaDaSemana(hoje), 7 * semanaAgenda);
+  const p3 = intervaloProximos3(hoje);
   const nomeResp = (t: TarefaPainel) => {
-    const nomes = colaboradores.filter((c) => pertenceA(t, c)).map((c) => c.nome);
+    const nomes = colaboradores.filter((c) => pertenceA(t, c)).map((c) => nomeCurto(c.nome));
     return nomes.length ? nomes.join(", ") : t.responsible || "—";
   };
+  // Agenda agrupada por colaborador (cada pessoa com as tarefas dela na semana, em ordem de dia).
+  const agenda = useMemo(() => pessoas.map((c) => {
+    const dias = agendaDaSemana(tarefasDe(tarefas, c), segunda).filter((d) => d.tarefas.length > 0);
+    return { colaborador: c, dias, total: dias.reduce((s, d) => s + d.tarefas.length, 0) };
+  }).filter((g) => g.total > 0).sort((a, b) => b.total - a.total), [pessoas, tarefas, segunda]);
 
   if (!isAdmin && !meuColaborador) {
     return (
@@ -83,171 +72,175 @@ export function PainelTarefas({ tarefas, colaboradores, isAdmin, meuColaborador 
   }
 
   const cards = [
-    { rotulo: "Atrasadas", valor: kpis.atrasadas, icone: AlertTriangle, cor: "text-destructive" },
-    { rotulo: "Vencem hoje", valor: kpis.venceHoje, icone: CalendarClock, cor: "text-amber-600 dark:text-amber-400" },
-    { rotulo: "Próximos 7 dias", valor: kpis.proximos7, icone: CalendarDays, cor: "text-primary" },
-    { rotulo: "Concluídas no período", valor: kpis.concluidasPeriodo, icone: CheckCircle2, cor: "text-emerald-600 dark:text-emerald-400" },
-    { rotulo: "Sem prazo", valor: kpis.semPrazo, icone: Clock3, cor: "text-muted-foreground" },
-    { rotulo: "Taxa de conclusão", valor: `${kpis.taxaConclusao}%`, icone: Percent, cor: "text-primary" },
+    { rotulo: "Atrasadas", sub: "prazo já passou", valor: ind.atrasadas, icone: AlertTriangle, cor: "text-destructive" },
+    { rotulo: "Vencem hoje", sub: curto(hoje), valor: ind.hoje, icone: CalendarClock, cor: "text-amber-600 dark:text-amber-400" },
+    { rotulo: "Amanhã", sub: curto(somarDias(hoje, 1)), valor: ind.amanha, icone: CalendarDays, cor: "text-primary" },
+    { rotulo: "Próximos 3 dias", sub: `${curto(p3.de)} a ${curto(p3.ate)}`, valor: ind.proximos3, icone: CalendarRange, cor: "text-primary" },
+    { rotulo: "Concluídas no período", sub: `${curto(periodo.de)} a ${curto(periodo.ate)}`, valor: ind.concluidasPeriodo, icone: CheckCircle2, cor: "text-emerald-600 dark:text-emerald-400" },
+    { rotulo: "Comentários sem resposta", sub: "há mais de 24 h", valor: ind.comentariosSemResposta, icone: MessageSquareWarning, cor: "text-amber-600 dark:text-amber-400" },
+    { rotulo: "Taxa de conclusão", sub: "só tarefas reais", valor: `${ind.taxaConclusao}%`, icone: Percent, cor: "text-primary" },
   ];
+  const alternar = (id: string) => setFechados((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return (
     <div className="space-y-4 mt-3">
       {/* Filtros */}
-      <Card>
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <Select value={tipoPeriodo} onValueChange={(v) => setTipoPeriodo(v as TipoPeriodo)}>
-            <SelectTrigger className="w-[190px] h-9"><SelectValue /></SelectTrigger>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex flex-wrap rounded-md border border-border p-0.5">
+          {PERIODOS.map((p) => (
+            <button key={p.v} type="button" onClick={() => setTipoPeriodo(p.v)}
+              className={`rounded px-3 py-1.5 text-xs font-medium ${tipoPeriodo === p.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              {p.rotulo}
+            </button>
+          ))}
+        </div>
+        {isAdmin ? (
+          <Select value={colabSel} onValueChange={setColabSel}>
+            <SelectTrigger className="w-[240px] h-9" aria-label="Colaborador"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="semana">Esta semana</SelectItem>
-              <SelectItem value="proxima">Próxima semana</SelectItem>
-              <SelectItem value="mes">Este mês</SelectItem>
-              <SelectItem value="personalizado">Personalizado</SelectItem>
+              <SelectItem value="todos">Todos os colaboradores</SelectItem>
+              {colaboradores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
             </SelectContent>
           </Select>
-          {tipoPeriodo === "personalizado" && (
-            <>
-              <Input type="date" className="w-[150px] h-9" value={de} onChange={(e) => setDe(e.target.value)} aria-label="De" />
-              <Input type="date" className="w-[150px] h-9" value={ate} onChange={(e) => setAte(e.target.value)} aria-label="Até" />
-            </>
-          )}
-          {isAdmin ? (
-            <Select value={colabSel} onValueChange={setColabSel}>
-              <SelectTrigger className="w-[240px] h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos os colaboradores</SelectItem>
-                {colaboradores.map((c) => <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Badge variant="outline">{meuColaborador?.nome}</Badge>
-          )}
-          <span className="text-xs text-muted-foreground ml-auto">
-            Período: {fmtDia(periodo.de)} a {fmtDia(periodo.ate)}
-          </span>
-        </CardContent>
-      </Card>
+        ) : (
+          <Badge variant="outline">{meuColaborador?.nome}</Badge>
+        )}
+        <span className="text-xs text-muted-foreground ml-auto">Período: {fmtDia(periodo.de)} a {fmtDia(periodo.ate)}</span>
+      </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <AssistenteIaCard
+        escopo={alvo ? "colaborador" : "equipe"} colaboradorId={alvo?.id ?? null} nome={alvo?.nome ?? "Equipe"} isAdmin={isAdmin}
+      />
+
+      {/* Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
         {cards.map((c) => (
           <Card key={c.rotulo}>
-            <CardContent className="p-4">
+            <CardContent className="p-3">
               <c.icone className={`h-4 w-4 ${c.cor}`} />
               <div className="text-2xl font-semibold mt-1">{c.valor}</div>
-              <div className="text-xs text-muted-foreground">{c.rotulo}</div>
+              <div className="text-xs font-medium text-foreground">{c.rotulo}</div>
+              <div className="text-[11px] text-muted-foreground">{c.sub}</div>
             </CardContent>
           </Card>
         ))}
       </div>
       <p className="text-[11px] text-muted-foreground -mt-2">
-        Taxa de conclusão = concluídas no período ÷ (concluídas no período + pendentes com prazo até o fim do período).
-        A conclusão é registrada quando a sincronização completa com o ADVBox percebe a tarefa fechada.
+        Comentários e alertas de tarefa excluída do ADVBox não entram nestes números. Taxa de conclusão = concluídas no período ÷
+        (concluídas no período + pendentes com prazo até o fim do período).
+        {ind.perguntasSemRetorno > 0 ? ` Há também ${ind.perguntasSemRetorno} tarefa(s) com pergunta/pendência sem retorno há mais de 24 h.` : ""}
       </p>
 
-      {/* Análise da IA */}
-      <AnaliseIaCard
-        escopo={alvo ? "colaborador" : "equipe"}
-        colaboradorId={alvo?.id ?? null}
-        nome={alvo?.nome ?? "Equipe"}
-        isAdmin={isAdmin}
-      />
-
-      {/* Por colaborador */}
+      {/* Por colaborador — sem rolagem lateral */}
       {pessoas.length > 0 && (
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Por colaborador</CardTitle></CardHeader>
-          <CardContent className="p-0 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead className="text-right">Pendentes</TableHead>
-                  <TableHead className="text-right">Atrasadas</TableHead>
-                  <TableHead className="text-right">Vencem hoje</TableHead>
-                  <TableHead className="text-right">Próxima semana</TableHead>
-                  <TableHead className="text-right">Concluídas no período</TableHead>
-                  <TableHead className="text-right">% em dia</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Por colaborador</CardTitle>
+            <p className="text-xs text-muted-foreground">Clique em uma linha para ver as tarefas da pessoa.</p>
+          </CardHeader>
+          <CardContent className="p-0">
+            <table className="w-full table-fixed text-sm">
+              <thead>
+                <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-3 py-2 text-left font-medium w-[30%]">Colaborador</th>
+                  <th className="px-1 py-2 text-right font-medium">Pend.</th>
+                  <th className="px-1 py-2 text-right font-medium">Atras.</th>
+                  <th className="px-1 py-2 text-right font-medium">Hoje</th>
+                  <th className="px-1 py-2 text-right font-medium">Amanhã</th>
+                  <th className="px-1 py-2 text-right font-medium">Próx. 3 d</th>
+                  <th className="px-1 py-2 text-right font-medium">Concl.</th>
+                  <th className="px-3 py-2 text-right font-medium w-[14%]">Sinal</th>
+                </tr>
+              </thead>
+              <tbody>
                 {linhas.map((l) => (
-                  <TableRow key={l.colaborador.id} className="cursor-pointer" onClick={() => setDetalhe(l.colaborador)}>
-                    <TableCell className="font-medium">{l.colaborador.nome}</TableCell>
-                    <TableCell className="text-right">{l.pendentes}</TableCell>
-                    <TableCell className={`text-right ${l.atrasadas ? "text-destructive font-semibold" : ""}`}>{l.atrasadas}</TableCell>
-                    <TableCell className="text-right">{l.venceHoje}</TableCell>
-                    <TableCell className="text-right">{l.proximaSemana}</TableCell>
-                    <TableCell className="text-right">{l.concluidasPeriodo}</TableCell>
-                    <TableCell className="text-right">
-                      <Badge variant={l.emDia >= 90 ? "secondary" : l.emDia >= 70 ? "outline" : "destructive"}>{l.emDia}%</Badge>
-                    </TableCell>
-                  </TableRow>
+                  <tr key={l.colaborador.id} className="border-b border-border/60 last:border-0 cursor-pointer hover:bg-muted/50" onClick={() => setDetalhe(l.colaborador)}>
+                    <td className="px-3 py-2 font-medium break-words" title={l.colaborador.nome ?? ""}>{nomeCurto(l.colaborador.nome)}</td>
+                    <td className="px-1 py-2 text-right tabular-nums">{l.pendentes}</td>
+                    <td className={`px-1 py-2 text-right tabular-nums ${l.atrasadas ? "text-destructive font-semibold" : ""}`}>{l.atrasadas}</td>
+                    <td className={`px-1 py-2 text-right tabular-nums ${l.hoje ? "font-semibold" : ""}`}>{l.hoje}</td>
+                    <td className="px-1 py-2 text-right tabular-nums">{l.amanha}</td>
+                    <td className="px-1 py-2 text-right tabular-nums">{l.proximos3}</td>
+                    <td className="px-1 py-2 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{l.concluidasPeriodo}</td>
+                    <td className="px-3 py-2">
+                      <span className="flex items-center justify-end gap-1.5 text-xs">
+                        <span className="hidden sm:inline text-muted-foreground">{SEMAFORO[l.semaforo].texto}</span>
+                        <span className={`h-3 w-3 rounded-full ${SEMAFORO[l.semaforo].cor}`} title={SEMAFORO[l.semaforo].texto} />
+                      </span>
+                    </td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
+            <p className="px-3 py-2 text-[11px] text-muted-foreground border-t border-border">
+              Concl. = concluídas no período escolhido. Sinal: vermelho = 3 ou mais atrasadas ou atraso com mais de 7 dias; amarelo = alguma atrasada ou 5+ vencendo hoje.
+            </p>
           </CardContent>
         </Card>
       )}
 
-      {/* Gráficos */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Pendentes x atrasadas</CardTitle></CardHeader>
-          <CardContent className="h-[300px]">
-            {barras.length ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={barras} margin={{ left: -20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="nome" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} interval={0} angle={-30} textAnchor="end" height={60} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-                  <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", fontSize: 12 }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="emDia" name="Em dia" stackId="a" fill="hsl(var(--chart-1))" />
-                  <Bar dataKey="atrasadas" name="Atrasadas" stackId="a" fill="hsl(var(--chart-2))" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : <Vazio texto="Nenhuma tarefa pendente." />}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Concluídas por dia (últimas 4 semanas)</CardTitle></CardHeader>
-          <CardContent className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={serie} margin={{ left: -20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="rotulo" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} interval={3} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", fontSize: 12 }} />
-                <Line type="monotone" dataKey="concluidas" name="Concluídas" stroke="hsl(var(--chart-3))" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
+      <ChatTarefasIa isAdmin={isAdmin} />
 
-      {/* Agenda da próxima semana */}
+      {/* Agenda da semana, por colaborador */}
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Agenda da próxima semana</CardTitle></CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          {agenda.map((d) => (
-            <div key={d.dia} className="rounded-lg border bg-muted/30 p-2 min-h-[120px]">
-              <div className="text-xs font-semibold capitalize mb-2">
-                {nomeDoDia(d.dia)} {curto(d.dia)} <span className="text-muted-foreground font-normal">· {d.tarefas.length}</span>
-              </div>
-              <div className="space-y-1.5 max-h-[260px] overflow-y-auto">
-                {d.tarefas.length === 0 && <p className="text-[11px] text-muted-foreground">Sem tarefas.</p>}
-                {d.tarefas.map((t) => (
-                  <div key={t.id} className="rounded-md bg-card border p-1.5 text-[11px] leading-snug">
-                    <div className="font-medium truncate">{t.task || "Tarefa"}</div>
-                    {t.customers_display && <div className="text-muted-foreground truncate">{String(t.customers_display).split(",")[0]}</div>}
-                    {t.process_number && <div className="text-muted-foreground truncate font-mono">{t.process_number}</div>}
-                    <div className="text-muted-foreground truncate">👤 {nomeResp(t)}</div>
+        <CardHeader className="pb-2 flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+          <CardTitle className="text-base">Agenda da semana <span className="text-xs font-normal text-muted-foreground">· {curto(segunda)} a {curto(somarDias(segunda, 6))}</span></CardTitle>
+          <div className="inline-flex rounded-md border border-border p-0.5">
+            {([0, 1] as const).map((n) => (
+              <button key={n} type="button" onClick={() => setSemanaAgenda(n)}
+                className={`rounded px-3 py-1 text-xs font-medium ${semanaAgenda === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                {n === 0 ? "Esta semana" : "Próxima semana"}
+              </button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {agenda.length === 0 && <Vazio texto="Nenhuma tarefa com prazo nesta semana." />}
+          {agenda.map((g, idx) => {
+            const aberto = agenda.length <= 4 ? !fechados.has(g.colaborador.id) : fechados.has(g.colaborador.id) !== (idx < 3);
+            return (
+              <div key={g.colaborador.id} className="rounded-lg border border-border">
+                <button type="button" onClick={() => alternar(g.colaborador.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/50">
+                  {aberto ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                  <span className="font-semibold">{nomeCurto(g.colaborador.nome)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {g.dias.map((d) => `${nomeDoDia(d.dia).slice(0, 3)} ${d.tarefas.length}`).join(" · ")}
+                  </span>
+                  <Badge variant="outline" className="ml-auto">{g.total}</Badge>
+                </button>
+                {aberto && (
+                  <div className="space-y-3 border-t border-border p-3">
+                    {g.dias.map((d) => (
+                      <div key={d.dia}>
+                        <div className={`mb-1.5 text-xs font-semibold capitalize ${d.dia < hoje ? "text-destructive" : d.dia === hoje ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+                          {nomeDoDia(d.dia)}, {curto(d.dia)}{d.dia === hoje ? " · hoje" : ""}
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2">
+                          {d.tarefas.map((t) => <TarefaCartao key={t.id} tarefa={t} hoje={hoje} />)}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {/* Concluídas por dia */}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-base">Concluídas por dia (últimas 4 semanas)</CardTitle></CardHeader>
+        <CardContent className="h-[220px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={serie} margin={{ left: -20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="rotulo" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} interval={3} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+              <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", fontSize: 12 }} />
+              <Line type="monotone" dataKey="concluidas" name="Concluídas" stroke="hsl(var(--chart-3))" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 
@@ -255,73 +248,58 @@ export function PainelTarefas({ tarefas, colaboradores, isAdmin, meuColaborador 
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base flex items-center gap-2">
-            <Hourglass className="h-4 w-4 text-amber-600" /> Paradas há muito tempo
+            <Hourglass className="h-4 w-4 text-amber-600" /> Paradas há mais de 15 dias
             <Badge variant="outline">{paradasLista.length}</Badge>
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Pendentes sem nenhuma mudança (texto, prazo, responsável ou status) há mais de 15 dias.
+            Só tarefas reais, pendentes e sem nenhuma mudança (texto, prazo, responsável ou status) há mais de 15 dias.
           </p>
         </CardHeader>
-        <CardContent className="p-0 overflow-x-auto">
+        <CardContent>
           {paradasLista.length === 0 ? <Vazio texto="Nenhuma tarefa parada." /> : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tarefa</TableHead><TableHead>Cliente</TableHead><TableHead>Processo</TableHead>
-                  <TableHead>Responsável</TableHead><TableHead>Prazo</TableHead><TableHead className="text-right">Parada há</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paradasLista.slice(0, 50).map(({ tarefa: t, diasParada }) => (
-                  <TableRow key={t.id}>
-                    <TableCell className="max-w-[220px] truncate">{t.task}</TableCell>
-                    <TableCell className="max-w-[200px] truncate">{String(t.customers_display || "—").split(",")[0]}</TableCell>
-                    <TableCell className="font-mono text-xs">{t.process_number || "—"}</TableCell>
-                    <TableCell className="max-w-[180px] truncate">{nomeResp(t)}</TableCell>
-                    <TableCell>{fmtDia(diaDoPrazo(t.date_deadline))}</TableCell>
-                    <TableCell className="text-right">{diasParada} dias</TableCell>
-                  </TableRow>
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                {paradasLista.slice(0, 30).map(({ tarefa: t, diasParada }) => (
+                  <div key={t.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-amber-700 dark:text-amber-400">Parada há {diasParada} dias</span>
+                    </div>
+                    <TarefaCartao tarefa={t} hoje={hoje} responsavel={nomeResp(t)} />
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+              {paradasLista.length > 30 && <p className="mt-2 text-xs text-muted-foreground">Mostrando as 30 mais antigas de {paradasLista.length}.</p>}
+            </>
           )}
         </CardContent>
       </Card>
 
-      {/* Lista da pessoa */}
+      {/* Detalhe da pessoa */}
       <Dialog open={!!detalhe} onOpenChange={(o) => !o && setDetalhe(null)}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Tarefas pendentes – {detalhe?.nome}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{detalhe?.nome}</DialogTitle>
+            <DialogDescription>Tarefas reais pendentes, na mesma ordem da tela “Minhas tarefas”.</DialogDescription>
+          </DialogHeader>
           {detalhe && (() => {
-            const lista = tarefas
-              .filter((t) => pertenceA(t, detalhe) && !estaConcluida(t))
-              .sort((a, b) => (diaDoPrazo(a.date_deadline) ?? "9999").localeCompare(diaDoPrazo(b.date_deadline) ?? "9999"));
-            if (!lista.length) return <Vazio texto="Nenhuma tarefa pendente." />;
+            const b = separarPorBloco(tarefasDe(tarefas, detalhe).filter(ehTarefaReal), hoje);
+            const grupos: Array<[string, TarefaPainel[]]> = [
+              ["Atrasadas", b.atrasadas], ["Hoje", b.hoje], ["Amanhã", b.amanha], [`Próximos 3 dias (${curto(p3.de)} a ${curto(p3.ate)})`, b.proximos3],
+              ["Restante da semana", b.semana], ["Depois", b.depois], ["Sem prazo", b.sem_prazo],
+            ];
+            if (grupos.every(([, l]) => !l.length)) return <Vazio texto="Nenhuma tarefa pendente." />;
             return (
-              <Table>
-                <TableHeader>
-                  <TableRow><TableHead>Tarefa</TableHead><TableHead>Cliente</TableHead><TableHead>Prazo</TableHead><TableHead>Situação</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {lista.map((t) => {
-                    const s = situacao(t, hoje);
-                    return (
-                      <TableRow key={t.id}>
-                        <TableCell className="max-w-[260px]"><div className="truncate">{t.task}</div>
-                          {t.process_number && <div className="text-[11px] text-muted-foreground font-mono">{t.process_number}</div>}</TableCell>
-                        <TableCell className="max-w-[200px] truncate">{String(t.customers_display || "—").split(",")[0]}</TableCell>
-                        <TableCell>{fmtDia(diaDoPrazo(t.date_deadline))}</TableCell>
-                        <TableCell>
-                          {s === "atrasada" ? <Badge variant="destructive">{diasDeAtraso(t, hoje)}d atrasada</Badge>
-                            : s === "hoje" ? <Badge>Hoje</Badge>
-                            : s === "sem_prazo" ? <Badge variant="outline">Sem prazo</Badge>
-                            : <Badge variant="secondary">No prazo</Badge>}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+              <div className="space-y-4">
+                {grupos.filter(([, l]) => l.length).map(([titulo, lista]) => (
+                  <div key={titulo}>
+                    <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">{titulo} · {lista.length}</div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {lista.slice(0, 40).map((t) => <TarefaCartao key={t.id} tarefa={t} hoje={hoje} />)}
+                    </div>
+                    {lista.length > 40 && <p className="mt-1 text-xs text-muted-foreground">…e mais {lista.length - 40} (prazo mais distante: {fmtDia(diaDoPrazo(lista[lista.length - 1].date_deadline))}).</p>}
+                  </div>
+                ))}
+              </div>
             );
           })()}
         </DialogContent>
@@ -332,108 +310,4 @@ export function PainelTarefas({ tarefas, colaboradores, isAdmin, meuColaborador 
 
 function Vazio({ texto }: { texto: string }) {
   return <div className="p-6 text-center text-sm text-muted-foreground">{texto}</div>;
-}
-
-/** Card da análise da IA: lê a do dia (se existir) e gera sob demanda (uma por dia, economiza créditos). */
-function AnaliseIaCard({
-  escopo, colaboradorId, nome, isAdmin,
-}: { escopo: "colaborador" | "equipe"; colaboradorId: string | null; nome: string; isAdmin: boolean }) {
-  const qc = useQueryClient();
-  const hoje = diaFortaleza();
-  const [gerando, setGerando] = useState(false);
-  const chave = ["analise-ia-tarefas", escopo, colaboradorId, hoje];
-
-  const { data: analise, isLoading } = useQuery({
-    queryKey: chave,
-    refetchOnMount: "always",
-    queryFn: async () => {
-      let q = (supabase.from("analises_ia" as any) as any).select("conteudo, criado_em").eq("escopo", escopo).eq("data", hoje);
-      q = colaboradorId ? q.eq("colaborador_id", colaboradorId) : q.is("colaborador_id", null);
-      const { data } = await q.maybeSingle();
-      return (data?.conteudo ?? null) as any;
-    },
-  });
-
-  const gerar = async (forcar = false) => {
-    setGerando(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("analisar-tarefas", {
-        body: { escopo, colaborador_id: colaboradorId, forcar },
-      });
-      const msg = (data as any)?.error;
-      if (error || msg) {
-        let texto = msg as string | undefined;
-        if (!texto && (error as any)?.context?.json) texto = (await (error as any).context.json().catch(() => null))?.error;
-        throw new Error(texto || (error as any)?.message || "Falha na análise");
-      }
-      qc.setQueryData(chave, (data as any).conteudo);
-    } catch (e: any) {
-      toast.error(e?.message || String(e));
-    } finally {
-      setGerando(false);
-    }
-  };
-
-  return (
-    <Card className="border-primary/30">
-      <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle className="text-base flex items-center gap-2">
-          <Bot className="h-4 w-4 text-primary" /> Análise da IA <span className="text-xs font-normal text-muted-foreground">· {nome}</span>
-        </CardTitle>
-        {analise ? (
-          isAdmin && (
-            <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={gerando} onClick={() => gerar(true)}>
-              {gerando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}<span className="ml-1">Refazer</span>
-            </Button>
-          )
-        ) : (
-          <Button size="sm" className="h-8" disabled={gerando || isLoading} onClick={() => gerar(false)}>
-            {gerando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-            <span className="ml-1">Gerar análise de hoje</span>
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent className="text-sm space-y-3">
-        {!analise && !gerando && (
-          <p className="text-muted-foreground text-xs">A análise é gerada uma vez por dia e fica guardada para economizar créditos.</p>
-        )}
-        {gerando && !analise && <p className="text-muted-foreground text-xs flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Analisando…</p>}
-        {analise && (
-          <>
-            {analise.resumo && <p className="whitespace-pre-line">{analise.resumo}</p>}
-            {Array.isArray(analise.prioridades) && analise.prioridades.length > 0 && (
-              <Bloco titulo="Prioridades">
-                {analise.prioridades.map((p: any, i: number) => (
-                  <li key={i}><b>{p.tarefa}</b>{p.motivo ? ` — ${p.motivo}` : ""}</li>
-                ))}
-              </Bloco>
-            )}
-            <Lista titulo="Alertas" itens={analise.alertas} destaque />
-            <Lista titulo="Sobrecarregados" itens={analise.sobrecarregados} />
-            <Lista titulo="Mais atrasos" itens={analise.mais_atrasos} destaque />
-            <Lista titulo="Tarefas paradas" itens={analise.paradas} />
-            <Lista titulo="Sugestões de redistribuição" itens={analise.sugestoes} />
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">{titulo}</div>
-      <ul className="list-disc pl-5 space-y-0.5">{children}</ul>
-    </div>
-  );
-}
-
-function Lista({ titulo, itens, destaque }: { titulo: string; itens?: string[]; destaque?: boolean }) {
-  if (!Array.isArray(itens) || !itens.length) return null;
-  return (
-    <Bloco titulo={titulo}>
-      {itens.map((x, i) => <li key={i} className={destaque ? "text-destructive" : ""}>{x}</li>)}
-    </Bloco>
-  );
 }

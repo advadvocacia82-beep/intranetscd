@@ -1,4 +1,4 @@
-// Carregamento dos dados de tarefas para as funções `tarefas-avisos` e `analisar-tarefas`.
+// Carregamento dos dados de tarefas para as funções `tarefas-avisos` e `tarefas-assistente`.
 import type { ColaboradorPainel, TarefaPainel } from "./tarefas-painel-core.ts";
 
 export interface ColaboradorAviso extends ColaboradorPainel {
@@ -8,7 +8,8 @@ export interface ColaboradorAviso extends ColaboradorPainel {
 }
 
 const CAMPOS = "id, advbox_task_id, task, customers_display, process_number, responsible, responsible_user_ids, " +
-  "date_deadline, status, concluida_em, primeira_vez_vista_em, alterado_em, created_at_advbox, created_at";
+  "date_deadline, status, concluida_em, primeira_vez_vista_em, alterado_em, created_at_advbox, created_at, " +
+  "local, comments, responsaveis, conclusao_origem, lawsuit_id";
 
 /** Pendentes + concluídas nos últimos `diasConcluidas` dias (paginado: o cache passa de 1000 linhas). */
 export async function carregarTarefas(sb: any, diasConcluidas = 45): Promise<TarefaPainel[]> {

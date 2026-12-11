@@ -14,6 +14,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 // useAdvboxPosts mantido só para criação (POST). Leitura agora vem do local persistido.
 import { useAdvboxCreatePost, useAdvboxSettings } from "@/hooks/useAdvbox";
+import { useMeuColaborador } from "@/hooks/useTarefasDados";
+import { isColaboradorValido } from "@/hooks/useColaboradoresAdvbox";
 import { useAdvboxTasksLocal, useAdvboxSync } from "@/hooks/useAdvboxLocal";
 import { mapAdvboxTask } from "@/lib/advboxLocalAdapter";
 import { usePersistedFilters } from "@/hooks/usePersistedFilters";
@@ -581,22 +583,59 @@ function ProdutividadeTab() {
 }
 
 /* ==================== CREATE TASK DIALOG ==================== */
+/** Corpo do POST /posts conforme a documentação oficial do ADVBox (nomes exatos dos campos). */
+export function corpoNovaTarefa(f: {
+  de: number; responsaveis: number[]; task_type_id: string; lawsuit_id: string; date_start: string; time_start?: string;
+  date_end?: string; time_end?: string; deadline?: string; location?: string; notes?: string; urgent?: boolean; important?: boolean;
+}) {
+  return {
+    from: String(f.de),
+    guests: f.responsaveis,
+    tasks_id: String(f.task_type_id),
+    lawsuits_id: String(f.lawsuit_id).trim(),
+    start_date: f.date_start,
+    ...(f.time_start ? { start_time: f.time_start } : {}),
+    ...(f.date_end ? { end_date: f.date_end } : {}),
+    // o ADVBox ignora a hora de término sem a data de término
+    ...(f.date_end && f.time_end ? { end_time: f.time_end } : {}),
+    ...(f.deadline ? { date_deadline: f.deadline } : {}),
+    ...(f.location?.trim() ? { local: f.location.trim() } : {}),
+    ...(f.notes?.trim() ? { comments: f.notes.trim() } : {}),
+    urgent: !!f.urgent,
+    important: !!f.important,
+  };
+}
+
 function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data: settings } = useAdvboxSettings();
   const createPost = useAdvboxCreatePost();
+  const { meu, colaboradores } = useMeuColaborador();
+  const pessoas = colaboradores.filter((c) => isColaboradorValido(c) && c.advbox_user_id);
 
   const [form, setForm] = useState({
     task_type_id: "", lawsuit_id: "", date_start: "", time_start: "", date_end: "", time_end: "", deadline: "", location: "", notes: "", urgent: false, important: false,
   });
+  const [responsaveis, setResponsaveis] = useState<number[] | null>(null);
+  const meuId = meu?.advbox_user_id ? Number(meu.advbox_user_id) : null;
+  // por padrão a tarefa é para quem está criando
+  const escolhidos = responsaveis ?? (meuId ? [meuId] : []);
 
   const taskTypes: any[] = settings?.tasks || settings?.data?.tasks || [];
 
   const handleSubmit = () => {
+    if (!meuId) { toast.error("Seu usuário não está vinculado a um colaborador do ADVBox (o ADVBox exige quem cria a tarefa)."); return; }
     if (!form.task_type_id) { toast.error("Selecione o tipo de tarefa"); return; }
+    if (!/^\d+$/.test(form.lawsuit_id.trim())) { toast.error("Informe o ID do processo (o ADVBox só cria tarefa dentro de um processo)"); return; }
     if (!form.date_start) { toast.error("Informe a data de início"); return; }
+    if (!escolhidos.length) { toast.error("Escolha ao menos um responsável"); return; }
     createPost.mutate(
-      { task_type_id: Number(form.task_type_id), lawsuit_id: form.lawsuit_id ? Number(form.lawsuit_id) : undefined, date_start: form.date_start, time_start: form.time_start || undefined, date_end: form.date_end || undefined, time_end: form.time_end || undefined, deadline: form.deadline || undefined, location: form.location || undefined, notes: form.notes || undefined, urgent: form.urgent, important: form.important },
-      { onSuccess: () => { toast.success("Tarefa criada!"); onClose(); }, onError: (e) => toast.error(e.message) }
+      corpoNovaTarefa({ ...form, de: meuId, responsaveis: escolhidos }),
+      {
+        onSuccess: () => { toast.success("Tarefa criada no ADVBox!"); onClose(); },
+        onError: (e) => toast.error(/already exists|duplicate/i.test(e.message)
+          ? "O ADVBox recusou: já existe uma tarefa desse tipo, nesse processo, nessa data."
+          : e.message),
+      }
     );
   };
 
@@ -610,12 +649,27 @@ function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: () => voi
             <Select value={form.task_type_id} onValueChange={(v) => setForm((f) => ({ ...f, task_type_id: v }))}>
               <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
               <SelectContent>
-                {taskTypes.map((t: any) => <SelectItem key={t.id} value={String(t.id)}>{t.name || t.title}</SelectItem>)}
+                {taskTypes.map((t: any) => <SelectItem key={t.id} value={String(t.id)}>{t.task || t.name || t.title}</SelectItem>)}
                 {taskTypes.length === 0 && <SelectItem value="__loading__" disabled>Carregando...</SelectItem>}
               </SelectContent>
             </Select>
           </div>
-          <div><Label>ID do Processo (opcional)</Label><Input placeholder="Ex: 12345" value={form.lawsuit_id} onChange={(e) => setForm((f) => ({ ...f, lawsuit_id: e.target.value }))} /></div>
+          <div><Label>ID do Processo no ADVBox *</Label><Input placeholder="Ex: 12345" value={form.lawsuit_id} onChange={(e) => setForm((f) => ({ ...f, lawsuit_id: e.target.value }))} /></div>
+          <div>
+            <Label>Responsáveis *</Label>
+            <div className="mt-1 grid max-h-32 grid-cols-1 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2">
+              {pessoas.map((c) => {
+                const id = Number(c.advbox_user_id);
+                return (
+                  <label key={c.id} className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={escolhidos.includes(id)} onCheckedChange={(v) => setResponsaveis(v ? [...escolhidos, id] : escolhidos.filter((x) => x !== id))} />
+                    {c.nome}
+                  </label>
+                );
+              })}
+              {pessoas.length === 0 && <span className="text-xs text-muted-foreground">Nenhum colaborador vinculado ao ADVBox.</span>}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div><Label>Data Início *</Label><Input type="date" value={form.date_start} onChange={(e) => setForm((f) => ({ ...f, date_start: e.target.value }))} /></div>
             <div><Label>Hora Início</Label><Input type="time" value={form.time_start} onChange={(e) => setForm((f) => ({ ...f, time_start: e.target.value }))} /></div>
