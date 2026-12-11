@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, Calendar, Check, CheckSquare, ChevronLeft, ChevronRight,
   Clock3, Download, Eye, Loader2, MessageSquare, Phone, Printer, RefreshCw, Search, Send,
-  Settings, Timer, Users, X
+  Settings, Timer, Users, X, BarChart3
 } from "lucide-react";
 import { differenceInCalendarDays, format, isPast } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PainelTarefas } from "@/components/tarefas/PainelTarefas";
+import { AvisosTarefasConfig } from "@/components/tarefas/AvisosTarefasConfig";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -1081,10 +1083,21 @@ export default function JuridicoTarefas() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-9">
+          <TabsTrigger value="painel" className="gap-1.5 text-xs"><BarChart3 className="h-3.5 w-3.5" />Painel</TabsTrigger>
           <TabsTrigger value="tarefas" className="gap-1.5 text-xs"><CheckSquare className="h-3.5 w-3.5" />Tarefas</TabsTrigger>
           <TabsTrigger value="sentencas">Sentenças</TabsTrigger>
           <TabsTrigger value="config" className="gap-1.5 text-xs"><Settings className="h-3.5 w-3.5" />Configurações</TabsTrigger>
         </TabsList>
+
+        {/* ── PAINEL ── */}
+        <TabsContent value="painel">
+          <PainelTarefas
+            tarefas={cachedData as any}
+            colaboradores={activeColabs.filter((c) => c.advbox_user_id) as any}
+            isAdmin={isAdmin}
+            meuColaborador={(myColab && activeColabs.find((c) => c.id === myColab.id)) as any || null}
+          />
+        </TabsContent>
 
         {/* ── TAREFAS ── */}
         <TabsContent value="sentencas"><IntegradosSentencas tipo="tarefas" /></TabsContent>
@@ -1304,6 +1317,7 @@ export default function JuridicoTarefas() {
 
         {/* ── CONFIG ── */}
         <TabsContent value="config" className="mt-3 space-y-4">
+          {isAdmin && <AvisosTarefasConfig colaboradores={colaboradores} />}
           {/* Diagnóstico de vínculo e dados */}
           <Card>
             <CardContent className="p-4 space-y-3">

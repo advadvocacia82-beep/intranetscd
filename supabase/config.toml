@@ -224,3 +224,9 @@ verify_jwt = true
 
 [functions.ia-ler-anexo]
 verify_jwt = true
+
+[functions.tarefas-avisos]
+verify_jwt = false
+
+[functions.analisar-tarefas]
+verify_jwt = true
