@@ -272,12 +272,15 @@ export default function AdvboxTransacoes() {
   const internalQuery = useQuery({
     queryKey: ["transacoes_internas"],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("fin_view_unificada")
-        .select("*")
-        .order("data_vencimento", { ascending: false })
-        .limit(5000);
-      if (error) throw error;
+      // Paginado: o banco devolve no máximo 1000 linhas por consulta (antes os totais ficavam errados).
+      const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
+      const data = await fetchAllPaginated((from, to) =>
+        (supabase as any)
+          .from("fin_view_unificada")
+          .select("*")
+          .order("data_vencimento", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to));
       return data ?? [];
     },
     staleTime: 1000 * 60 * 5,
@@ -288,12 +291,14 @@ export default function AdvboxTransacoes() {
   const asaasQuery = useQuery({
     queryKey: ["transacoes_asaas"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("asaas_charges")
-        .select("*")
-        .order("due_date", { ascending: false })
-        .limit(5000);
-      if (error) throw error;
+      const { fetchAllPaginated } = await import("@/lib/supabase-paginate");
+      const data = await fetchAllPaginated((from, to) =>
+        (supabase as any)
+          .from("asaas_charges")
+          .select("*")
+          .order("due_date", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to));
       return data ?? [];
     },
     staleTime: 1000 * 60 * 5,

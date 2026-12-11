@@ -54,10 +54,11 @@ Deno.serve(async (req) => {
       { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } },
     );
 
-    const now = new Date();
-    const ymd = (d: Date) => d.toISOString().slice(0, 10);
-    const mesIni = ymd(new Date(now.getFullYear(), now.getMonth(), 1));
-    const mesFim = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    // Mês corrente em Fortaleza (o cálculo em UTC virava o mês seguinte após 21h do último dia).
+    const hojeFtz = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
+    const [anoF, mesF] = hojeFtz.split("-").map(Number);
+    const mesIni = `${hojeFtz.slice(0, 7)}-01`;
+    const mesFim = `${hojeFtz.slice(0, 7)}-${String(new Date(Date.UTC(anoF, mesF, 0)).getUTCDate()).padStart(2, "0")}`;
 
     // === Contagens reais (service-role) ===
     const [
@@ -140,7 +141,7 @@ Deno.serve(async (req) => {
 
     return json({
       ok: true,
-      generated_at: now.toISOString(),
+      generated_at: new Date().toISOString(),
       usuario: { user_id: ctx.userId, email: ctx.email, is_admin: ctx.isAdmin, aprovado: ctx.approved },
       periodo_mes_atual: { de: mesIni, ate: mesFim, lancamentos: finMesAtual ?? 0 },
       tables,

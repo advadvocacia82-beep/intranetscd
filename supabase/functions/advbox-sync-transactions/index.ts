@@ -75,6 +75,13 @@ function mapStatus(t: any): string {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  // DESATIVADA: rotina antiga sem os filtros de espelho do Asaas, parcelas e transferências —
+  // gravava receitas em dobro. A importação oficial é a `sync-advbox-financial`.
+  if (Deno.env.get("ADVBOX_SYNC_TRANSACTIONS_LEGADO") !== "1") {
+    return new Response(JSON.stringify({ error: "Rotina desativada. Use a sincronização financeira oficial (sync-advbox-financial)." }), {
+      status: 410, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
   try {
     try { await requireApprovedUser(req); } catch (r) { if (r instanceof Response) return r; throw r; }
 

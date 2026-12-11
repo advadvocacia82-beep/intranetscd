@@ -186,17 +186,27 @@ Deno.serve(async (req) => {
         .is("data_nascimento", null);
       const pendentes = colabs ?? [];
       if (pendentes.length) {
-        const { data: bdays } = await supabase
-          .from("advbox_birthdays")
-          .select("customer_name, birth_date, phone")
-          .not("birth_date", "is", null);
-        const mapa = new Map<string, { birth_date: string; phone: string | null }>();
-        for (const b of bdays ?? []) {
-          const key = String(b.customer_name ?? "").trim().toUpperCase();
-          if (key && !mapa.has(key)) mapa.set(key, { birth_date: b.birth_date as string, phone: (b.phone as string) ?? null });
+        // Paginado (o banco devolve no máximo 1000 linhas por consulta).
+        const bdays: any[] = [];
+        for (let de = 0; ; de += 1000) {
+          const { data: pag } = await supabase
+            .from("advbox_birthdays")
+            .select("customer_name, birth_date, phone")
+            .not("birth_date", "is", null)
+            .order("customer_name", { ascending: true })
+            .range(de, de + 999);
+          bdays.push(...(pag ?? []));
+          if (!pag || pag.length < 1000) break;
+        }
+        // Só nomes que aparecem UMA vez: com homônimos não dá para saber qual é o colaborador.
+        const mapa = new Map<string, { birth_date: string; phone: string | null } | null>();
+        for (const b of bdays) {
+          const key = String(b.customer_name ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+          if (!key) continue;
+          mapa.set(key, mapa.has(key) ? null : { birth_date: b.birth_date as string, phone: (b.phone as string) ?? null });
         }
         for (const c of pendentes) {
-          const hit = mapa.get(String(c.nome ?? "").trim().toUpperCase());
+          const hit = mapa.get(String(c.nome ?? "").trim().toUpperCase().replace(/\s+/g, " "));
           if (!hit) continue;
           const { error } = await supabase
             .from("rh_colaboradores")

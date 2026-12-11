@@ -70,6 +70,9 @@ function parseBirthdate(birthdate: string): { day: number; month: number } {
     const parts = birthdate.split("/");
     return { day: parseInt(parts[0]), month: parseInt(parts[1]) - 1 };
   }
+  // "AAAA-MM-DD[...]": lê os números direto (new Date() leria como UTC e daria o dia anterior).
+  const iso = String(birthdate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return { day: Number(iso[3]), month: Number(iso[2]) - 1 };
   const d = new Date(birthdate);
   return { day: d.getDate(), month: d.getMonth() };
 }

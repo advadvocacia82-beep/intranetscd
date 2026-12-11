@@ -82,6 +82,28 @@ Deno.serve(async (req) => {
       "banks",
     ];
     const endpointBase = endpoint.split("/")[0];
+
+    // Gravações no ADVBox não podem ser desfeitas: leitura é livre para aprovados, mas gravar exige papel.
+    if (req.method !== "GET") {
+      const userId = String((claimsData.claims as any).sub || "");
+      const [{ data: admin }, { data: papel }, { data: perfil }] = await Promise.all([
+        supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
+        supabase.rpc("get_financial_role", { _user_id: userId }),
+        supabase.from("profiles").select("approved").eq("user_id", userId).maybeSingle(),
+      ]);
+      const aprovado = !!admin || !!(perfil as any)?.approved;
+      const podeFinanceiro = !!admin || papel === "operator" || papel === "manager";
+      const permitido =
+        !!admin ||
+        (aprovado && req.method === "POST" && endpointBase === "posts") ||            // criar tarefa
+        (podeFinanceiro && endpointBase === "transactions" && req.method !== "DELETE"); // lançamento financeiro
+      if (!permitido) {
+        return new Response(JSON.stringify({ error: "Sem permissão para alterar dados no ADVBox." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
     if (!allowedPrefixes.includes(endpointBase)) {
       return new Response(JSON.stringify({ error: "Endpoint not allowed" }), {
         status: 403,

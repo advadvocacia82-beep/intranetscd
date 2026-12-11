@@ -1,8 +1,11 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { corsHeaders, paginateAll, startSyncRun, finishSyncRun, normalizeTaskDone } from '../_shared/advbox.ts';
+import { corsHeaders, paginateAll, startSyncRun, finishSyncRun, syncEmAndamento, normalizeTaskDone } from '../_shared/advbox.ts';
+import { autorizarSyncAdvbox } from '../_shared/advbox-auth.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const negado = await autorizarSyncAdvbox(req);
+  if (negado) return negado;
 
   const token = Deno.env.get('ADVBOX_API_TOKEN');
   const supabase = createClient(
@@ -15,33 +18,45 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (await syncEmAndamento(supabase, 'advbox-tasks-sync')) {
+    return new Response(JSON.stringify({ ok: true, skipped: 'já em andamento' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
   const runId = await startSyncRun(supabase, 'advbox-tasks-sync');
   const start = Date.now();
   const errors: string[] = [];
 
   try {
-    const { items, total } = await paginateAll('posts', token);
+    const { items, total, complete } = await paginateAll('posts', token);
     console.log(`[tasks-sync] ${items.length}/${total} tarefas coletadas`);
 
     let upserted = 0;
     const CHUNK = 500;
     for (let i = 0; i < items.length; i += CHUNK) {
       const chunk = items.slice(i, i + CHUNK);
-      const rows = chunk.map((t: any) => ({
-        advbox_id: t.id,
-        title: t.task ?? t.title ?? t.description ?? null,
-        status: t.status ?? null,
-        done: normalizeTaskDone(t.status),
-        date_deadline: t.date_deadline ?? t.deadline ?? null,
-        start_date: t.start_date ?? t.date_start ?? null,
-        lawsuit_id: t.lawsuit_id ?? null,
-        customer_id: t.customer_id ?? null,
-        responsible_id: t.responsible_id ?? null,
-        responsible_name: t.responsible ?? t.responsible_name ?? null,
-        priority: t.priority ?? null,
-        raw: t,
-        updated_at: new Date().toISOString(),
-      }));
+      // Formato real do /posts (o mesmo lido pela advbox-sync-history): responsáveis em users[],
+      // processo em lawsuits_id/lawsuit, início em date. Concluída = todos os responsáveis concluíram.
+      const rows = chunk.map((t: any) => {
+        const users = Array.isArray(t.users) ? t.users : [];
+        const concluida = users.length > 0 ? users.every((u: any) => !!u?.completed) : normalizeTaskDone(t.status);
+        const lw = t.lawsuit || {};
+        return {
+          advbox_id: t.id,
+          title: t.task ?? t.title ?? t.description ?? null,
+          status: concluida ? 'completed' : (t.status ?? 'pending'),
+          done: concluida,
+          date_deadline: t.date_deadline ?? t.deadline ?? null,
+          start_date: t.date ?? t.start_date ?? t.date_start ?? null,
+          lawsuit_id: t.lawsuits_id ?? lw.id ?? t.lawsuit_id ?? null,
+          customer_id: lw.customers?.[0]?.customer_id ?? lw.customers?.[0]?.id ?? t.customer_id ?? null,
+          responsible_id: users[0]?.user_id ?? t.responsible_id ?? null,
+          responsible_name: users.map((u: any) => u?.name).filter(Boolean).join(', ') || t.responsible || t.responsible_name || null,
+          priority: t.priority ?? null,
+          raw: t,
+          updated_at: new Date().toISOString(),
+        };
+      });
       const { error } = await supabase.from('advbox_tasks').upsert(rows, { onConflict: 'advbox_id' });
       if (error) { console.error('[tasks-sync] upsert', error); errors.push(error.message); }
       else upserted += rows.length;
@@ -54,6 +69,7 @@ Deno.serve(async (req) => {
     });
 
     const durationMs = Date.now() - start;
+    if (!complete) errors.push(`Coleta parcial: ${items.length}/${total} tarefas`);
     const status = errors.length === 0 ? 'success' : 'partial';
     await finishSyncRun(supabase, runId, status, upserted, errors.join('; ') || undefined, { durationMs, total });
     return new Response(JSON.stringify({ ok: true, totalSynced: upserted, total, durationMs, errors }), {

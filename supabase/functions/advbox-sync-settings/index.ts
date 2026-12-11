@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { corsHeaders, requireApprovedUser } from "../_shared/auth.ts";
 
 const SETTINGS_URL = "https://app.advbox.com.br/api/v1/settings";
@@ -64,8 +65,10 @@ async function syncTable(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  // Aceita: (a) bypass via x-service-role-key (cron) ou (b) admin aprovado (UI)
-  try {
+  // Aceita: (a) agendamento (segredo do cron), (b) x-service-role-key ou (c) admin aprovado (UI).
+  // Antes o agendamento diário não mandava credencial nenhuma e falhava sempre com 401.
+  const porCron = !!Deno.env.get("LOVABLE_CRON_SECRET") && authenticateCronRequest(req) === null;
+  if (!porCron) try {
     const ctx = await requireApprovedUser(req);
     if (!ctx.isServiceRole && !ctx.isAdmin) {
       return new Response(

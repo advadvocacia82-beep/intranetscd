@@ -152,12 +152,19 @@ Deno.serve(async (req) => {
     const nomePorId = new Map(validos.map((c) => [c.advbox_user_id, c.nome || `ID ${c.advbox_user_id}`]));
 
     // ── tarefas pendentes vinculadas por ID ──
-    const { data: tasks, error: taskErr } = await supabase
-      .from("advbox_tarefas_cache")
-      .select("*")
-      .eq("status", "pending")
-      .limit(5000);
-    if (taskErr) throw taskErr;
+    // Paginado: o banco devolve no máximo 1000 linhas por consulta (antes parte das pendentes sumia do relatório).
+    const tasks: any[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data: pag, error: taskErr } = await supabase
+        .from("advbox_tarefas_cache")
+        .select("*")
+        .eq("status", "pending")
+        .order("id", { ascending: true })
+        .range(de, de + 999);
+      if (taskErr) throw taskErr;
+      tasks.push(...(pag || []));
+      if (!pag || pag.length < 1000) break;
+    }
 
     const validas = (tasks || [])
       .map((t: any) => ({ ...t, responsible_user_ids: (t.responsible_user_ids || []).filter((id: number) => idsValidos.has(id)) }))
