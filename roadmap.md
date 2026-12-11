@@ -39,5 +39,6 @@
 - [x] Tarefas: aplicar reestruturação com separação autorizada dos agendamentos, depois aplicar autor; arquivos originais e tarefas_historico preservados; configurações e dois agendamentos conferidos
 - [ ] Tarefas: função de conferência tarefas_cron_listar não aplicada por depender de leitura de cron.job, bloqueada pelo Lovable Cloud; agendamentos consultáveis pela ferramenta própria
 
-- [x] Novas tarefas: aviso preparado após gravação da coleta sem esperar outro ciclo; 18 testes passaram sem envio real; ativação e implantação pendentes
-- [ ] Novas tarefas: ativar WhatsApp real e implantar funções — aguarda autorização; tarefas criadas no ADVBox ainda dependem da coleta
+- [x] Novas tarefas: aviso preparado após gravação da coleta sem esperar outro ciclo; testes passaram sem envio de teste
+- [x] Novas tarefas: autorização recebida; tarefas-avisos e advbox-sync-history implantadas; somente aviso_nova ativo, fora do modo teste, com corte de estoque na ativação; autenticação inválida rejeitada
+- [ ] Novas tarefas: confirmar primeira entrega real — depende de nova tarefa após a ativação e chegada pela coleta ADVBox; não criar tarefa nem enviar teste sem pedido
