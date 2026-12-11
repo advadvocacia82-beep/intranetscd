@@ -8,6 +8,7 @@ import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
 import { FollowupsPainel, useFollowups } from "@/components/crm/FollowupsPainel";
 import { AgendarFollowupDialog } from "@/components/crm/AgendarFollowupDialog";
+import { PotenciaisLeadsPainel } from "@/components/crm/PotenciaisLeadsPainel";
 import { agruparFollowups } from "@/lib/crm/followups";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -581,7 +582,9 @@ export default function CrmPipelinePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<string>(searchParams.get("aba") === "followups" ? "followups" : "funil");
+  const [tab, setTab] = useState<string>(
+    ["followups", "potenciais"].includes(searchParams.get("aba") || "") ? (searchParams.get("aba") as string) : "funil",
+  );
   const [followupLead, setFollowupLead] = useState<Lead | null>(null);
   const { data: followups = [] } = useFollowups();
   const followupsVencidos = useMemo(() => agruparFollowups(followups).atrasados.length, [followups]);
@@ -924,6 +927,8 @@ export default function CrmPipelinePage() {
                 ? "Arraste e solte os leads entre as etapas do funil"
                 : tab === "followups"
                 ? "Follow-ups do dia: envie com 1 clique"
+                : tab === "potenciais"
+                ? "Quem chegou e mandou muitas mensagens: prioridade e remarketing"
                 : "Visão analítica do funil de vendas"}
             </p>
           </div>
@@ -973,6 +978,19 @@ export default function CrmPipelinePage() {
               {followupsVencidos > 0 && (
                 <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground">{followupsVencidos}</span>
               )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("potenciais")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "potenciais"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <TrendingUp size={14} className="mr-1.5" />
+              Potenciais
             </Button>
           </div>
           <Button variant="outline" size="sm" onClick={load} disabled={loading} className="rounded-xl">
@@ -1027,7 +1045,11 @@ export default function CrmPipelinePage() {
 
       {/* Conteúdo */}
       <AnimatePresence mode="wait">
-        {tab === "followups" ? (
+        {tab === "potenciais" ? (
+          <motion.div key="potenciais" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+            <PotenciaisLeadsPainel stageLabels={stageLabels} onAgendarFollowup={(l) => setFollowupLead(l as any)} />
+          </motion.div>
+        ) : tab === "followups" ? (
           <motion.div key="followups" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
             <FollowupsPainel stageLabels={stageLabels} />
           </motion.div>

@@ -233,3 +233,6 @@ verify_jwt = true
 
 [functions.crm-followups-auto]
 verify_jwt = false
+
+[functions.crm-potenciais-relatorio]
+verify_jwt = false
