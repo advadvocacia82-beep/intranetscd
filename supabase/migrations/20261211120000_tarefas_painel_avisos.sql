@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_advbox_tarefas_cache_concluida_em ON public.advbo
 CREATE INDEX IF NOT EXISTS idx_advbox_tarefas_cache_primeira_vez ON public.advbox_tarefas_cache (primeira_vez_vista_em);
 
 -- Histórico de mudança de status (pendente → concluída e vice-versa).
-CREATE TABLE IF NOT EXISTS public.tarefas_historico (
+CREATE TABLE IF NOT EXISTS public.tarefas_status_historico (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tarefa_id uuid NOT NULL REFERENCES public.advbox_tarefas_cache(id) ON DELETE CASCADE,
   advbox_task_id text,
@@ -29,15 +29,15 @@ CREATE TABLE IF NOT EXISTS public.tarefas_historico (
   status_novo text,
   data timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_tarefas_historico_tarefa ON public.tarefas_historico (tarefa_id, data DESC);
-CREATE INDEX IF NOT EXISTS idx_tarefas_historico_data ON public.tarefas_historico (data DESC);
-ALTER TABLE public.tarefas_historico ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Tarefas historico: aprovados leem" ON public.tarefas_historico;
-CREATE POLICY "Tarefas historico: aprovados leem" ON public.tarefas_historico
+CREATE INDEX IF NOT EXISTS idx_tarefas_status_historico_tarefa ON public.tarefas_status_historico (tarefa_id, data DESC);
+CREATE INDEX IF NOT EXISTS idx_tarefas_status_historico_data ON public.tarefas_status_historico (data DESC);
+ALTER TABLE public.tarefas_status_historico ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Tarefas status historico: aprovados leem" ON public.tarefas_status_historico;
+CREATE POLICY "Tarefas status historico: aprovados leem" ON public.tarefas_status_historico
   FOR SELECT TO authenticated USING (public.is_approved(auth.uid()));
-REVOKE INSERT, UPDATE, DELETE ON public.tarefas_historico FROM authenticated, anon;
-GRANT SELECT ON public.tarefas_historico TO authenticated;
-GRANT ALL ON public.tarefas_historico TO service_role;
+REVOKE INSERT, UPDATE, DELETE ON public.tarefas_status_historico FROM authenticated, anon;
+GRANT SELECT ON public.tarefas_status_historico TO authenticated;
+GRANT ALL ON public.tarefas_status_historico TO service_role;
 
 -- Gatilho: funciona com qualquer sincronização (upsert, marcação de concluídas etc.).
 -- A sincronização só marca "concluída" quando a coleta do ADVBox veio completa,
@@ -86,10 +86,10 @@ SET search_path = public
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    INSERT INTO public.tarefas_historico (tarefa_id, advbox_task_id, status_anterior, status_novo)
+    INSERT INTO public.tarefas_status_historico (tarefa_id, advbox_task_id, status_anterior, status_novo)
     VALUES (NEW.id, NEW.advbox_task_id, NULL, NEW.status);
   ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
-    INSERT INTO public.tarefas_historico (tarefa_id, advbox_task_id, status_anterior, status_novo)
+    INSERT INTO public.tarefas_status_historico (tarefa_id, advbox_task_id, status_anterior, status_novo)
     VALUES (NEW.id, NEW.advbox_task_id, OLD.status, NEW.status);
   END IF;
   RETURN NULL;
