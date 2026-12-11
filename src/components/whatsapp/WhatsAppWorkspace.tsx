@@ -16,6 +16,11 @@ import {
 } from "@/hooks/useWhatsapp";
 import { MediaMessage } from "@/components/whatsapp/MediaMessage";
 import { BuscaContatos } from "@/components/whatsapp/BuscaContatos";
+import { RespostasRapidasMenu, type RespostasRapidasMenuHandle } from "@/components/whatsapp/RespostasRapidasMenu";
+import { RespostasRapidasConfig } from "@/components/whatsapp/RespostasRapidasConfig";
+import { arquivoComoBase64, urlTemporaria, useRespostasRapidas } from "@/hooks/useRespostasRapidas";
+import { preencherVariaveis, termoDaBarra, tipoDeEnvio, type RespostaRapida } from "@/lib/whatsapp/respostasRapidas";
+import { useProfile } from "@/hooks/useProfile";
 import { normalizarTexto } from "../../../supabase/functions/_shared/wa-contatos-core";
 import { WhatsAppText } from "@/lib/whatsapp-format";
 import { whatsappDisplayName, whatsappPhoneLabel } from "@/lib/whatsapp-identity";
@@ -63,6 +68,7 @@ import {
   ChevronLeft,
   Forward,
   Contact,
+  MessageSquareText,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import {
@@ -2234,6 +2240,65 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   const audioChunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
   const recordingConvIdRef = useRef<string | null>(null);
+
+  // ─── Respostas rápidas ("/") ─────────────────────────────────────────────
+  const respostasRapidas = useRespostasRapidas(cfg.sector);
+  const { profile: meuPerfil } = useProfile();
+  const menuRespostasRef = useRef<RespostasRapidasMenuHandle>(null);
+  const [barraFechadaPara, setBarraFechadaPara] = useState<string | null>(null);
+  const [gerenciarRespostas, setGerenciarRespostas] = useState(false);
+  const [midiaPendente, setMidiaPendente] = useState<{ resposta: RespostaRapida; convId: string; url: string | null } | null>(null);
+  const [enviandoMidia, setEnviandoMidia] = useState(false);
+  const termoBarra = termoDaBarra(draft);
+  const variaveisResposta = {
+    nome: active && !active.is_group ? active.contact_name : null,
+    atendente: (meuPerfil as any)?.full_name || null,
+  };
+  const marcarUso = (id: string) => {
+    (supabase.rpc as any)("wa_resposta_rapida_usada", { p_id: id }).then(() => null, () => null);
+  };
+  const escolherResposta = (r: RespostaRapida) => {
+    if (!active) return;
+    setBarraFechadaPara(null);
+    if (r.tipo === "texto") {
+      setDraft(preencherVariaveis(r.conteudo, variaveisResposta));
+      marcarUso(r.id);
+      return;
+    }
+    // Áudio/arquivo: prepara o envio e pede confirmação (nada sai sem clicar em Enviar).
+    setDraft("");
+    setMidiaPendente({ resposta: r, convId: active.id, url: null });
+    if (r.arquivo_path) {
+      urlTemporaria(r.arquivo_path).then((url) =>
+        setMidiaPendente((m) => (m && m.resposta.id === r.id ? { ...m, url } : m)));
+    }
+  };
+  const enviarMidiaPendente = async () => {
+    if (!midiaPendente || !active || midiaPendente.convId !== active.id) return;
+    const r = midiaPendente.resposta;
+    if (!r.arquivo_path) return;
+    setEnviandoMidia(true);
+    try {
+      const { base64 } = await arquivoComoBase64(r.arquivo_path);
+      const tipo = tipoDeEnvio(r);
+      await send.mutateAsync({
+        conversationId: active.id,
+        phone: active.contact_phone,
+        lid: active.contact_lid,
+        content: tipo === "audio" ? "" : preencherVariaveis(r.conteudo || "", variaveisResposta),
+        messageType: tipo === "text" ? "document" : tipo,
+        fileBase64: base64,
+        fileName: r.arquivo_nome || undefined,
+        sector: cfg.sector,
+      } as any);
+      marcarUso(r.id);
+      setMidiaPendente(null);
+    } catch (e: any) {
+      toast({ title: "Não foi possível enviar", description: e?.message || String(e), variant: "destructive" });
+    } finally {
+      setEnviandoMidia(false);
+    }
+  };
   const discardRecordingRef = useRef(false);
 
   const blobToBase64 = (blob: Blob) =>
@@ -2380,6 +2445,12 @@ function Workspace({ extras }: { extras?: ReactNode }) {
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col bg-background">
       <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
+      <Sheet open={gerenciarRespostas} onOpenChange={setGerenciarRespostas}>
+        <SheetContent side="right" className="w-full sm:max-w-[560px] overflow-y-auto">
+          <SheetHeader><SheetTitle>Respostas rápidas</SheetTitle></SheetHeader>
+          <div className="mt-4"><RespostasRapidasConfig setor={cfg.sector} /></div>
+        </SheetContent>
+      </Sheet>
       {/* Header premium — compacto, apenas título + status + Sincronizar + ⋮ */}
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-b bg-card shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -2460,6 +2531,10 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   </Link>
                 )}
                 {cfg.settingsFn && <ScheduleForwardingButton />}
+                <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full" onClick={() => setGerenciarRespostas(true)}>
+                  <MessageSquareText className="h-3.5 w-3.5" />
+                  <span className="text-xs">Respostas rápidas</span>
+                </Button>
                 <Link to={cfg.agentesLink}>
                   <Button variant="ghost" size="sm" className="h-8 gap-2 justify-start w-full">
                     <Bot className="h-3.5 w-3.5" />
@@ -2715,7 +2790,39 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                   <Loader2 className="h-3 w-3 animate-spin" /> Enviando arquivos {uploadProgress.done}/{uploadProgress.total}...
                 </div>
               )}
-              <div className="border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+              {midiaPendente && midiaPendente.convId === active.id && (
+                <div className="border-t bg-primary/5 px-3 py-2 flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="text-xs font-mono font-semibold">/{midiaPendente.resposta.codigo}</span>
+                  <span className="text-xs text-muted-foreground truncate max-w-[220px]">
+                    {midiaPendente.resposta.tipo === "audio" ? "🎤 Áudio" : midiaPendente.resposta.tipo === "imagem" ? "🖼️ Imagem" : "📎 Arquivo"}
+                    {" · "}{midiaPendente.resposta.arquivo_nome}
+                  </span>
+                  {midiaPendente.url && midiaPendente.resposta.tipo === "audio" && (
+                    <audio controls src={midiaPendente.url} className="h-8 max-w-[240px]" />
+                  )}
+                  <div className="ml-auto flex gap-1.5">
+                    <Button size="sm" variant="ghost" className="h-8" onClick={() => setMidiaPendente(null)} disabled={enviandoMidia}>Cancelar</Button>
+                    <Button size="sm" className="h-8" onClick={enviarMidiaPendente} disabled={enviandoMidia || send.isPending}>
+                      {enviandoMidia ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                      <span className="ml-1">Enviar</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <div className="relative border-t bg-card px-3 py-2 flex items-end gap-2 shrink-0">
+                {termoBarra !== null && barraFechadaPara !== draft && !recording && (
+                  <RespostasRapidasMenu
+                    ref={menuRespostasRef}
+                    termo={termoBarra}
+                    etapas={respostasRapidas.etapas}
+                    respostas={respostasRapidas.respostas}
+                    variaveis={variaveisResposta}
+                    carregando={respostasRapidas.isLoading}
+                    onEscolher={escolherResposta}
+                    onFechar={() => setBarraFechadaPara(draft)}
+                    onGerenciar={() => { setBarraFechadaPara(draft); setGerenciarRespostas(true); }}
+                  />
+                )}
 
                 <input
                   ref={fileInputRef}
@@ -2751,6 +2858,8 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                     el.style.height = Math.min(el.scrollHeight, 200) + "px";
                   }}
                   onKeyDown={(e) => {
+                    // Com a lista "/" aberta, as setas, Enter, Tab e Esc são dela.
+                    if (termoBarra !== null && barraFechadaPara !== draft && menuRespostasRef.current?.tecla(e)) return;
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       handleSend();
@@ -2777,7 +2886,7 @@ function Workspace({ extras }: { extras?: ReactNode }) {
                       }, { onSuccess: () => clearDraftIf(active.id, draft) });
                     })();
                   }}
-                  placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem..."}
+                  placeholder={recording ? "Gravando áudio..." : "Digite uma mensagem... ( / para respostas rápidas)"}
                   rows={1}
                   disabled={recording}
                   className="flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring min-h-9 max-h-[200px] overflow-y-auto leading-5 whitespace-pre-wrap break-words"
