@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Scheduled CRM follow-up delivery authenticates only managed cron credentials or an internal service bearer, never an ordinary approved-user session, because delivery runs with service privileges.
+
 - WhatsApp image downloads save original bytes as a local Blob with signature-validated image MIME and extension, avoiding remote Content-Disposition filenames and PDF conversion.
 
 - Modelos normalizes split inline markers before extraction and filling; imported originals must upload successfully before template creation, and preview edits expire when the filling context changes, preventing missing archives and cross-client output.

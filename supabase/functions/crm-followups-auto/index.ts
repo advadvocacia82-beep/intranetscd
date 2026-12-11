@@ -6,16 +6,15 @@
  * Se falhar, vira lembrete para o atendente enviar com 1 clique.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { autorizarSyncAdvbox } from "../_shared/advbox-auth.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { authorizeFollowupRequest } from "./auth.ts";
 import { diaFortaleza, ehDiaUtil, horaFortaleza } from "../_shared/tarefas-painel-core.ts";
 import { preencherVariaveis, tipoDeEnvio } from "../_shared/respostas-rapidas-core.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 const json = (b: unknown, status = 200) =>
-  new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+  new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function base64(bytes: Uint8Array): string {
@@ -25,10 +24,15 @@ function base64(bytes: Uint8Array): string {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   // agendamento (segredo do cron) ou chamada interna com a chave de serviço
-  const negado = await autorizarSyncAdvbox(req);
-  if (negado) return negado;
+  const negado = authorizeFollowupRequest(req, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "", authenticateCronRequest);
+  if (negado) return json({ error: negado.status === 500 ? "Server configuration error" : "Unauthorized" }, negado.status);
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  let body: unknown;
+  try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+  const parsed = z.object({ scheduled: z.literal(true) }).strict().safeParse(body);
+  if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

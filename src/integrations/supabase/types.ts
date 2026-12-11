@@ -4390,6 +4390,165 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_followups: {
+        Row: {
+          agendado_para: string
+          automatico: boolean
+          concluido_em: string | null
+          concluido_por: string | null
+          criado_em: string
+          criado_por: string | null
+          etapa: string | null
+          id: string
+          lead_id: string
+          lembrete_em: string | null
+          mensagem: string | null
+          motivo: string | null
+          observacao: string | null
+          origem: string
+          responsavel_id: string | null
+          resposta_id: string | null
+          status: string
+          tentativas: number
+        }
+        ComputedFields: never
+        Insert: {
+          agendado_para: string
+          automatico?: boolean
+          concluido_em?: string | null
+          concluido_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          etapa?: string | null
+          id?: string
+          lead_id: string
+          lembrete_em?: string | null
+          mensagem?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          origem?: string
+          responsavel_id?: string | null
+          resposta_id?: string | null
+          status?: string
+          tentativas?: number
+        }
+        Update: {
+          agendado_para?: string
+          automatico?: boolean
+          concluido_em?: string | null
+          concluido_por?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          etapa?: string | null
+          id?: string
+          lead_id?: string
+          lembrete_em?: string | null
+          mensagem?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          origem?: string
+          responsavel_id?: string | null
+          resposta_id?: string | null
+          status?: string
+          tentativas?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_followups_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "crm_leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_followups_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_rapidas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_funil_config: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          dias_followup_2: number
+          dias_followup_3: number
+          dias_reativacao: number
+          envio_automatico: boolean
+          etapa_retorno: string
+          etapas_monitoradas: string[]
+          hora_envio_fim: string
+          hora_envio_inicio: string
+          horas_followup_1: number
+          id: number
+          resposta_followup_1: string | null
+          resposta_followup_2: string | null
+          resposta_followup_3: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          dias_followup_2?: number
+          dias_followup_3?: number
+          dias_reativacao?: number
+          envio_automatico?: boolean
+          etapa_retorno?: string
+          etapas_monitoradas?: string[]
+          hora_envio_fim?: string
+          hora_envio_inicio?: string
+          horas_followup_1?: number
+          id?: number
+          resposta_followup_1?: string | null
+          resposta_followup_2?: string | null
+          resposta_followup_3?: string | null
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          dias_followup_2?: number
+          dias_followup_3?: number
+          dias_reativacao?: number
+          envio_automatico?: boolean
+          etapa_retorno?: string
+          etapas_monitoradas?: string[]
+          hora_envio_fim?: string
+          hora_envio_inicio?: string
+          horas_followup_1?: number
+          id?: number
+          resposta_followup_1?: string | null
+          resposta_followup_2?: string | null
+          resposta_followup_3?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_funil_config_resposta_followup_1_fkey"
+            columns: ["resposta_followup_1"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_rapidas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_funil_config_resposta_followup_2_fkey"
+            columns: ["resposta_followup_2"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_rapidas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_funil_config_resposta_followup_3_fkey"
+            columns: ["resposta_followup_3"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_rapidas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_interacoes: {
         Row: {
           assunto: string
@@ -19461,6 +19620,11 @@ export type Database = {
           vinculo_confirmado: boolean
         }[]
       }
+      crm_followups_gerar_lembretes: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      crm_funil_avancar: { Args: Record<PropertyKey, never>; Returns: number }
       dashboard_principal: { Args: { p_days?: number }; Returns: Json }
       detectar_tipo_recebimento: {
         Args: { _categoria: string; _descricao: string }

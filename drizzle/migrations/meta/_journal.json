@@ -274,6 +274,13 @@
       "when": 1797002194487,
       "tag": "0038_wa_respostas_rapidas",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797004000884,
+      "tag": "0039_crm_followups",
+      "breakpoints": true
     }
   ]
 }
