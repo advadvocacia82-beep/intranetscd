@@ -228,5 +228,5 @@ verify_jwt = true
 [functions.tarefas-avisos]
 verify_jwt = false
 
-[functions.analisar-tarefas]
-verify_jwt = true
+[functions.tarefas-assistente]
+verify_jwt = false

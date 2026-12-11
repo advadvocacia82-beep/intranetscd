@@ -15,19 +15,18 @@
  * para o telefone de teste), "executar" (rodar o tick agora) e "reenviar".
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { chamadaAgendada } from "../_shared/tarefas-cron.ts";
+import { type EnvioTarefas, instanciaConectada, registrarEEnviar } from "../_shared/tarefas-envio.ts";
 import { requireApprovedUser } from "../_shared/auth.ts";
-import { getZapiCredentials, zapiCall, ZapiConfigError } from "../_shared/zapi-client.ts";
 import {
   type TarefaPainel, agendaProximaSemana, calcularKpis, diaDaSemana, diaDoPrazo, diaFortaleza, ehDiaUtil,
   estaConcluida, fmtDia, horaFortaleza, horarioDevido, mensagemGestor, mensagemManha, mensagemNovas,
   mensagemVenceAmanha, nomeDoDia, periodoDe, pertenceA, porColaborador, proximoDiaUtil, segundaDaSemana,
-  somarDias, tipoIgnorado,
+  somarDias, tarefasDe, tipoIgnorado, ehTarefaReal,
 } from "../_shared/tarefas-painel-core.ts";
 import {
   type ColaboradorAviso, carregarColaboradores, carregarConfig, carregarFeriados, carregarTarefas, telefoneEnvio,
 } from "../_shared/tarefas-dados.ts";
-import { obterAnalise, type AnaliseColaborador } from "../_shared/tarefas-ia.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -38,50 +37,18 @@ const json = (b: unknown, status = 200) =>
 
 type Tipo = "manha" | "amanha" | "gestor" | "nova";
 
-interface Envio {
-  tipo: Tipo | "teste" | "reenvio";
-  chave: string;
-  colaborador_id: string | null;
-  destino: string;           // telefone ou id do grupo
-  grupo: boolean;
-  mensagem: string;
-  tarefa_ids: string[];
-  data_ref: string;
-}
+type Envio = EnvioTarefas;
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Envia pela Z-API; grupos vão pela instância Comercial (onde estão os grupos), pessoas pela do Escritório. */
-async function enviarWhatsApp(destino: string, mensagem: string, grupo: boolean): Promise<{ ok: boolean; erro?: string }> {
-  let creds;
-  try { creds = getZapiCredentials(grupo ? "comercial" : "atendimento"); }
-  catch (e) {
-    if (e instanceof ZapiConfigError) return { ok: false, erro: e.message };
-    throw e;
-  }
-  const r = await zapiCall(creds, "/send-text", { body: { phone: destino, message: mensagem } });
-  const id = (r.data as any)?.messageId || (r.data as any)?.id || (r.data as any)?.zaapId;
-  return r.ok && id ? { ok: true } : { ok: false, erro: r.error || "Z-API não confirmou o envio" };
-}
-
-async function instanciaConectada(grupo: boolean): Promise<boolean> {
-  try {
-    const st = await zapiCall(getZapiCredentials(grupo ? "comercial" : "atendimento"), "/status");
-    return !!(st.data as any)?.connected;
-  } catch {
-    return false;
-  }
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  // Autenticação: agendamento (segredo do cron), chave de serviço, ou administrador logado.
-  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const porCron = !!Deno.env.get("LOVABLE_CRON_SECRET") && authenticateCronRequest(req) === null;
-  const porServico = token && token === Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  // Autenticação: agendamento (código do banco ou segredo do cron), chave de serviço, ou administrador logado.
+  const porCron = await chamadaAgendada(req, sb);
+  const porServico = false;
   let userId: string | null = null;
   if (!porCron && !porServico) {
     try {
@@ -132,7 +99,7 @@ Deno.serve(async (req) => {
     const tarefas = await carregarTarefas(sb);
     const ignorados: string[] = Array.isArray(cfg.tipos_ignorados) ? cfg.tipos_ignorados : [];
     const avisavel = (t: TarefaPainel) =>
-      !estaConcluida(t) && !tipoIgnorado(t, ignorados) && (!cfg.ignorar_sem_prazo || !!diaDoPrazo(t.date_deadline));
+      ehTarefaReal(t) && !estaConcluida(t) && !tipoIgnorado(t, ignorados) && (!cfg.ignorar_sem_prazo || !!diaDoPrazo(t.date_deadline));
 
     // ── montagem das mensagens (sem enviar) ──
     const montar = async (
@@ -144,7 +111,7 @@ Deno.serve(async (req) => {
         const segunda = diaDaSemana(hoje) === 1 && cfg.aviso_semanal;
         const semAnt = { de: somarDias(segundaDaSemana(hoje), -7), ate: somarDias(segundaDaSemana(hoje), -1) };
         for (const c of alvo) {
-          const minhas = tarefas.filter((t) => pertenceA(t, c));
+          const minhas = tarefasDe(tarefas, c);
           const abertas = minhas.filter(avisavel);
           const atrasadas = cfg.aviso_atrasada ? abertas.filter((t) => (diaDoPrazo(t.date_deadline) ?? "9999") < hoje) : [];
           const venceHoje = cfg.aviso_hoje ? abertas.filter((t) => diaDoPrazo(t.date_deadline) === hoje) : [];
@@ -160,12 +127,10 @@ Deno.serve(async (req) => {
           if (opts.jaEnviadas?.has(`manha:${hoje}:${c.id}${opts.sufixo ?? ""}`)) continue; // não chama a IA à toa
           let resumoIa: string | null = null;
           if (opts.comIa && cfg.ia_no_resumo) {
-            try {
-              const a = await obterAnalise(sb, { escopo: "colaborador", colaborador: c }, tarefas, hoje);
-              resumoIa = (a.conteudo as AnaliseColaborador).resumo || null;
-            } catch (e) {
-              console.warn("[tarefas-avisos] IA indisponível para", c.nome, (e as Error).message);
-            }
+            // Reaproveita o resumo do "Plano do dia" já gerado pelo Assistente (sem nova chamada à IA).
+            const { data: plano } = await sb.from("analises_ia").select("conteudo")
+              .eq("chave", `plano:${hoje}:${c.id}`).eq("status", "pronto").maybeSingle();
+            resumoIa = String((plano?.conteudo as any)?.resumo || "").trim() || null;
           }
           envios.push({
             tipo, chave: `manha:${hoje}:${c.id}`, colaborador_id: c.id, destino: telefoneEnvio(c.whatsapp) || "",
@@ -179,7 +144,7 @@ Deno.serve(async (req) => {
         const amanha = somarDias(hoje, 1);
         const rotulo = alvoDia === amanha ? "AMANHÃ" : `até ${nomeDoDia(alvoDia)} ${fmtDia(alvoDia).slice(0, 5)}`;
         for (const c of alvo) {
-          const lista = tarefas.filter((t) => pertenceA(t, c) && avisavel(t)).filter((t) => {
+          const lista = tarefasDe(tarefas, c).filter(avisavel).filter((t) => {
             const p = diaDoPrazo(t.date_deadline);
             return !!p && p > hoje && p <= alvoDia;
           });
@@ -339,23 +304,3 @@ Deno.serve(async (req) => {
     return json({ error: String((e as Error)?.message || e) }, 500);
   }
 });
-
-/** Registra com chave única ANTES de enviar (duplicado = não envia) e grava o resultado. */
-async function registrarEEnviar(
-  sb: any, e: Envio, modoTeste: boolean, userId: string | null,
-): Promise<{ ok: boolean; duplicado?: boolean; id?: string; erro?: string }> {
-  const { data: reg, error } = await sb.from("notificacoes_tarefas").insert({
-    chave: e.chave, tipo: e.tipo, colaborador_id: e.colaborador_id, destino: e.destino,
-    tarefa_id: e.tarefa_ids[0] ?? null, tarefa_ids: e.tarefa_ids, modo_teste: modoTeste,
-    mensagem: e.mensagem, status_envio: "pendente", data_ref: e.data_ref, criado_por: userId,
-  }).select("id").single();
-  if (error) {
-    if ((error as any).code === "23505") return { ok: false, duplicado: true };
-    return { ok: false, erro: error.message };
-  }
-  const r = await enviarWhatsApp(e.destino, e.mensagem, e.grupo);
-  await sb.from("notificacoes_tarefas").update({
-    status_envio: r.ok ? "enviado" : "erro", erro: r.ok ? null : r.erro, enviado_em: r.ok ? new Date().toISOString() : null,
-  }).eq("id", reg.id);
-  return { ok: r.ok, id: reg.id, erro: r.erro };
-}

@@ -1,5 +1,5 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { corsHeaders, paginateAll, startSyncRun, finishSyncRun, syncEmAndamento, normalizeTaskDone } from '../_shared/advbox.ts';
+import { corsHeaders, paginateUntilEmpty, startSyncRun, finishSyncRun, syncEmAndamento, normalizeTaskDone } from '../_shared/advbox.ts';
 import { autorizarSyncAdvbox } from '../_shared/advbox-auth.ts';
 
 Deno.serve(async (req) => {
@@ -28,8 +28,9 @@ Deno.serve(async (req) => {
   const errors: string[] = [];
 
   try {
-    const { items, total, complete } = await paginateAll('posts', token);
-    console.log(`[tasks-sync] ${items.length}/${total} tarefas coletadas`);
+    // O total anunciado pelo ADVBox é inflado: a coleta anda até a lista acabar.
+    const { items, total, complete, declaredTotal } = await paginateUntilEmpty('posts', token);
+    console.log(`[tasks-sync] ${items.length} tarefas coletadas (anunciado ${declaredTotal})`);
 
     let upserted = 0;
     const CHUNK = 500;
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
     });
 
     const durationMs = Date.now() - start;
-    if (!complete) errors.push(`Coleta parcial: ${items.length}/${total} tarefas`);
+    if (!complete) errors.push(`Coleta interrompida: ${items.length} tarefas recebidas`);
     const status = errors.length === 0 ? 'success' : 'partial';
     await finishSyncRun(supabase, runId, status, upserted, errors.join('; ') || undefined, { durationMs, total });
     return new Response(JSON.stringify({ ok: true, totalSynced: upserted, total, durationMs, errors }), {

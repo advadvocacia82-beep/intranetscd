@@ -1,6 +1,6 @@
 /**
  * Regras puras do Painel de Tarefas, dos avisos por WhatsApp e da análise por IA.
- * Usado no navegador (aba Painel) e nas funções `tarefas-avisos` / `analisar-tarefas`,
+ * Usado no navegador (aba Painel) e nas funções `tarefas-avisos` / `tarefas-assistente`,
  * para os três mostrarem exatamente os mesmos números.
  *
  * Datas são sempre "dias" ISO (AAAA-MM-DD) no fuso America/Fortaleza.
@@ -24,6 +24,22 @@ export interface TarefaPainel {
   alterado_em?: string | null;
   created_at_advbox?: string | null;
   created_at?: string | null;
+  local?: string | null;
+  author?: string | null;
+  lawsuit_id?: number | null;
+  /** Responsáveis como vieram do ADVBox: cada um com a própria data de conclusão. */
+  responsaveis?: ResponsavelTarefa[] | null;
+  /** Como a conclusão foi percebida: "advbox" (data real) ou "ausente" (sumiu da lista: concluída ou excluída). */
+  conclusao_origem?: string | null;
+}
+
+export interface ResponsavelTarefa {
+  user_id: number;
+  name?: string | null;
+  /** null = aberta para esta pessoa; "AAAA-MM-DD HH:mm:ss" = concluída por ela. */
+  completed?: string | null;
+  urgent?: number | boolean | null;
+  important?: number | boolean | null;
 }
 
 export interface ColaboradorPainel {
@@ -74,10 +90,15 @@ export function segundaDaSemana(dia: string): string {
   return somarDias(dia, dow === 0 ? -6 : 1 - dow);
 }
 
-export type TipoPeriodo = "semana" | "proxima" | "mes" | "personalizado";
+export type TipoPeriodo = "hoje" | "semana" | "semana_passada" | "proxima" | "mes" | "personalizado";
 export interface Periodo { de: string; ate: string }
 
 export function periodoDe(tipo: TipoPeriodo, hoje: string, de?: string, ate?: string): Periodo {
+  if (tipo === "hoje") return { de: hoje, ate: hoje };
+  if (tipo === "semana_passada") {
+    const seg = somarDias(segundaDaSemana(hoje), -7);
+    return { de: seg, ate: somarDias(seg, 6) };
+  }
   if (tipo === "proxima") {
     const seg = somarDias(segundaDaSemana(hoje), 7);
     return { de: seg, ate: somarDias(seg, 6) };
@@ -106,6 +127,59 @@ export const normalizar = (v: unknown) =>
   String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 export const estaConcluida = (t: TarefaPainel) => t.status === "completed";
+
+/**
+ * O ADVBox grava comentários e alertas como "tarefas". Aqui eles são separados pelo tipo
+ * (o título da tarefa no ADVBox É o tipo: "COMENTÁRIO", "ALERTA DE TAREFA EXCLUÍDA", "PRAZO"…):
+ *  - tarefa     → conta nos indicadores;
+ *  - comentario → vai para "Comentários e menções" (não respondido);
+ *  - alerta     → aviso de tarefa excluída: não aparece nas listas, só fica guardado.
+ * Esta é a ÚNICA regra de classificação (tela, avisos, IA e sincronização usam esta função).
+ */
+export type CategoriaTarefa = "tarefa" | "comentario" | "alerta";
+
+export function categoriaDe(t: Pick<TarefaPainel, "task">): CategoriaTarefa {
+  const n = normalizar(t.task);
+  if (!n) return "tarefa";
+  if (n.startsWith("alerta de tarefa") || (n.startsWith("alerta") && n.includes("excluid"))) return "alerta";
+  if (n.startsWith("comentario") || n.startsWith("mencao")) return "comentario";
+  return "tarefa";
+}
+
+export const ehTarefaReal = (t: Pick<TarefaPainel, "task">) => categoriaDe(t) === "tarefa";
+
+/** Horário do ADVBox ("AAAA-MM-DD HH:mm:ss", horário de Brasília = Fortaleza) → instante ISO. */
+export function instanteAdvbox(v: unknown): string | null {
+  const m = String(v ?? "").trim().match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(:\d{2})?)?/);
+  if (!m) return null;
+  return `${m[1]}T${m[2] ?? "12:00"}${m[3] ?? ":00"}-03:00`;
+}
+
+/** Conclusão vinda do ADVBox: só quando TODOS os responsáveis concluíram; a data é a da última conclusão. */
+export function conclusaoAdvbox(users: ResponsavelTarefa[] | null | undefined): string | null {
+  const lista = Array.isArray(users) ? users : [];
+  if (!lista.length || !lista.every((u) => !!u?.completed)) return null;
+  const datas = lista.map((u) => instanteAdvbox(u.completed)).filter(Boolean) as string[];
+  return datas.sort().pop() ?? null;
+}
+
+/**
+ * A tarefa como o colaborador a enxerga: se ELE já concluiu a parte dele (mesmo que outro
+ * responsável ainda não), para ele a tarefa está concluída na data em que ele concluiu.
+ */
+export function visaoDe(t: TarefaPainel, c: ColaboradorPainel): TarefaPainel {
+  if (estaConcluida(t) || c.advbox_user_id == null) return t;
+  const eu = (t.responsaveis ?? []).find((u) => Number(u?.user_id) === Number(c.advbox_user_id));
+  const quando = eu?.completed ? instanteAdvbox(eu.completed) : null;
+  return quando ? { ...t, status: "completed", concluida_em: quando } : t;
+}
+
+/** Tarefas do colaborador (todas as categorias), já na visão dele. */
+export function tarefasDe(tarefas: TarefaPainel[], c: ColaboradorPainel): TarefaPainel[] {
+  const out: TarefaPainel[] = [];
+  for (const t of tarefas) if (pertenceA(t, c)) out.push(visaoDe(t, c));
+  return out;
+}
 
 /** Tipo da tarefa = título (o ADVBox usa o tipo como título: "COMENTÁRIO", "PRAZO"…). */
 export function tipoIgnorado(t: TarefaPainel, ignorados: string[]): boolean {
@@ -165,6 +239,7 @@ export function calcularKpis(tarefas: TarefaPainel[], hoje: string, periodo: Per
   let atrasadas = 0, venceHoje = 0, proximos7 = 0, concluidasPeriodo = 0, semPrazo = 0, pendentes = 0, devidas = 0;
   const lim7 = somarDias(hoje, 7);
   for (const t of tarefas) {
+    if (!ehTarefaReal(t)) continue;
     if (estaConcluida(t)) {
       const d = diaConclusao(t);
       if (d && d >= periodo.de && d <= periodo.ate) concluidasPeriodo++;
@@ -203,8 +278,9 @@ export function porColaborador(
   const proxSex = somarDias(proxSeg, 4);
   const linhas = colaboradores.map((c) => {
     let pendentes = 0, atrasadas = 0, venceHoje = 0, proximaSemana = 0, concluidasPeriodo = 0, comPrazo = 0;
-    for (const t of tarefas) {
-      if (!pertenceA(t, c)) continue;
+    for (const t0 of tarefas) {
+      if (!pertenceA(t0, c) || !ehTarefaReal(t0)) continue;
+      const t = visaoDe(t0, c);
       if (estaConcluida(t)) {
         const d = diaConclusao(t);
         if (d && d >= periodo.de && d <= periodo.ate) concluidasPeriodo++;
@@ -230,6 +306,7 @@ export function concluidasPorDia(tarefas: TarefaPainel[], hoje: string, dias = 2
   const mapa = new Map<string, number>();
   for (let i = 0; i < dias; i++) mapa.set(somarDias(ini, i), 0);
   for (const t of tarefas) {
+    if (!ehTarefaReal(t)) continue;
     const d = diaConclusao(t);
     if (d && mapa.has(d)) mapa.set(d, (mapa.get(d) ?? 0) + 1);
   }
@@ -242,7 +319,7 @@ export function agendaProximaSemana(tarefas: TarefaPainel[], hoje: string): Arra
   const dias = [0, 1, 2, 3, 4].map((i) => somarDias(seg, i));
   return dias.map((dia) => ({
     dia,
-    tarefas: tarefas.filter((t) => !estaConcluida(t) && diaDoPrazo(t.date_deadline) === dia),
+    tarefas: tarefas.filter((t) => ehTarefaReal(t) && !estaConcluida(t) && diaDoPrazo(t.date_deadline) === dia),
   }));
 }
 
@@ -250,7 +327,7 @@ export function agendaProximaSemana(tarefas: TarefaPainel[], hoje: string): Arra
 export function paradas(tarefas: TarefaPainel[], hoje: string, dias = 15): Array<{ tarefa: TarefaPainel; diasParada: number }> {
   const out: Array<{ tarefa: TarefaPainel; diasParada: number }> = [];
   for (const t of tarefas) {
-    if (estaConcluida(t)) continue;
+    if (estaConcluida(t) || !ehTarefaReal(t)) continue;
     const u = ultimaMovimentacao(t);
     if (!u) continue;
     const n = diferencaDias(u, hoje);
@@ -258,6 +335,210 @@ export function paradas(tarefas: TarefaPainel[], hoje: string, dias = 15): Array
   }
   return out.sort((a, b) => b.diasParada - a.diasParada);
 }
+
+// ─────────── fonte única dos números (Minhas Tarefas, Painel, Agenda, menu, IA) ───────────
+
+/**
+ * Blocos de prazo, sem sobreposição:
+ *  atrasadas · hoje · amanha · proximos3 (os 3 dias depois de amanhã) · semana (resto até domingo) · depois · sem_prazo
+ */
+export type BlocoPrazo = "atrasadas" | "hoje" | "amanha" | "proximos3" | "semana" | "depois" | "sem_prazo";
+export const ORDEM_BLOCOS: BlocoPrazo[] = ["atrasadas", "hoje", "amanha", "proximos3", "semana", "depois", "sem_prazo"];
+
+/** Bloco de uma tarefa pendente (null se concluída). */
+export function blocoDe(t: TarefaPainel, hoje: string): BlocoPrazo | null {
+  if (estaConcluida(t)) return null;
+  const p = diaDoPrazo(t.date_deadline);
+  if (!p) return "sem_prazo";
+  if (p < hoje) return "atrasadas";
+  if (p === hoje) return "hoje";
+  if (p === somarDias(hoje, 1)) return "amanha";
+  if (p <= somarDias(hoje, 4)) return "proximos3";
+  if (p <= somarDias(segundaDaSemana(hoje), 6)) return "semana";
+  return "depois";
+}
+
+/** Intervalo de datas do bloco "próximos 3 dias" (os 3 dias depois de amanhã). */
+export const intervaloProximos3 = (hoje: string): Periodo => ({ de: somarDias(hoje, 2), ate: somarDias(hoje, 4) });
+
+export type ContagemBlocos = Record<BlocoPrazo, number> & { pendentes: number };
+
+const ordemPrazo = (a: TarefaPainel, b: TarefaPainel) =>
+  (diaDoPrazo(a.date_deadline) ?? "9999").localeCompare(diaDoPrazo(b.date_deadline) ?? "9999")
+  || String(a.task ?? "").localeCompare(String(b.task ?? ""), "pt-BR");
+
+/** Separa as tarefas REAIS pendentes por bloco (cada lista em ordem de prazo). */
+export function separarPorBloco(tarefas: TarefaPainel[], hoje: string): Record<BlocoPrazo, TarefaPainel[]> {
+  const out: Record<BlocoPrazo, TarefaPainel[]> = {
+    atrasadas: [], hoje: [], amanha: [], proximos3: [], semana: [], depois: [], sem_prazo: [],
+  };
+  for (const t of tarefas) {
+    if (!ehTarefaReal(t)) continue;
+    const b = blocoDe(t, hoje);
+    if (b) out[b].push(t);
+  }
+  for (const b of ORDEM_BLOCOS) out[b].sort(ordemPrazo);
+  return out;
+}
+
+/** A contagem que TODAS as telas mostram. */
+export function contarBlocos(tarefas: TarefaPainel[], hoje: string): ContagemBlocos {
+  const c: ContagemBlocos = { atrasadas: 0, hoje: 0, amanha: 0, proximos3: 0, semana: 0, depois: 0, sem_prazo: 0, pendentes: 0 };
+  for (const t of tarefas) {
+    if (!ehTarefaReal(t)) continue;
+    const b = blocoDe(t, hoje);
+    if (!b) continue;
+    c[b]++;
+    c.pendentes++;
+  }
+  return c;
+}
+
+/** Concluídas (tarefas reais) com data de conclusão dentro do período. */
+export function concluidasNoPeriodo(tarefas: TarefaPainel[], periodo: Periodo): TarefaPainel[] {
+  return tarefas.filter((t) => {
+    if (!ehTarefaReal(t)) return false;
+    const d = diaConclusao(t);
+    return !!d && d >= periodo.de && d <= periodo.ate;
+  });
+}
+
+/** concluídas no período ÷ (concluídas no período + pendentes com prazo até o fim do período). Só tarefas reais. */
+export function taxaDeConclusao(tarefas: TarefaPainel[], periodo: Periodo): number {
+  const feitas = concluidasNoPeriodo(tarefas, periodo).length;
+  let devidas = 0;
+  for (const t of tarefas) {
+    if (!ehTarefaReal(t) || estaConcluida(t)) continue;
+    const p = diaDoPrazo(t.date_deadline);
+    if (p && p <= periodo.ate) devidas++;
+  }
+  const base = feitas + devidas;
+  return base ? Math.round((feitas / base) * 100) : 100;
+}
+
+export interface NaoRespondido {
+  tarefa: TarefaPainel;
+  /** "mencao": comentário do ADVBox dirigido à pessoa e ainda aberto; "pergunta": tarefa com pergunta/pendência sem retorno. */
+  motivo: "mencao" | "pergunta";
+  horas: number;
+}
+
+const TEM_PERGUNTA = /\?|aguard|pendenc|retorn|favor (informar|responder|confirmar|verificar)|responder|confirmar/;
+
+/**
+ * "Não respondido":
+ *  - comentário/menção do ADVBox que continua aberto para a pessoa há mais de `horas` horas;
+ *  - tarefa real pendente cujo texto traz pergunta ou pendência e que está sem nenhuma mudança há mais de `horas` horas.
+ */
+export function naoRespondidos(tarefas: TarefaPainel[], agora: Date | number = new Date(), horas = 24): NaoRespondido[] {
+  const ms = typeof agora === "number" ? agora : agora.getTime();
+  const out: NaoRespondido[] = [];
+  for (const t of tarefas) {
+    if (estaConcluida(t)) continue;
+    const cat = categoriaDe(t);
+    if (cat === "alerta") continue;
+    if (cat === "comentario") {
+      const desde = Date.parse(instanteAdvbox(t.created_at_advbox) || String(t.primeira_vez_vista_em || t.created_at || ""));
+      if (Number.isNaN(desde)) continue;
+      const h = Math.floor((ms - desde) / 3_600_000);
+      if (h >= horas) out.push({ tarefa: t, motivo: "mencao", horas: h });
+      continue;
+    }
+    if (!TEM_PERGUNTA.test(normalizar(`${t.local ?? ""} ${t.comments ?? ""}`))) continue;
+    const desde = Date.parse(String(t.alterado_em || t.primeira_vez_vista_em || t.created_at || ""));
+    if (Number.isNaN(desde)) continue;
+    const h = Math.floor((ms - desde) / 3_600_000);
+    if (h >= horas) out.push({ tarefa: t, motivo: "pergunta", horas: h });
+  }
+  return out.sort((a, b) => b.horas - a.horas);
+}
+
+export interface Indicadores extends ContagemBlocos {
+  concluidasPeriodo: number;
+  taxaConclusao: number;
+  comentariosSemResposta: number;
+  perguntasSemRetorno: number;
+  paradas15: number;
+}
+
+export function indicadores(tarefas: TarefaPainel[], hoje: string, periodo: Periodo, agora: Date | number = new Date()): Indicadores {
+  const nr = naoRespondidos(tarefas, agora);
+  return {
+    ...contarBlocos(tarefas, hoje),
+    concluidasPeriodo: concluidasNoPeriodo(tarefas, periodo).length,
+    taxaConclusao: taxaDeConclusao(tarefas, periodo),
+    comentariosSemResposta: nr.filter((x) => x.motivo === "mencao").length,
+    perguntasSemRetorno: nr.filter((x) => x.motivo === "pergunta").length,
+    paradas15: paradas(tarefas, hoje, 15).length,
+  };
+}
+
+export type Semaforo = "verde" | "amarelo" | "vermelho";
+
+export interface LinhaGestao extends Indicadores {
+  colaborador: ColaboradorPainel;
+  maiorAtraso: number;
+  semaforo: Semaforo;
+}
+
+/** Vermelho: 3+ atrasadas ou algum atraso com mais de 7 dias. Amarelo: alguma atrasada ou 5+ vencendo hoje. */
+export function semaforoDe(atrasadas: number, maiorAtraso: number, venceHoje: number): Semaforo {
+  if (atrasadas >= 3 || maiorAtraso > 7) return "vermelho";
+  if (atrasadas >= 1 || venceHoje >= 5) return "amarelo";
+  return "verde";
+}
+
+/** Uma linha por colaborador, cada uma calculada com `indicadores` sobre as tarefas DELE (visão dele). */
+export function linhasGestao(
+  tarefas: TarefaPainel[], colaboradores: ColaboradorPainel[], hoje: string, periodo: Periodo, agora: Date | number = new Date(),
+): LinhaGestao[] {
+  return colaboradores.map((c) => {
+    const minhas = tarefasDe(tarefas, c);
+    const ind = indicadores(minhas, hoje, periodo, agora);
+    let maiorAtraso = 0;
+    for (const t of minhas) if (ehTarefaReal(t) && !estaConcluida(t)) maiorAtraso = Math.max(maiorAtraso, diasDeAtraso(t, hoje));
+    return { ...ind, colaborador: c, maiorAtraso, semaforo: semaforoDe(ind.atrasadas, maiorAtraso, ind.hoje) };
+  }).sort((a, b) =>
+    b.atrasadas - a.atrasadas || b.hoje - a.hoje || b.pendentes - a.pendentes
+    || String(a.colaborador.nome).localeCompare(String(b.colaborador.nome), "pt-BR"));
+}
+
+/** Tarefas reais pendentes com prazo em cada dia de uma semana (segunda a domingo). */
+export function agendaDaSemana(tarefas: TarefaPainel[], segunda: string): Array<{ dia: string; tarefas: TarefaPainel[] }> {
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const dia = somarDias(segunda, i);
+    return {
+      dia,
+      tarefas: tarefas.filter((t) => ehTarefaReal(t) && !estaConcluida(t) && diaDoPrazo(t.date_deadline) === dia).sort(ordemPrazo),
+    };
+  });
+}
+
+/** "faltam 3 dias", "vence hoje", "atrasada há 2 dias"… */
+export function textoPrazo(t: TarefaPainel, hoje: string): string {
+  const p = diaDoPrazo(t.date_deadline);
+  if (!p) return "sem prazo";
+  const n = diferencaDias(hoje, p);
+  if (n === 0) return "vence hoje";
+  if (n === 1) return "vence amanhã";
+  if (n > 1) return `faltam ${n} dias`;
+  return n === -1 ? "atrasada há 1 dia" : `atrasada há ${-n} dias`;
+}
+
+const PARTICULAS = new Set(["de", "da", "do", "das", "dos", "e"]);
+/** "CLECIANA MARIA DA SILVA" → "Cleciana Maria" (cabe na tabela sem rolagem). */
+export function nomeCurto(nome: string | null | undefined): string {
+  const partes = String(nome ?? "").trim().split(/\s+/).filter((p) => p && !PARTICULAS.has(p.toLowerCase()));
+  const cap = (p: string) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+  if (!partes.length) return "—";
+  const titulo = /^(dr|dra|sr|sra)\.?$/i.test(partes[0]) ? `${cap(partes[0].replace(/\.$/, ""))}. ` : "";
+  const resto = titulo ? partes.slice(1) : partes;
+  return titulo + resto.slice(0, 2).map(cap).join(" ");
+}
+
+/** Endereço da tarefa no ADVBox. */
+export const linkAdvbox = (t: Pick<TarefaPainel, "advbox_task_id">) =>
+  t.advbox_task_id ? `https://app.advbox.com.br/tasks/${t.advbox_task_id}` : "https://app.advbox.com.br/tasks";
 
 // ─────────── mensagens de WhatsApp ───────────
 

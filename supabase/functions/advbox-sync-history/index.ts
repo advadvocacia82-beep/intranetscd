@@ -6,7 +6,8 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-import { paginateAll, startSyncRun, finishSyncRun, syncEmAndamento } from "../_shared/advbox.ts";
+import { paginateUntilEmpty, startSyncRun, finishSyncRun, syncEmAndamento } from "../_shared/advbox.ts";
+import { categoriaDe, conclusaoAdvbox } from "../_shared/tarefas-painel-core.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 const ADVBOX_BASE = "https://app.advbox.com.br/api/v1";
@@ -80,24 +81,37 @@ Deno.serve(async (req) => {
     }
     const runId = await startSyncRun(supabaseAdmin, "advbox-tarefas-cache-sync");
     let posts: any[] = [];
-    let totalApi = 0;
+    let totalAnunciado = 0;
     let coletaCompleta = false;
     let falhasPagina = 0;
     try {
-      const r = await paginateAll("posts", advboxToken);
-      posts = r.items; totalApi = r.total; coletaCompleta = r.complete; falhasPagina = r.failedPages;
+      // Anda até a lista acabar: o total anunciado pelo ADVBox é inflado e não serve para saber se veio tudo.
+      const r = await paginateUntilEmpty("posts", advboxToken);
+      posts = r.items; totalAnunciado = r.declaredTotal; coletaCompleta = r.complete; falhasPagina = r.failedPages;
     } catch (e) {
       await finishSyncRun(supabaseAdmin, runId, "error", 0, (e as Error).message);
       throw e;
     }
-    console.log(`[sync-history] ${posts.length} tarefas recebidas de /posts`);
+    console.log(`[sync-history] ${posts.length} itens recebidos de /posts (anunciado ${totalAnunciado}, completa=${coletaCompleta})`);
     let synced = 0;
     let errors = 0;
+    let primeiroErro = "";
     const agora = new Date().toISOString();
+    const porCategoria: Record<string, number> = { tarefa: 0, comentario: 0, alerta: 0 };
+    let concluidasAdvbox = 0;
     const rows = posts.map((p: any) => {
       const users = Array.isArray(p.users) ? p.users : [];
+      const responsaveis = users.map((u: any) => ({
+        user_id: Number(u?.user_id) || 0, name: u?.name ?? null, completed: u?.completed || null,
+        urgent: u?.urgent ? 1 : 0, important: u?.important ? 1 : 0,
+      })).filter((u: any) => u.user_id > 0);
+      // Concluída = todos os responsáveis concluíram; a data é a que o ADVBox informa.
       const concluida = users.length > 0 && users.every((u: any) => !!u?.completed);
+      const concluidaEm = concluida ? conclusaoAdvbox(responsaveis) : null;
       const lw = p.lawsuit || {};
+      const categoria = categoriaDe({ task: p.task });
+      porCategoria[categoria]++;
+      if (concluida) concluidasAdvbox++;
       return {
         advbox_task_id: String(p.id),
         lawsuit_id: p.lawsuits_id ?? lw.id ?? 0,
@@ -110,27 +124,44 @@ Deno.serve(async (req) => {
         created_at_advbox: p.created_at || "",
         author: "",
         responsible: users.map((u: any) => u?.name).filter(Boolean).join(", "),
-        responsible_user_ids: users.map((u: any) => Number(u?.user_id)).filter((n: number) => n > 0),
+        responsible_user_ids: responsaveis.map((u: any) => u.user_id),
         customers_display: (lw.customers || []).map((c: any) => c?.name).filter(Boolean).join(", "),
         status: concluida ? "completed" : "pending",
         synced_at: agora,
+        // colunas novas (migration 20261211190000)
+        categoria,
+        responsaveis,
+        concluida_em: concluidaEm,
+        conclusao_origem: concluida ? "advbox" : null,
       };
     });
+    // Enquanto a migration nova não estiver aplicada, grava só as colunas antigas (a coleta não pode parar por isso).
+    let legado = false;
+    const semNovas = (r: any) => {
+      const { categoria: _c, responsaveis: _r, concluida_em: _d, conclusao_origem: _o, ...resto } = r;
+      return resto;
+    };
     for (let j = 0; j < rows.length; j += 200) {
       const chunk = rows.slice(j, j + 200);
-      const { error } = await supabaseAdmin
+      let { error } = await supabaseAdmin
         .from("advbox_tarefas_cache")
-        .upsert(chunk, { onConflict: "lawsuit_id,advbox_task_id" });
-      if (error) { errors++; console.error("[sync-history] upsert:", error.message); }
+        .upsert(legado ? chunk.map(semNovas) : chunk, { onConflict: "lawsuit_id,advbox_task_id" });
+      if (error && !legado && /categoria|responsaveis|concluida_em|conclusao_origem|schema cache|PGRST204|42703/i.test(`${(error as any).code} ${error.message}`)) {
+        legado = true;
+        console.warn("[sync-history] colunas novas ausentes — gravando no formato antigo:", error.message);
+        ({ error } = await supabaseAdmin
+          .from("advbox_tarefas_cache")
+          .upsert(chunk.map(semNovas), { onConflict: "lawsuit_id,advbox_task_id" }));
+      }
+      if (error) { errors++; primeiroErro ||= error.message; console.error("[sync-history] upsert:", error.message); }
       else synced += chunk.length;
     }
     const allLawsuits = new Set(rows.map((r) => r.lawsuit_id));
 
-    // A listagem /posts traz só tarefas em aberto. Quando a coleta veio COMPLETA,
-    // tarefas que sumiram dela foram concluídas (ou removidas) no ADVBox: marca como concluídas.
+    // Quando a coleta veio COMPLETA, tarefa pendente que sumiu da listagem foi concluída ou excluída
+    // no ADVBox: fecha com a data de agora e marca a origem "ausente". Coleta parcial nunca fecha nada.
     let completedMarked = 0;
-    // Completa = o ADVBox entregou todas as tarefas anunciadas (sem falha de página) e tudo foi gravado.
-    const completa = coletaCompleta && totalApi > 0 && errors === 0;
+    const completa = coletaCompleta && posts.length > 0 && errors === 0;
     if (completa) {
       // Processo atual de cada tarefa viva (a mesma tarefa pode ter mudado de processo no ADVBox).
       const vivos = new Map(rows.map((r) => [r.advbox_task_id, Number(r.lawsuit_id)]));
@@ -140,7 +171,7 @@ Deno.serve(async (req) => {
         const { data, error } = await supabaseAdmin
           .from("advbox_tarefas_cache").select("id, advbox_task_id, lawsuit_id").eq("status", "pending")
           .order("id", { ascending: true }).range(de, de + 999);
-        if (error) { errors++; console.error("[sync-history] ler pendentes:", error.message); break; }
+        if (error) { errors++; primeiroErro ||= error.message; console.error("[sync-history] ler pendentes:", error.message); break; }
         abertos.push(...(data || []));
         if (!data || data.length < 1000) break;
       }
@@ -151,25 +182,38 @@ Deno.serve(async (req) => {
         .map((a: any) => a.id);
       for (let j = 0; j < copiasVelhas.length; j += 200) {
         const { error } = await supabaseAdmin.from("advbox_tarefas_cache").delete().in("id", copiasVelhas.slice(j, j + 200));
-        if (error) { errors++; console.error("[sync-history] remover cópias:", error.message); }
+        if (error) { errors++; primeiroErro ||= error.message; console.error("[sync-history] remover cópias:", error.message); }
       }
-      for (let j = 0; j < sumiram.length; j += 200) {
-        const { error } = await supabaseAdmin.from("advbox_tarefas_cache")
-          .update({ status: "completed", synced_at: agora }).in("id", sumiram.slice(j, j + 200));
-        if (error) { errors++; console.error("[sync-history] concluir:", error.message); }
-        else completedMarked += Math.min(200, sumiram.length - j);
+      // Trava de segurança: se "sumiu" mais da metade das pendentes, algo está errado com a listagem — não fecha nada.
+      if (sumiram.length > 20 && sumiram.length > abertos.length / 2) {
+        errors++; primeiroErro ||= `${sumiram.length} de ${abertos.length} pendentes sumiram da lista de uma vez: nada foi fechado por segurança`;
+        console.error("[sync-history]", primeiroErro);
+      } else {
+        for (let j = 0; j < sumiram.length; j += 200) {
+          const ids = sumiram.slice(j, j + 200);
+          const patch: any = legado ? { status: "completed", synced_at: agora } : { status: "completed", synced_at: agora, conclusao_origem: "ausente" };
+          const { error } = await supabaseAdmin.from("advbox_tarefas_cache").update(patch).in("id", ids);
+          if (error) { errors++; primeiroErro ||= error.message; console.error("[sync-history] concluir:", error.message); }
+          else completedMarked += ids.length;
+        }
       }
     }
+    const tudoCerto = errors === 0 && completa;
     await finishSyncRun(
-      supabaseAdmin, runId, errors === 0 && completa ? "success" : "partial", synced,
-      errors ? `${errors} lote(s) com erro` : (!completa ? `Coleta parcial: ${posts.length}/${totalApi} tarefas` : undefined),
-      { total: totalApi, received: posts.length, completed_marked: completedMarked, failed_pages: falhasPagina },
+      supabaseAdmin, runId, tudoCerto ? "success" : "partial", synced,
+      errors ? `${errors} erro(s): ${primeiroErro}`.slice(0, 500)
+        : (!completa ? `Coleta interrompida: ${posts.length} itens recebidos antes de o ADVBox parar de responder` : undefined),
+      {
+        // `total` = o que a listagem realmente entrega; `total_anunciado` = número (inflado) que o ADVBox declara.
+        total: posts.length, total_anunciado: totalAnunciado, received: posts.length, completed_marked: completedMarked,
+        failed_pages: falhasPagina, por_categoria: porCategoria, concluidas_advbox: concluidasAdvbox, formato_antigo: legado,
+      },
     );
 
     console.log(`Sync complete: ${synced} tasks synced, ${errors} errors`);
 
     return new Response(
-      JSON.stringify({ success: true, synced, errors, lawsuits: allLawsuits.size, tasks_found: posts.length, tasks_completed: completedMarked }),
+      JSON.stringify({ success: true, completa: tudoCerto, synced, errors, erro: primeiroErro || null, lawsuits: allLawsuits.size, tasks_found: posts.length, total_anunciado: totalAnunciado, por_categoria: porCategoria, tasks_completed: completedMarked }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error) {

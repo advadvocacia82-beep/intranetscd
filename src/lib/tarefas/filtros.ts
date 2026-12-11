@@ -1,6 +1,6 @@
 import { differenceInCalendarDays } from "date-fns";
 
-export type FiltroData = "all" | "today" | "tomorrow" | "next7" | "overdue" | "no_deadline" | "custom";
+export type FiltroData = "all" | "today" | "tomorrow" | "next3" | "next7" | "overdue" | "no_deadline" | "custom";
 export type FiltroStatus = "all" | "pending" | "completed" | "overdue";
 export type FiltroOrigem = "all" | "advbox" | "interna";
 
@@ -44,6 +44,7 @@ function passaData(t: TarefaFiltravel, f: Filtros, hoje: Date): boolean {
   const diff = differenceInCalendarDays(t.deadline, hoje);
   if (f.data === "today") return diff === 0;
   if (f.data === "tomorrow") return diff === 1;
+  if (f.data === "next3") return diff >= 2 && diff <= 4; // os 3 dias depois de amanhã (mesmo bloco de Minhas Tarefas)
   if (f.data === "next7") return diff >= 0 && diff <= 7;
   // custom: limites inclusivos, comparando só o dia
   const dia = `${t.deadline.getFullYear()}-${String(t.deadline.getMonth() + 1).padStart(2, "0")}-${String(t.deadline.getDate()).padStart(2, "0")}`;

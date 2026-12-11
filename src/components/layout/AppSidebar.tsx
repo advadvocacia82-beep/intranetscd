@@ -52,6 +52,7 @@ import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useComercialAccess } from "@/hooks/useComercialAccess";
 import { useUnreadMessages } from "@/hooks/useUnreadMessages";
 import { useDjenNovasCount } from "@/hooks/useDjenNovasCount";
+import { useContadorMinhasTarefas } from "@/hooks/useTarefasDados";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "@/assets/logo-scd.jpeg";
 
@@ -348,6 +349,7 @@ export default function AppSidebar() {
   const { enabledModules } = useSystemModules();
   const { hasFinancialAccess } = useFinancialAccess();
   const { total: unreadInternal } = useUnreadMessages();
+  const minhasTarefas = useContadorMinhasTarefas();
   const djenNovas = useDjenNovasCount();
   const [expandedSections, setExpandedSections] = useState<string[]>([]);
   // No celular o menu começa recolhido e recolhe a cada navegação; aberto, ele
@@ -483,6 +485,14 @@ export default function AppSidebar() {
             title="Dados sincronizados com ADVBOX"
             className="w-1.5 h-1.5 rounded-full bg-sidebar-primary/70 shrink-0"
           />
+        )}
+        {child.path === "/juridico/tarefas" && minhasTarefas.total > 0 && (
+          <span
+            title={`${minhasTarefas.atrasadas} atrasada(s) e ${minhasTarefas.hoje} para hoje`}
+            className={`min-w-[18px] h-[18px] rounded-full text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none ${minhasTarefas.atrasadas > 0 ? "bg-red-500" : "bg-amber-500"}`}
+          >
+            {minhasTarefas.total > 99 ? "99+" : minhasTarefas.total}
+          </span>
         )}
         {isMensagens && unreadInternal > 0 && (
           <span className="min-w-[18px] h-[18px] rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center px-1 leading-none">
