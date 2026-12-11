@@ -9,6 +9,7 @@ import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
 import { FollowupsPainel, useFollowups } from "@/components/crm/FollowupsPainel";
 import { AgendarFollowupDialog } from "@/components/crm/AgendarFollowupDialog";
 import { PotenciaisLeadsPainel } from "@/components/crm/PotenciaisLeadsPainel";
+import { RemarketingPainel } from "@/components/crm/RemarketingPainel";
 import { agruparFollowups } from "@/lib/crm/followups";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -583,7 +584,7 @@ export default function CrmPipelinePage() {
   const [overId, setOverId] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<string>(
-    ["followups", "potenciais"].includes(searchParams.get("aba") || "") ? (searchParams.get("aba") as string) : "funil",
+    ["followups", "potenciais", "remarketing"].includes(searchParams.get("aba") || "") ? (searchParams.get("aba") as string) : "funil",
   );
   const [followupLead, setFollowupLead] = useState<Lead | null>(null);
   const { data: followups = [] } = useFollowups();
@@ -929,6 +930,8 @@ export default function CrmPipelinePage() {
                 ? "Follow-ups do dia: envie com 1 clique"
                 : tab === "potenciais"
                 ? "Quem chegou e mandou muitas mensagens: prioridade e remarketing"
+                : tab === "remarketing"
+                ? "Campanhas para chamar de volta quem parou de responder"
                 : "Visão analítica do funil de vendas"}
             </p>
           </div>
@@ -992,6 +995,19 @@ export default function CrmPipelinePage() {
               <TrendingUp size={14} className="mr-1.5" />
               Potenciais
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("remarketing")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "remarketing"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Sparkles size={14} className="mr-1.5" />
+              Remarketing
+            </Button>
           </div>
           <Button variant="outline" size="sm" onClick={load} disabled={loading} className="rounded-xl">
             <RefreshCw size={14} className={`mr-1.5 ${loading ? "animate-spin" : ""}`} />
@@ -1045,7 +1061,11 @@ export default function CrmPipelinePage() {
 
       {/* Conteúdo */}
       <AnimatePresence mode="wait">
-        {tab === "potenciais" ? (
+        {tab === "remarketing" ? (
+          <motion.div key="remarketing" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+            <RemarketingPainel stageLabels={stageLabels} />
+          </motion.div>
+        ) : tab === "potenciais" ? (
           <motion.div key="potenciais" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
             <PotenciaisLeadsPainel stageLabels={stageLabels} onAgendarFollowup={(l) => setFollowupLead(l as any)} />
           </motion.div>
