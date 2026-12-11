@@ -1,3 +1,4 @@
+import { autorizarSyncAdvbox } from "../_shared/advbox-auth.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -298,6 +299,9 @@ async function fetchBatch(token: string, startDate: string, endDate: string, off
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  // Grava em fin_lancamentos: só agendamento/chamada interna ou quem opera o Financeiro.
+  const negado = await autorizarSyncAdvbox(req, { financeiro: true });
+  if (negado) return negado;
 
   const startTime = Date.now();
   const supabase = createClient(
@@ -313,7 +317,9 @@ Deno.serve(async (req) => {
     const months = Number(body.months) || 12;
     const futureMonths = Number(body.future_months ?? 24);
     const forceRestart = body.force_restart === true;
-    const cron = body.cron === true;
+    // O agendamento manda {"scheduled": true}; antes só "cron: true" continuava a janela.
+    const cron = body.cron === true || body.scheduled === true;
+    const cadeia = Number(body.cadeia) || 0;
     const allowResume = body.allow_resume === true;
 
     // Period — include past AND future to capture pending bills (boletos, salários, diárias agendadas).
@@ -475,7 +481,7 @@ Deno.serve(async (req) => {
         // 1) tenta achar pelo advbox_transaction_id
         let { data: existing } = await supabase
           .from("fin_lancamentos")
-          .select("id, status, data_pagamento, valor")
+          .select("id, status, data_pagamento, valor, pendente_sync_advbox, cliente_nome, cliente_advbox_id, conta_origem_id, centro_custo_id, origem")
           .eq("advbox_transaction_id", advId)
           .maybeSingle();
 
@@ -489,7 +495,7 @@ Deno.serve(async (req) => {
           if (link?.lancamento_id) {
             const { data: linked } = await supabase
               .from("fin_lancamentos")
-              .select("id, status, data_pagamento, valor")
+              .select("id, status, data_pagamento, valor, pendente_sync_advbox, cliente_nome, cliente_advbox_id, conta_origem_id, centro_custo_id, origem")
               .eq("id", link.lancamento_id)
               .maybeSingle();
             if (linked) {
@@ -499,6 +505,13 @@ Deno.serve(async (req) => {
                 .eq("id", linked.id);
             }
           }
+        }
+
+        // Edição local ainda não enviada ao ADVBox: a intranet é quem manda até o envio — não reverte.
+        if (existing && (existing as any).pendente_sync_advbox) {
+          skipped++;
+          processed++;
+          continue;
         }
 
         // Detecta no-op cedo para preservar o contador skipped++ idêntico ao comportamento anterior
@@ -527,17 +540,19 @@ Deno.serve(async (req) => {
           data_pagamento: newPaymentDate,
           status: newStatus,
           categoria: tx.category || null,
-          cliente_nome: clienteNome,
-          cliente_advbox_id: clienteAdvId,
+          // Vínculos locais já preenchidos nunca são trocados por vazio quando a busca do ADVBox falha.
+          cliente_nome: clienteNome || (existing as any)?.cliente_nome || null,
+          cliente_advbox_id: clienteAdvId ?? (existing as any)?.cliente_advbox_id ?? null,
           processo_id: tx.lawsuit_id ? String(tx.lawsuit_id) : null,
-          conta_origem_id: contaId,
-          centro_custo_id: centroCustoId,
+          conta_origem_id: contaId ?? (existing as any)?.conta_origem_id ?? null,
+          centro_custo_id: centroCustoId ?? (existing as any)?.centro_custo_id ?? null,
           advbox_transaction_id: advId,
           advbox_category_id: advCategoryId,
           advbox_cost_center_id: advCostCenterId,
           advbox_customer_id: advCustomerId,
           descricao: tx.description || null,
-          origem: "advbox",
+          // Lançamento que nasceu na intranet/Asaas continua com a origem dele (só os novos são "advbox").
+          origem: (existing as any)?.origem || "advbox",
           updated_at: new Date().toISOString(),
         };
         const { data: ups, error: upsErr } = await supabase
@@ -575,22 +590,28 @@ Deno.serve(async (req) => {
       }).eq("id", status.id);
     }
 
-    const finalStatus = hasMore ? "running" : "completed";
+    // Pausado com trabalho por fazer = "idle" com last_offset > 0: a próxima chamada CONTINUA de onde parou.
+    // (Antes ficava "running", virava "travado" depois de 3 min e a próxima recomeçava do zero.)
+    const finalStatus = hasMore ? "idle" : "completed";
     await supabase.from("advbox_sync_status").update({
       status: finalStatus,
       completed_at: hasMore ? null : new Date().toISOString(),
     }).eq("id", status.id);
 
-    // Self-resume when called by cron and there's still data
-    if (hasMore && cron) {
-      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/sync-advbox-financial`, {
+    // Continua sozinha até terminar a janela (agendamento ou botão), com limite de segurança.
+    if (hasMore && cadeia < 60) {
+      const proxima = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/sync-advbox-financial`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          "x-service-role-key": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
         },
-        body: JSON.stringify({ months, future_months: futureMonths, cron: true, allow_resume: true }),
+        body: JSON.stringify({ months, future_months: futureMonths, cron: true, allow_resume: true, cadeia: cadeia + 1 }),
       }).catch(() => {});
+      // deno-lint-ignore no-explicit-any
+      const rt = (globalThis as any).EdgeRuntime;
+      if (rt?.waitUntil) rt.waitUntil(proxima);
     }
 
     return new Response(JSON.stringify({

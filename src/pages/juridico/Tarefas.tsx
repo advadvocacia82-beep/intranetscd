@@ -470,6 +470,7 @@ export default function JuridicoTarefas() {
       await qc.invalidateQueries({ queryKey: ["advbox-cached-tasks"] });
       qc.invalidateQueries({ queryKey: ["advbox-tarefas-ultima-sync"] });
       const d: any = data || {};
+      if (d.skipped) { toast.info("Já existe uma sincronização em andamento — os dados atualizam em instantes."); return; }
       const parts: string[] = [];
       if (d.users_found !== undefined) parts.push(`${d.users_found} usuários`);
       if (d.users_linked !== undefined) parts.push(`${d.users_linked} vinculados`);

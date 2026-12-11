@@ -198,7 +198,8 @@ Deno.serve(async (req) => {
         const rows = data.map((p: any) => ({
           advbox_id: String(p.id),
           nome: String(p.name || p.full_name || `Cliente ${p.id}`),
-          cpf_cnpj: p.cpf_cnpj || p.cpfCnpj || p.cpf || p.cnpj || null,
+          // O CPF/CNPJ do ADVBox vem em `identification` (mesmo campo usado na sync de clientes).
+          cpf_cnpj: p.identification || p.cpf_cnpj || p.cpfCnpj || p.cpf || p.cnpj || null,
           email: p.email || null,
           telefone: p.phone || p.cellphone || p.mobile || p.whatsapp || null,
           dados_json: p,
@@ -211,8 +212,10 @@ Deno.serve(async (req) => {
         total += rows.length;
         upsertCount += count ?? 0;
 
-        if (data.length < PER_PAGE) { done = true; break; }
-        offset += PER_PAGE;
+        // O ADVBox pode devolver menos itens que o pedido por página: anda pelo que veio e
+        // só para no fim real (total da API ou página vazia).
+        offset += data.length;
+        if (!apiTotal && data.length < PER_PAGE) { done = true; break; }
         if (apiTotal && offset >= apiTotal) { done = true; break; }
 
         await sleep(PAGE_DELAY_MS);

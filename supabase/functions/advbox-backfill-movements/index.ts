@@ -1,11 +1,16 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { corsHeaders, advboxFetch, sleep, BATCH_SIZE, startSyncRun, finishSyncRun } from '../_shared/advbox.ts';
+import { corsHeaders, advboxFetch, sleep, BATCH_SIZE, startSyncRun, finishSyncRun, syncEmAndamento, dataAdvbox } from '../_shared/advbox.ts';
+import { autorizarSyncAdvbox } from '../_shared/advbox-auth.ts';
 
 const WINDOW = 150;
+// Para antes do limite de 150 s da função: o progresso é salvo processo a processo.
+const ORCAMENTO_MS = 110_000;
 const SLEEP_BETWEEN_LAWSUITS_MS = 2000;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+  const negado = await autorizarSyncAdvbox(req);
+  if (negado) return negado;
 
   const token = Deno.env.get('ADVBOX_API_TOKEN');
   const supabase = createClient(
@@ -18,35 +23,31 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (await syncEmAndamento(supabase, 'advbox-backfill-movements')) {
+    return new Response(JSON.stringify({ ok: true, skipped: 'já em andamento' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
   const runId = await startSyncRun(supabase, 'advbox-backfill-movements');
   const start = Date.now();
   const errors: string[] = [];
 
   try {
-    // Lê progresso atual
-    const { data: cache } = await supabase
-      .from('advbox_dashboard_cache')
-      .select('backfill_progress')
-      .eq('id', 'singleton')
-      .single();
-    const progress: Array<{ lawsuit_id: number; status: string; last_run_at: string }> = cache?.backfill_progress ?? [];
-    const doneIds = new Set(progress.filter((p) => p.status === 'done').map((p) => p.lawsuit_id));
-
-    // Pega próximos lawsuits que ainda não foram backfillados, ordenados por updated_at desc
+    // Próximos processos ainda sem histórico carregado (progresso guardado no próprio processo).
     const { data: lawsuits, error: lsErr } = await supabase
       .from('advbox_lawsuits')
-      .select('advbox_id')
-      .order('updated_at', { ascending: false })
-      .limit(WINDOW * 4); // buffer
+      .select('advbox_id, backfill_tentativas')
+      .is('backfill_em', null)
+      .lt('backfill_tentativas', 3)
+      .order('advbox_id', { ascending: true })
+      .limit(WINDOW);
     if (lsErr) throw lsErr;
-
-    const window = (lawsuits ?? []).filter((l: any) => !doneIds.has(l.advbox_id)).slice(0, WINDOW);
-    console.log(`[backfill] janela de ${window.length} processos (já feitos: ${doneIds.size})`);
-
+    const window = lawsuits ?? [];
+    console.log(`[backfill] janela de ${window.length} processos`);
+    let processados = 0;
     let totalUpserted = 0;
-    const newProgress = [...progress];
-
     for (let i = 0; i < window.length; i += BATCH_SIZE) {
+      if (Date.now() - start > ORCAMENTO_MS) { console.log('[backfill] orçamento de tempo atingido — continua na próxima execução'); break; }
       const batch = window.slice(i, i + BATCH_SIZE);
       const results = await Promise.allSettled(
         batch.map(async (l: any) => {
@@ -63,7 +64,7 @@ Deno.serve(async (req) => {
               seen.set(aid, {
                 advbox_id: aid,
                 lawsuit_id: lid,
-                date: m.date ?? m.created_at ?? null,
+                date: dataAdvbox(m.date ?? m.created_at),
                 type: m.type ?? null,
                 description: m.description ?? m.text ?? null,
                 user_id: m.user_id ?? null,
@@ -82,31 +83,26 @@ Deno.serve(async (req) => {
           }
         })
       );
-      results.forEach((r) => {
-        if (r.status === 'fulfilled') {
-          totalUpserted += r.value.count;
-          newProgress.push({
-            lawsuit_id: r.value.lid,
-            status: r.value.error ? 'error' : 'done',
-            last_run_at: new Date().toISOString(),
-          });
-        }
-      });
+      for (const r of results) {
+        if (r.status !== 'fulfilled') continue;
+        totalUpserted += r.value.count;
+        processados++;
+        const lw: any = window.find((l: any) => l.advbox_id === r.value.lid);
+        await supabase.from('advbox_lawsuits').update(
+          r.value.error
+            ? { backfill_tentativas: (lw?.backfill_tentativas ?? 0) + 1 }
+            : { backfill_em: new Date().toISOString() },
+        ).eq('advbox_id', r.value.lid);
+      }
       await sleep(SLEEP_BETWEEN_LAWSUITS_MS);
     }
-
-    await supabase.from('advbox_dashboard_cache').upsert({
-      id: 'singleton',
-      backfill_progress: newProgress.slice(-2000), // mantém só últimos 2000 pra não inflar
-      updated_at: new Date().toISOString(),
-    });
 
     const durationMs = Date.now() - start;
     const status = errors.length === 0 ? 'success' : 'partial';
     await finishSyncRun(supabase, runId, status, totalUpserted, errors.slice(0, 5).join('; ') || undefined, {
-      durationMs, processedLawsuits: window.length,
+      durationMs, processedLawsuits: processados,
     });
-    return new Response(JSON.stringify({ ok: true, processedLawsuits: window.length, totalSynced: totalUpserted, durationMs, errors: errors.slice(0, 10) }), {
+    return new Response(JSON.stringify({ ok: true, processedLawsuits: processados, totalSynced: totalUpserted, durationMs, errors: errors.slice(0, 10) }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (e) {

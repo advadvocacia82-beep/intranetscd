@@ -57,9 +57,10 @@ Deno.serve(async (req) => {
   const acao = body.acao;
 
   async function log(resposta_id: string, a: string, resultado: string, extra: Record<string, unknown>) {
-    await admin.from("form_advbox_cadastros").insert({
+    const { error } = await admin.from("form_advbox_cadastros").insert({
       resposta_id, acao: a, resultado, user_id: ctx.userId, user_email: ctx.email, ...extra,
     });
+    if (error) console.error("[advbox-cadastrar-cliente] registro não gravado:", a, resultado, error.message);
   }
 
   try {
@@ -88,6 +89,18 @@ Deno.serve(async (req) => {
       if (cpf.length !== 11 && cpf.length !== 14) return json({ error: "CPF inválido" }, 400);
       if (!dados?.users_id || !dados?.customers_origins_id) return json({ error: "Escolha o responsável e a origem" }, 400);
 
+      // Trava por CPF ANTES de reconsultar e criar: dois envios simultâneos (duplo clique, duas abas)
+      // passavam juntos pela reconsulta e criavam o cliente duas vezes — e o ADVBox não deixa desfazer.
+      await admin.from("form_advbox_cadastros").delete()
+        .eq("acao", "criando").eq("cpf_digits", cpf).lt("created_at", new Date(Date.now() - 5 * 60_000).toISOString());
+      const { data: trava, error: errTrava } = await admin.from("form_advbox_cadastros").insert({
+        resposta_id, acao: "criando", resultado: "em_andamento", cpf_digits: cpf, user_id: ctx.userId, user_email: ctx.email,
+        mensagem: "Cadastro em andamento",
+      }).select("id").single();
+      if (errTrava || !trava) {
+        return json({ error: "Já existe um cadastro deste CPF em andamento. Aguarde alguns segundos e consulte de novo." }, 409);
+      }
+      try {
       const existentes = await buscarPorCpf(cpf);
       if (existentes.length) {
         await log(resposta_id, "vinculado", "sucesso", { advbox_customer_id: existentes[0].id, cpf_digits: cpf,
@@ -116,6 +129,9 @@ Deno.serve(async (req) => {
         person_type: cpf.length === 11 ? "PF" : "PJ", raw: { origem: "formulario", resposta_id },
       }, { onConflict: "advbox_id" });
       return json({ ok: true, ja_existia: false, customers_id: id });
+      } finally {
+        await admin.from("form_advbox_cadastros").delete().eq("id", trava.id);
+      }
     }
 
     return json({ error: "Ação inválida" }, 400);

@@ -6,7 +6,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-import { paginateAll, startSyncRun, finishSyncRun } from "../_shared/advbox.ts";
+import { paginateAll, startSyncRun, finishSyncRun, syncEmAndamento } from "../_shared/advbox.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 const ADVBOX_BASE = "https://app.advbox.com.br/api/v1";
@@ -72,12 +72,20 @@ Deno.serve(async (req) => {
 
     // Fonte única: listagem de tarefas do ADVBox (/posts). A antiga varredura de
     // history/{processo} estourava o limite da API (milhares de erros) e não trazia nada.
+    // Uma coleta de cada vez (clique no botão + agendamento juntos dividiam o limite do ADVBox).
+    if (await syncEmAndamento(supabaseAdmin, "advbox-tarefas-cache-sync", 10)) {
+      return new Response(JSON.stringify({ success: true, skipped: "Sincronização já em andamento" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const runId = await startSyncRun(supabaseAdmin, "advbox-tarefas-cache-sync");
     let posts: any[] = [];
     let totalApi = 0;
+    let coletaCompleta = false;
+    let falhasPagina = 0;
     try {
       const r = await paginateAll("posts", advboxToken);
-      posts = r.items; totalApi = r.total;
+      posts = r.items; totalApi = r.total; coletaCompleta = r.complete; falhasPagina = r.failedPages;
     } catch (e) {
       await finishSyncRun(supabaseAdmin, runId, "error", 0, (e as Error).message);
       throw e;
@@ -121,12 +129,30 @@ Deno.serve(async (req) => {
     // A listagem /posts traz só tarefas em aberto. Quando a coleta veio COMPLETA,
     // tarefas que sumiram dela foram concluídas (ou removidas) no ADVBox: marca como concluídas.
     let completedMarked = 0;
-    const completa = totalApi > 0 && posts.length >= totalApi && errors === 0;
+    // Completa = o ADVBox entregou todas as tarefas anunciadas (sem falha de página) e tudo foi gravado.
+    const completa = coletaCompleta && totalApi > 0 && errors === 0;
     if (completa) {
-      const vivos = new Set(rows.map((r) => r.advbox_task_id));
-      const { data: abertos } = await supabaseAdmin
-        .from("advbox_tarefas_cache").select("id, advbox_task_id").eq("status", "pending").limit(20000);
-      const sumiram = (abertos || []).filter((a: any) => !vivos.has(String(a.advbox_task_id))).map((a: any) => a.id);
+      // Processo atual de cada tarefa viva (a mesma tarefa pode ter mudado de processo no ADVBox).
+      const vivos = new Map(rows.map((r) => [r.advbox_task_id, Number(r.lawsuit_id)]));
+      // Paginado: o banco devolve no máximo 1000 linhas por consulta.
+      const abertos: any[] = [];
+      for (let de = 0; ; de += 1000) {
+        const { data, error } = await supabaseAdmin
+          .from("advbox_tarefas_cache").select("id, advbox_task_id, lawsuit_id").eq("status", "pending")
+          .order("id", { ascending: true }).range(de, de + 999);
+        if (error) { errors++; console.error("[sync-history] ler pendentes:", error.message); break; }
+        abertos.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      const sumiram = abertos.filter((a: any) => !vivos.has(String(a.advbox_task_id))).map((a: any) => a.id);
+      // Mesma tarefa gravada sob o processo antigo: é cópia velha, não conclusão — remove.
+      const copiasVelhas = abertos
+        .filter((a: any) => vivos.has(String(a.advbox_task_id)) && vivos.get(String(a.advbox_task_id)) !== Number(a.lawsuit_id))
+        .map((a: any) => a.id);
+      for (let j = 0; j < copiasVelhas.length; j += 200) {
+        const { error } = await supabaseAdmin.from("advbox_tarefas_cache").delete().in("id", copiasVelhas.slice(j, j + 200));
+        if (error) { errors++; console.error("[sync-history] remover cópias:", error.message); }
+      }
       for (let j = 0; j < sumiram.length; j += 200) {
         const { error } = await supabaseAdmin.from("advbox_tarefas_cache")
           .update({ status: "completed", synced_at: agora }).in("id", sumiram.slice(j, j + 200));
@@ -137,7 +163,7 @@ Deno.serve(async (req) => {
     await finishSyncRun(
       supabaseAdmin, runId, errors === 0 && completa ? "success" : "partial", synced,
       errors ? `${errors} lote(s) com erro` : (!completa ? `Coleta parcial: ${posts.length}/${totalApi} tarefas` : undefined),
-      { total: totalApi, received: posts.length, completed_marked: completedMarked },
+      { total: totalApi, received: posts.length, completed_marked: completedMarked, failed_pages: falhasPagina },
     );
 
     console.log(`Sync complete: ${synced} tasks synced, ${errors} errors`);

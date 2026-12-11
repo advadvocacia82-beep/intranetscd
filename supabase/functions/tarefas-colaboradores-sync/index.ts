@@ -131,7 +131,9 @@ Deno.serve(async (req) => {
     // registros existentes (vínculos já salvos)
     const { data: existentes } = await supabase
       .from("colaboradores_advbox")
-      .select("id, advbox_user_id, intranet_user_id, vinculo_confirmado, vinculo_origem, cpf, whatsapp");
+      .select("id, advbox_user_id, intranet_user_id, vinculo_confirmado, vinculo_origem, cpf, whatsapp, whatsapp_origem");
+    // Perfis já ligados com certeza (manual, e-mail, CPF ou telefone): o palpite por nome não pode reutilizá-los.
+    const perfisUsados = new Set<string>();
     const rowByAdvId = new Map<number, Record<string, unknown>>();
     for (const r of existentes ?? []) if (r.advbox_user_id) rowByAdvId.set(Number(r.advbox_user_id), r);
 
@@ -182,9 +184,10 @@ Deno.serve(async (req) => {
         if (telNorm && profByPhone.has(telNorm)) { prof = profByPhone.get(telNorm); criterio = "telefone"; }
       }
       if (!prof) {
-        const best = melhorPorNome(nome, profs, (p) => p.full_name);
+        const best = melhorPorNome(nome, profs.filter((p) => !perfisUsados.has(p.user_id)), (p) => p.full_name);
         if (best) { prof = best.item; criterio = "nome"; }
       }
+      if (prof) perfisUsados.add(prof.user_id);
       if (!prof) criterio = null;
       porCriterio[criterio ?? "sem_vinculo"]++;
 
@@ -192,7 +195,9 @@ Deno.serve(async (req) => {
       const telIntranetRaw = prof?.phone || prof?.celular || null;
       let whatsapp = normalizePhoneBR(telIntranetRaw);
       let origemTel: string | null = null;
-      if (whatsapp) { origemTel = "intranet"; telIntranet++; }
+      // WhatsApp editado à mão pelo administrador nunca é trocado pela sincronização.
+      if (existente?.whatsapp_origem === "manual" && existente?.whatsapp) { whatsapp = null; }
+      else if (whatsapp) { origemTel = "intranet"; telIntranet++; }
       else {
         whatsapp = normalizePhoneBR(telAdvboxRaw);
         if (whatsapp) { origemTel = "advbox"; telAdvbox++; }
@@ -218,11 +223,11 @@ Deno.serve(async (req) => {
       };
 
       if (existente) {
-        await supabase.from("colaboradores_advbox").update(patch).eq("id", existente.id as string);
-        atualizados++;
+        const { error: eUp } = await supabase.from("colaboradores_advbox").update(patch).eq("id", existente.id as string);
+        if (eUp) console.error("[tarefas-colaboradores-sync] atualizar", advboxId, eUp.message); else atualizados++;
       } else {
-        await supabase.from("colaboradores_advbox").insert({ advbox_user_id: advboxId, ...patch });
-        criados++;
+        const { error: eIns } = await supabase.from("colaboradores_advbox").insert({ advbox_user_id: advboxId, ...patch });
+        if (eIns) console.error("[tarefas-colaboradores-sync] criar", advboxId, eIns.message); else criados++;
       }
 
       detalhes.push({

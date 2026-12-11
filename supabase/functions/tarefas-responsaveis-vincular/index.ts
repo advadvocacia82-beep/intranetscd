@@ -60,12 +60,15 @@ Deno.serve(async (req) => {
       const { data: rows, error } = await supabase
         .from("advbox_tarefas_cache")
         .select("id, responsible, responsible_user_ids")
+        .order("id", { ascending: true })
         .range(from, from + PAGE - 1);
       if (error) throw error;
       if (!rows || rows.length === 0) break;
       total += rows.length;
 
       for (const r of rows as { id: string; responsible: string | null; responsible_user_ids: number[] | null }[]) {
+        // O ID numérico vindo do ADVBox é a fonte da verdade: palpite pelo nome só preenche quem veio sem ID.
+        if ((r.responsible_user_ids || []).length > 0) continue;
         const partes = (r.responsible || "").split(/[,;/]+/).map((p) => p.trim()).filter(Boolean);
         const ids: number[] = [];
         for (const p of partes) {
@@ -73,8 +76,7 @@ Deno.serve(async (req) => {
           if (id && !ids.includes(id)) ids.push(id);
           else if (!id) { semResolucao++; naoResolvidos.add(p.toUpperCase()); }
         }
-        const atual = (r.responsible_user_ids || []).slice().sort().join(",");
-        if (atual !== ids.slice().sort().join(",")) {
+        if (ids.length > 0) {
           await supabase.from("advbox_tarefas_cache").update({ responsible_user_ids: ids }).eq("id", r.id);
           atualizadas++;
         }

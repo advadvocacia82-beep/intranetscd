@@ -28,7 +28,9 @@ export function useAdvboxBirthdaysLocal() {
         cellphone: r.whatsapp,
         phone: r.phone,
         // birthdate em "DD/MM/YYYY" para compatibilidade com parseBirthdate existente
-        birthdate: r.birth_date_raw || (r.birth_date ? r.birth_date.split("-").reverse().join("/") : null),
+        // Preferência pela data já normalizada (AAAA-MM-DD → DD/MM/AAAA, sem passar por Date/UTC,
+        // que deslocava o aniversário para o dia anterior em Fortaleza).
+        birthdate: r.birth_date ? String(r.birth_date).slice(0, 10).split("-").reverse().join("/") : r.birth_date_raw || null,
         status: r.status,
       }));
       return { data: mapped };

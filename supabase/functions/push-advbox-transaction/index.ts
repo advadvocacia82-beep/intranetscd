@@ -254,7 +254,7 @@ Deno.serve(async (req) => {
       }
 
       // ADVBox rejeita date_payment no futuro — só envia se for hoje ou anterior
-      const today = new Date().toISOString().substring(0, 10);
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" }); // dia de Fortaleza (UTC virava "amanhã" após 21h)
       const datePayment = l.data_pagamento && l.data_pagamento <= today ? l.data_pagamento : null;
 
       const payload: Record<string, any> = {
@@ -330,15 +330,43 @@ Deno.serve(async (req) => {
           fpMatches = looseMatches;
         }
         if (fpMatches && fpMatches.length > 0) {
-          effectiveAdvboxId = String(fpMatches[0].advbox_transaction_id);
-          effectiveIsUpdate = true;
-          console.log(`[push-advbox] idempotência: lanc=${l.id} reaproveita advbox_transaction_id=${effectiveAdvboxId} de lanc=${fpMatches[0].id}`);
+          // NÃO reaproveita o ID de outro lançamento: isso fazia um PUT por cima da transação de OUTRA
+          // cobrança (duas cobranças reais do mesmo cliente/valor/vencimento viravam uma no ADVBox).
+          // Também não cria uma nova (poderia duplicar). Fica pendente para conferência humana.
+          const outro = fpMatches[0];
+          const motivo = `Possível duplicado: já existe lançamento igual (cliente, valor e vencimento) enviado ao ADVBox ` +
+            `(#${outro.advbox_transaction_id}, lançamento ${outro.id}). Confira antes de reenviar.`;
+          console.log(`[push-advbox] possível duplicado: lanc=${l.id} parecido com lanc=${outro.id} (ADVBox ${outro.advbox_transaction_id}) — não enviado`);
           await supabase.from("advbox_push_log").insert({
             lancamento_id: l.id,
-            action: "reuse_existing_by_fingerprint",
-            advbox_transaction_id: effectiveAdvboxId,
-            message: `reaproveitou id de outro lançamento (fingerprint match)`,
+            action: "blocked_possible_duplicate",
+            advbox_transaction_id: String(outro.advbox_transaction_id),
+            message: motivo,
           });
+          await supabase.from("fin_lancamentos").update({
+            pendente_sync_advbox: true,
+            sync_error: motivo,
+            sync_attempted_at: new Date().toISOString(),
+          }).eq("id", l.id);
+          pending++;
+          errors.push({ id: l.id, status: 409, body: motivo });
+          continue;
+        }
+      }
+
+      // Trava contra criação dupla (dois cliques, reenvio automático + manual, nova tentativa após
+      // tempo esgotado): só uma chamada por vez pode fazer o POST de um lançamento ainda sem ID.
+      if (!effectiveIsUpdate) {
+        const doisMinAtras = new Date(Date.now() - 2 * 60_000).toISOString();
+        const { data: travado } = await supabase.from("fin_lancamentos")
+          .update({ sync_attempted_at: new Date().toISOString() })
+          .eq("id", l.id)
+          .is("advbox_transaction_id", null)
+          .or(`sync_attempted_at.is.null,sync_attempted_at.lt.${doisMinAtras}`)
+          .select("id");
+        if (!travado || travado.length === 0) {
+          console.log(`[push-advbox] lanc=${l.id} já está sendo enviado (ou já tem ID) — pulado`);
+          continue;
         }
       }
 
@@ -397,9 +425,11 @@ Deno.serve(async (req) => {
         null;
       // mantém origem dentro do CHECK constraint ('manual','advbox','asaas')
       const newOrigem = l.origem === "asaas" ? "asaas" : "manual";
-      await supabase.from("fin_lancamentos").update({
+      const semIdNoPost = !effectiveIsUpdate && !advboxId;
+      const { error: errFinal } = await supabase.from("fin_lancamentos").update({
         pendente_sync_advbox: false,
-        sync_error: null,
+        // POST aceito sem ID devolvido: não reenvia sozinho (criaria outra), mas avisa para conferir.
+        sync_error: semIdNoPost ? "ADVBox aceitou o envio mas não devolveu o ID. Confira no ADVBox antes de editar este lançamento." : null,
         sync_attempted_at: new Date().toISOString(),
         advbox_transaction_id: advboxId ? String(advboxId) : l.advbox_transaction_id,
         origem: newOrigem,
@@ -408,6 +438,16 @@ Deno.serve(async (req) => {
         advbox_cost_center_id: cc.id ?? l.advbox_cost_center_id ?? null,
         advbox_customer_id: customerIdToSend ?? l.advbox_customer_id ?? null,
       }).eq("id", l.id);
+      if (errFinal) {
+        // Ex.: o ID devolvido já pertence a outro lançamento (índice único) — não esconde o problema.
+        console.error(`[push-advbox] não consegui gravar o retorno no lanc=${l.id}:`, errFinal.message);
+        await supabase.from("fin_lancamentos").update({
+          pendente_sync_advbox: true,
+          sync_error: `Enviado ao ADVBox (#${advboxId ?? "?"}), mas não foi possível gravar o vínculo: ${errFinal.message}`,
+        }).eq("id", l.id);
+        errors.push({ id: l.id, status: 500, body: errFinal.message });
+        continue;
+      }
 
       // Vincula no advbox_financial_sync para a importação reconhecer o registro
       // e atualizar o mesmo lançamento em vez de duplicar.

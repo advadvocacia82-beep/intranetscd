@@ -94,7 +94,7 @@ export default function Aniversarios() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const hojeStr = new Date().toISOString().slice(0, 10);
+  const hojeStr = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" }); // dia de Fortaleza
   const enviadoHoje = (nome: string) =>
     logs.some((l: any) => l.client_name === nome && l.sent_date === hojeStr && l.status === "enviado");
 
