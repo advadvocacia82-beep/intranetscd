@@ -239,7 +239,7 @@ serve(async (req) => {
           errors.push({ chat_id: rawChatId, error: error?.message || "Falha ao criar conversa" });
           continue;
         }
-        conversation = data;
+        conversation = data as any;
         conversationsImported++;
       }
 

@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
     }
 
     // Match cliente_advbox_id pós-insert
-    await supabase.rpc("exec_sql", {}).catch(() => null); // placeholder, RLS-safe via UPDATE direto:
+    await Promise.resolve(supabase.rpc("exec_sql", {})).catch(() => null); // placeholder, RLS-safe via UPDATE direto:
     const { error: matchErr } = await supabase
       .from("fin_lancamentos")
       .update({ /* triggers update do supabase via RLS */ })

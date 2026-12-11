@@ -92,7 +92,7 @@ export async function synthesizeSpeech(
       console.error("[elevenlabs-tts] resposta sem áudio");
       return null;
     }
-    const base64 = base64Encode(buf);
+    const base64 = base64Encode(buf.buffer as ArrayBuffer);
     return {
       base64,
       dataUri: `data:audio/mpeg;base64,${base64}`,

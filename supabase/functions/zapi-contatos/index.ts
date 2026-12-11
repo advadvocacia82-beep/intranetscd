@@ -139,7 +139,7 @@ serve(async (req) => {
         .is("merged_into_id", null)
         .order("created_at", { ascending: true })
         .limit(5);
-      let conversa = (existentes || []).find((c: any) => !c.hidden_due_to_merge) || null;
+      let conversa: any = (existentes || []).find((c: any) => !c.hidden_due_to_merge) || null;
 
       if (!conversa && lid) {
         const { data: porLid } = await supabase

@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     }
 
     const inFormData = await req.formData();
-    const audio = inFormData.get("audio");
+    const audio: any = inFormData.get("audio");
     if (!audio || !(audio instanceof File || audio instanceof Blob)) {
       return new Response(JSON.stringify({ error: "Campo 'audio' obrigatório" }), {
         status: 400,

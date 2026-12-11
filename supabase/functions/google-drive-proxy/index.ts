@@ -260,7 +260,7 @@ Deno.serve(async (req) => {
         }
         result = await garantirPastaCliente(token, {
           clientId,
-          parentId,
+          parentId: parentId as string,
           userId: ctx.userId,
           criarSubpastas: params.criarSubpastas !== false,
           source: "manual",

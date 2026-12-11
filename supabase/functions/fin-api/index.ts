@@ -95,7 +95,7 @@ const falha = (m: string): never => { throw new ErroUsuario(m); };
 async function executar(
   acao: string,
   b: Record<string, unknown>,
-  { db, userId, papel, cliente }: { db: ReturnType<typeof createClient>; userId: string; papel: PapelFinanceiro; cliente: string },
+  { db, userId, papel, cliente }: { db: any; userId: string; papel: PapelFinanceiro; cliente: string },
 ): Promise<unknown> {
   const hoje = hojeFortaleza();
   switch (acao) {

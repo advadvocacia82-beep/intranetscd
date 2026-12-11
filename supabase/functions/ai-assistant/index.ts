@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: authHeader } } }
     );
-    const { data: claims, error: claimsErr } = await supabase.auth.getClaims(authHeader.replace("Bearer ", ""));
+    const { data: claims, error: claimsErr } = await (supabase.auth as any).getClaims(authHeader.replace("Bearer ", ""));
     if (claimsErr || !claims?.claims) {
       return new Response(JSON.stringify({ error: "Token inválido" }), {
         status: 401,

@@ -33,7 +33,7 @@ async function extractDocx(bytes: Uint8Array): Promise<string> {
 }
 
 async function extractImage(bytes: Uint8Array, mime: string): Promise<string> {
-  const dataUrl = `data:${mime};base64,${b64encode(bytes)}`;
+  const dataUrl = `data:${mime};base64,${b64encode(bytes as unknown as ArrayBuffer)}`;
   const resp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },

@@ -308,7 +308,7 @@ serve(async (req) => {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (e) {
+  } catch (e: any) {
     console.error("comercial-wa-settings error", e);
     return new Response(JSON.stringify({ error: String(e?.message || e) }), {
       status: 500,
