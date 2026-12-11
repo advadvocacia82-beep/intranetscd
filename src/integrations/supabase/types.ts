@@ -17059,6 +17059,100 @@ export type Database = {
         }
         Relationships: []
       }
+      wa_respostas_etapas: {
+        Row: {
+          criado_em: string
+          criado_por: string | null
+          id: string
+          nome: string
+          ordem: number
+          setor: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nome: string
+          ordem?: number
+          setor: string
+        }
+        Update: {
+          criado_em?: string
+          criado_por?: string | null
+          id?: string
+          nome?: string
+          ordem?: number
+          setor?: string
+        }
+        Relationships: []
+      }
+      wa_respostas_rapidas: {
+        Row: {
+          arquivo_mime: string | null
+          arquivo_nome: string | null
+          arquivo_path: string | null
+          ativo: boolean
+          atualizado_em: string
+          codigo: string
+          conteudo: string
+          criado_em: string
+          criado_por: string | null
+          etapa_id: string | null
+          id: string
+          ordem: number
+          setor: string
+          tipo: string
+          titulo: string | null
+          usos: number
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_mime?: string | null
+          arquivo_nome?: string | null
+          arquivo_path?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo: string
+          conteudo?: string
+          criado_em?: string
+          criado_por?: string | null
+          etapa_id?: string | null
+          id?: string
+          ordem?: number
+          setor: string
+          tipo?: string
+          titulo?: string | null
+          usos?: number
+        }
+        Update: {
+          arquivo_mime?: string | null
+          arquivo_nome?: string | null
+          arquivo_path?: string | null
+          ativo?: boolean
+          atualizado_em?: string
+          codigo?: string
+          conteudo?: string
+          criado_em?: string
+          criado_por?: string | null
+          etapa_id?: string | null
+          id?: string
+          ordem?: number
+          setor?: string
+          tipo?: string
+          titulo?: string | null
+          usos?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wa_respostas_rapidas_etapa_id_fkey"
+            columns: ["etapa_id"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_etapas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weekly_prazos_report_config: {
         Row: {
           created_at: string
@@ -19743,6 +19837,7 @@ export type Database = {
           technical_key: string
         }[]
       }
+      wa_resposta_rapida_usada: { Args: { p_id: string }; Returns: undefined }
       whatsapp_first_contact_conversation_ids: {
         Args: Record<PropertyKey, never>
         Returns: {
