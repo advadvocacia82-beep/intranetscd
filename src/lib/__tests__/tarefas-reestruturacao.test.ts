@@ -9,6 +9,7 @@ import {
   pacoteColaborador, pacoteEquipe, retratoDe, tarefasCitadas, textoWhatsApp, ultimoDiaUtilDaSemana, type ConfigIa,
 } from "../../../supabase/functions/_shared/tarefas-assistente-core";
 import { paginateUntilEmpty } from "../../../supabase/functions/_shared/advbox";
+import { corpoNovaTarefa } from "../../pages/advbox/AdvboxTarefas";
 import { corpoDaResposta } from "../../components/tarefas/ResponderTarefaDialog";
 
 const HOJE = "2026-12-09"; // quarta
@@ -264,5 +265,9 @@ describe("o que a API do ADVBox libera", () => {
       comments: 'Resposta à tarefa "PETIÇÃO INICIAL" (nº 880001): Cliente assinou ontem.',
     });
     expect(corpoDaResposta({ tarefa: { task: "X", lawsuit_id: 1 }, de: 2, para: 1, tipoId: "5", texto: "ok!", prazo: "2026-12-15", hoje: HOJE }).date_deadline).toBe("2026-12-15");
+  });
+  it("Nova Tarefa ADVBOX envia os nomes de campo da documentação", () => {
+    expect(corpoNovaTarefa({ de: 2, responsaveis: [2, 5], task_type_id: "100", lawsuit_id: " 5000 ", date_start: "2026-12-14", time_start: "14:30", time_end: "16:00", deadline: "2026-12-18", location: "Sala 3", notes: "Levar documentos", urgent: true }))
+      .toEqual({ from: "2", guests: [2, 5], tasks_id: "100", lawsuits_id: "5000", start_date: "2026-12-14", start_time: "14:30", date_deadline: "2026-12-18", local: "Sala 3", comments: "Levar documentos", urgent: true, important: false });
   });
 });
