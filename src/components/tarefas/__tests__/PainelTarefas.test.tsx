@@ -23,7 +23,7 @@ const colabs = [
   { id: "b", nome: "BIA LIMA", advbox_user_id: 2 },
 ];
 const tarefas = [
-  { id: "1", task: "IMPUGNAÇÃO À CONTESTAÇÃO", customers_display: "JOÃO DA SILVA", responsible_user_ids: [1], date_deadline: somarDias(hoje, -3), status: "pending", alterado_em: "2026-01-01T12:00:00Z" },
+  { id: "1", advbox_task_id: "9001", lawsuit_id: 77, task: "IMPUGNAÇÃO À CONTESTAÇÃO", customers_display: "JOÃO DA SILVA", responsible_user_ids: [1], date_deadline: somarDias(hoje, -3), status: "pending", alterado_em: "2026-01-01T12:00:00Z" },
   { id: "2", task: "AUDIÊNCIA", responsible_user_ids: [2], date_deadline: hoje, status: "pending" },
   { id: "3", task: "PETIÇÃO", responsible_user_ids: [1], status: "completed", concluida_em: new Date().toISOString() },
   { id: "4", task: "COMENTÁRIO", responsible_user_ids: [1], date_deadline: hoje, status: "pending" },
@@ -72,7 +72,8 @@ describe("Minhas tarefas", () => {
     expect(screen.getAllByText("PRÓXIMOS 3 DIAS").length).toBeGreaterThan(0);
     expect(screen.getByText("IMPUGNAÇÃO À CONTESTAÇÃO")).toBeTruthy();
     expect(screen.getByText("JOÃO DA SILVA")).toBeTruthy();
-    expect(screen.getAllByText(/Abrir no ADVBox/).length).toBe(1);
+    expect(screen.getAllByText(/concluir no ADVBox/).length).toBe(1);
+    expect(screen.getAllByText("Responder").length).toBe(1);
     expect(screen.queryByText("AUDIÊNCIA")).toBeNull();            // é da Bia
     expect(screen.queryByText("COMENTÁRIO")).toBeNull();            // vai para Comentários e menções
     expect(screen.getByText(/aguardando resposta/)).toBeTruthy();

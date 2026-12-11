@@ -80,13 +80,15 @@ Deno.serve(async (req) => {
       });
     }
     const runId = await startSyncRun(supabaseAdmin, "advbox-tarefas-cache-sync");
+    const startedAt = Date.now();
     let posts: any[] = [];
     let totalAnunciado = 0;
     let coletaCompleta = false;
     let falhasPagina = 0;
     try {
       // Anda até a lista acabar: o total anunciado pelo ADVBox é inflado e não serve para saber se veio tudo.
-      const r = await paginateUntilEmpty("posts", advboxToken);
+      // A API aceita até 1000 por página: a lista inteira vem em poucas chamadas.
+      const r = await paginateUntilEmpty("posts", advboxToken, { pageSize: 1000 });
       posts = r.items; totalAnunciado = r.declaredTotal; coletaCompleta = r.complete; falhasPagina = r.failedPages;
     } catch (e) {
       await finishSyncRun(supabaseAdmin, runId, "error", 0, (e as Error).message);
@@ -99,7 +101,7 @@ Deno.serve(async (req) => {
     const agora = new Date().toISOString();
     const porCategoria: Record<string, number> = { tarefa: 0, comentario: 0, alerta: 0 };
     let concluidasAdvbox = 0;
-    const rows = posts.map((p: any) => {
+    const mapear = (p: any) => {
       const users = Array.isArray(p.users) ? p.users : [];
       const responsaveis = users.map((u: any) => ({
         user_id: Number(u?.user_id) || 0, name: u?.name ?? null, completed: u?.completed || null,
@@ -110,8 +112,6 @@ Deno.serve(async (req) => {
       const concluidaEm = concluida ? conclusaoAdvbox(responsaveis) : null;
       const lw = p.lawsuit || {};
       const categoria = categoriaDe({ task: p.task });
-      porCategoria[categoria]++;
-      if (concluida) concluidasAdvbox++;
       return {
         advbox_task_id: String(p.id),
         lawsuit_id: p.lawsuits_id ?? lw.id ?? 0,
@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
         start: p.date || "",
         date_deadline: p.date_deadline || "",
         created_at_advbox: p.created_at || "",
-        author: "",
+        // `author` NÃO entra aqui: a listagem não traz quem criou; ele é preenchido depois pelo histórico do processo.
         responsible: users.map((u: any) => u?.name).filter(Boolean).join(", "),
         responsible_user_ids: responsaveis.map((u: any) => u.user_id),
         customers_display: (lw.customers || []).map((c: any) => c?.name).filter(Boolean).join(", "),
@@ -134,7 +134,31 @@ Deno.serve(async (req) => {
         concluida_em: concluidaEm,
         conclusao_origem: concluida ? "advbox" : null,
       };
-    });
+    };
+    const rows = posts.map(mapear);
+
+    // Concluídas dos últimos 35 dias, pedidas ao ADVBox pelo filtro de data de conclusão: é daqui que vem
+    // a data REAL de cada conclusão (a listagem geral pode não trazer as já concluídas).
+    let concluidasPeriodo = 0;
+    let concluidasOk = false;
+    try {
+      const hojeF = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
+      const ini = new Date(Date.now() - 35 * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
+      const rc = await paginateUntilEmpty("posts", advboxToken, { pageSize: 1000, params: { completed_start: ini, completed_end: hojeF } });
+      concluidasOk = rc.complete;
+      const jaTem = new Set(rows.map((r) => r.advbox_task_id));
+      for (const p of rc.items) {
+        const r = mapear(p);
+        // Só entra o que o ADVBox confirma como concluído (se o filtro for ignorado, nada pendente é duplicado).
+        if (r.status !== "completed" || jaTem.has(r.advbox_task_id)) continue;
+        jaTem.add(r.advbox_task_id);
+        rows.push(r);
+        concluidasPeriodo++;
+      }
+    } catch (e) {
+      console.warn("[sync-history] concluídas do período não coletadas:", (e as Error).message);
+    }
+    for (const r of rows) { porCategoria[r.categoria]++; if (r.status === "completed") concluidasAdvbox++; }
     // Enquanto a migration nova não estiver aplicada, grava só as colunas antigas (a coleta não pode parar por isso).
     let legado = false;
     const semNovas = (r: any) => {
@@ -198,6 +222,44 @@ Deno.serve(async (req) => {
         }
       }
     }
+    // Quem criou cada tarefa: só o histórico por processo informa (GET /history/{processo}). Vai aos poucos
+    // (até 15 processos por coleta, para não gastar o limite de 30 consultas/min), sempre os que nunca foram
+    // consultados ou foram há mais tempo. Falha aqui não afeta a coleta.
+    const autores = { processos: 0, preenchidos: 0, erro: "" };
+    if (!legado) {
+      try {
+        const { data: faltam, error: eF } = await supabaseAdmin.from("advbox_tarefas_cache")
+          .select("id, lawsuit_id, task, created_at_advbox, autor_buscado_em")
+          .eq("status", "pending").eq("categoria", "tarefa").gt("lawsuit_id", 0).or("author.is.null,author.eq.")
+          .order("autor_buscado_em", { ascending: true, nullsFirst: true }).limit(400);
+        if (eF) throw new Error(eF.message);
+        const porProcesso = new Map<number, any[]>();
+        for (const t of (faltam || []) as any[]) {
+          if (!porProcesso.has(t.lawsuit_id) && porProcesso.size >= 15) continue;
+          porProcesso.set(t.lawsuit_id, [...(porProcesso.get(t.lawsuit_id) ?? []), t]);
+        }
+        const chave = (tarefa: unknown, criada: unknown) => `${String(tarefa ?? "").trim().toUpperCase()}|${String(criada ?? "").slice(0, 16)}`;
+        for (const [processo, lista] of porProcesso) {
+          if (Date.now() - startedAt > 100_000) break;
+          autores.processos++;
+          let hist: any[] = [];
+          try { hist = (await advboxGet(`history/${processo}`, advboxToken, { status: "pending" }))?.data ?? []; }
+          catch (e) { autores.erro ||= (e as Error).message.slice(0, 200); }
+          const autorDe = new Map<string, string>();
+          for (const h of Array.isArray(hist) ? hist : []) if (h?.author) autorDe.set(chave(h.task, h.created_at), String(h.author));
+          for (const t of lista) {
+            const autor = autorDe.get(chave(t.task, t.created_at_advbox)) || null;
+            await supabaseAdmin.from("advbox_tarefas_cache")
+              .update(autor ? { author: autor, autor_buscado_em: agora } : { autor_buscado_em: agora }).eq("id", t.id);
+            if (autor) autores.preenchidos++;
+          }
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      } catch (e) {
+        autores.erro ||= (e as Error).message.slice(0, 200);
+        console.warn("[sync-history] autores:", autores.erro);
+      }
+    }
     const tudoCerto = errors === 0 && completa;
     await finishSyncRun(
       supabaseAdmin, runId, tudoCerto ? "success" : "partial", synced,
@@ -207,6 +269,7 @@ Deno.serve(async (req) => {
         // `total` = o que a listagem realmente entrega; `total_anunciado` = número (inflado) que o ADVBox declara.
         total: posts.length, total_anunciado: totalAnunciado, received: posts.length, completed_marked: completedMarked,
         failed_pages: falhasPagina, por_categoria: porCategoria, concluidas_advbox: concluidasAdvbox, formato_antigo: legado,
+        concluidas_35_dias: concluidasPeriodo, concluidas_35_dias_ok: concluidasOk, autores,
       },
     );
 

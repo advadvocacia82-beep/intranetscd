@@ -9,6 +9,7 @@ import {
   pacoteColaborador, pacoteEquipe, retratoDe, tarefasCitadas, textoWhatsApp, ultimoDiaUtilDaSemana, type ConfigIa,
 } from "../../../supabase/functions/_shared/tarefas-assistente-core";
 import { paginateUntilEmpty } from "../../../supabase/functions/_shared/advbox";
+import { corpoDaResposta } from "../../components/tarefas/ResponderTarefaDialog";
 
 const HOJE = "2026-12-09"; // quarta
 const AGORA = Date.parse("2026-12-09T13:00:00Z"); // 10h em Fortaleza
@@ -242,5 +243,26 @@ describe("PARTE 4 — conteúdo: a IA só cita tarefa que existe", () => {
     // colaborador comum: a IA só recebe as tarefas dele
     const soLeo = contextoChat("o que a Sueli tem?", tarefasDe(BASE, leonardo), [leonardo], HOJE, AGORA);
     expect(soLeo.texto).not.toContain("AUDIÊNCIA");
+  });
+});
+
+describe("o que a API do ADVBox libera", () => {
+  it("concluídas por período: o filtro vai na consulta, em todas as páginas", async () => {
+    const urls: string[] = [];
+    const fetcher = async (url: string) => { urls.push(url); return { data: urls.length === 1 ? [{ id: 1 }] : [] }; };
+    const r = await paginateUntilEmpty("posts", "tk", { fetcher, pageSize: 1000, params: { completed_start: "2026-11-06", completed_end: "2026-12-11" } });
+    expect(r.complete).toBe(true);
+    expect(urls[0]).toBe("posts?limit=1000&offset=0&completed_start=2026-11-06&completed_end=2026-12-11");
+    expect(urls[1]).toContain("offset=1&completed_start=");
+  });
+  it("responder = criar tarefa nova no mesmo processo, com os campos que a API exige", () => {
+    const corpo = corpoDaResposta({
+      tarefa: { task: "PETIÇÃO INICIAL", advbox_task_id: "880001", lawsuit_id: 7001 }, de: 2, para: 1, tipoId: "500", texto: " Cliente assinou ontem. ", hoje: HOJE,
+    });
+    expect(corpo).toEqual({
+      from: "2", guests: [1], tasks_id: "500", lawsuits_id: "7001", start_date: HOJE,
+      comments: 'Resposta à tarefa "PETIÇÃO INICIAL" (nº 880001): Cliente assinou ontem.',
+    });
+    expect(corpoDaResposta({ tarefa: { task: "X", lawsuit_id: 1 }, de: 2, para: 1, tipoId: "5", texto: "ok!", prazo: "2026-12-15", hoje: HOJE }).date_deadline).toBe("2026-12-15");
   });
 });

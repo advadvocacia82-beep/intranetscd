@@ -1,8 +1,10 @@
-import { CalendarClock, ExternalLink, FileText, User, UserPen } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, ExternalLink, FileText, Reply, User, UserPen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   type TarefaPainel, blocoDe, diaConclusao, diaDoPrazo, fmtDia, instanteAdvbox, linkAdvbox, textoPrazo,
 } from "../../../supabase/functions/_shared/tarefas-painel-core";
+import { ResponderTarefaDialog } from "./ResponderTarefaDialog";
 
 const COR_BLOCO: Record<string, string> = {
   atrasadas: "border-l-destructive bg-destructive/5",
@@ -21,6 +23,7 @@ interface Props {
 
 /** Cartão de tarefa: tudo legível, sem texto cortado. */
 export function TarefaCartao({ tarefa: t, hoje, responsavel, compacto }: Props) {
+  const [respondendo, setRespondendo] = useState(false);
   const bloco = blocoDe(t, hoje);
   const prazo = diaDoPrazo(t.date_deadline);
   const concl = diaConclusao(t);
@@ -59,13 +62,24 @@ export function TarefaCartao({ tarefa: t, hoje, responsavel, compacto }: Props) 
           {autor ? `Criada por ${autor}` : "Criada"}{criada ? ` em ${fmtDia(criada.slice(0, 10))}` : ""}
           {responsavel ? <> · Resp.: <b className="text-foreground font-medium">{responsavel}</b></> : null}
         </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {!!t.advbox_task_id && !String(t.id).startsWith("int-") && (
+            <button
+              type="button" onClick={() => setRespondendo(true)}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <Reply className="h-3 w-3" /> Responder
+            </button>
+          )}
         <a
           href={linkAdvbox(t)} target="_blank" rel="noopener noreferrer"
           className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10"
         >
-          <ExternalLink className="h-3 w-3" /> Abrir no ADVBox
+          <ExternalLink className="h-3 w-3" /> {concl ? "Abrir no ADVBox" : "Abrir / concluir no ADVBox"}
         </a>
+        </span>
       </div>
+      {respondendo && <ResponderTarefaDialog tarefa={t} onClose={() => setRespondendo(false)} />}
     </div>
   );
 }

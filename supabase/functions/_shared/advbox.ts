@@ -146,11 +146,12 @@ export async function paginateAll<T = any>(
 export async function paginateUntilEmpty<T = any>(
   endpoint: string,
   token: string,
-  opts: { pageSize?: number; maxPages?: number; fetcher?: (url: string, token: string) => Promise<any> } = {},
+  opts: { pageSize?: number; maxPages?: number; params?: Record<string, string>; fetcher?: (url: string, token: string) => Promise<any> } = {},
 ): Promise<{ items: T[]; total: number; declaredTotal: number; complete: boolean; failedPages: number; duplicates: number; pages: number }> {
   const pageSize = opts.pageSize ?? PAGE_SIZE;
   const maxPages = opts.maxPages ?? 400;
   const buscar = opts.fetcher ?? advboxFetch;
+  const extra = opts.params ? `&${new URLSearchParams(opts.params).toString()}` : "";
   const porId = new Map<string, T>();
   const semId: T[] = [];
   let declaredTotal = 0;
@@ -162,7 +163,7 @@ export async function paginateUntilEmpty<T = any>(
       let resp: any = null;
       for (let tent = 0; tent < 3 && !resp; tent++) {
         try {
-          const r = await buscar(`${endpoint}?limit=${pageSize}&offset=${offset}`, token);
+          const r = await buscar(`${endpoint}?limit=${pageSize}&offset=${offset}${extra}`, token);
           if (Array.isArray(r?.data)) resp = r;
         } catch (e) {
           console.warn(`[paginateUntilEmpty] ${endpoint} offset=${offset}: ${(e as Error).message}`);
