@@ -1,5 +1,7 @@
 # Architecture rules
 
+- New-task alerts are awakened server-to-server immediately after cache writes, before author enrichment, and reuse the existing recipient/task lock and disabled/test controls; source discovery still depends on ADVBox collection.
+
 - Scheduled CRM follow-up delivery authenticates only managed cron credentials or an internal service bearer, never an ordinary approved-user session, because delivery runs with service privileges.
 
 - WhatsApp image downloads save original bytes as a local Blob with signature-validated image MIME and extension, avoiding remote Content-Disposition filenames and PDF conversion.

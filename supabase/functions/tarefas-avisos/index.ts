@@ -7,7 +7,7 @@
  *  - manhã (08:00): resumo da IA + resumo semanal (segunda) + atrasadas + vence hoje
  *  - tarde (16:00): vencem amanhã (ou até o próximo dia útil)
  *  - sexta (17:00): relatório do gestor (grupo ou administradores)
- *  - novas tarefas: após cada sincronização, dentro do horário comercial
+ *  - novas tarefas: assim que detectadas pela coleta; tick como recuperação
  * No máximo UMA mensagem por pessoa em cada horário. Cada envio é registrado em
  * `notificacoes_tarefas` com chave única ANTES de enviar: o mesmo aviso nunca sai duas vezes.
  *
@@ -16,6 +16,7 @@
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamadaAgendada } from "../_shared/tarefas-cron.ts";
+import { novaAvisavel } from "../_shared/tarefas-novas.ts";
 import { type EnvioTarefas, instanciaConectada, registrarEEnviar } from "../_shared/tarefas-envio.ts";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import {
@@ -66,6 +67,8 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const acao = String(body?.acao || ((porCron || porServico) ? "tick" : ""));
+  const imediata = acao === "nova_detectada";
+  if (imediata && !porCron) return json({ error: "Apenas chamada interna de sincronização." }, 403);
 
   try {
     const cfg = await carregarConfig(sb);
@@ -179,13 +182,8 @@ Deno.serve(async (req) => {
         }
       }
       if (tipo === "nova") {
-        const desde = cfg.novas_desde ? Date.parse(cfg.novas_desde) : NaN;
-        const limite = Date.now() - 3 * 86_400_000; // só tarefas realmente recentes
-        if (!Number.isNaN(desde)) {
-          const novas = tarefas.filter((t) => {
-            const vista = Date.parse(String(t.primeira_vez_vista_em || ""));
-            return avisavel(t) && vista > desde && vista > limite;
-          });
+        if (cfg.novas_desde) {
+          const novas = tarefas.filter((t) => novaAvisavel(t, cfg.novas_desde, Date.now()));
           for (const c of alvo) {
             const lista = novas.filter((t) => pertenceA(t, c));
             if (!lista.length) continue;
@@ -229,17 +227,19 @@ Deno.serve(async (req) => {
       return json(r);
     }
 
-    if (acao !== "tick" && acao !== "executar") return json({ error: "Ação inválida." }, 400);
+    if (acao !== "tick" && acao !== "executar" && !imediata) return json({ error: "Ação inválida." }, 400);
 
     // ── tick: decide o que está na hora ──
     if (!cfg.ativo) return json({ ok: true, pulado: "avisos desligados" });
-    if (!ehDiaUtil(hoje, feriados)) return json({ ok: true, pulado: "fim de semana ou feriado", hoje });
+    if (!imediata && !ehDiaUtil(hoje, feriados)) return json({ ok: true, pulado: "fim de semana ou feriado", hoje });
 
     const devidos: Tipo[] = [];
-    if (horarioDevido(hora, cfg.hora_manha) && (cfg.aviso_hoje || cfg.aviso_atrasada || cfg.aviso_semanal)) devidos.push("manha");
-    if (horarioDevido(hora, cfg.hora_tarde) && cfg.aviso_amanha) devidos.push("amanha");
-    if (diaDaSemana(hoje) === 5 && horarioDevido(hora, cfg.hora_gestor) && cfg.aviso_gestor) devidos.push("gestor");
-    if (cfg.aviso_nova && hora >= cfg.novas_inicio && hora < cfg.novas_fim) devidos.push("nova");
+    if (!imediata) {
+      if (horarioDevido(hora, cfg.hora_manha) && (cfg.aviso_hoje || cfg.aviso_atrasada || cfg.aviso_semanal)) devidos.push("manha");
+      if (horarioDevido(hora, cfg.hora_tarde) && cfg.aviso_amanha) devidos.push("amanha");
+      if (diaDaSemana(hoje) === 5 && horarioDevido(hora, cfg.hora_gestor) && cfg.aviso_gestor) devidos.push("gestor");
+    }
+    if (cfg.aviso_nova && (imediata || (hora >= cfg.novas_inicio && hora < cfg.novas_fim))) devidos.push("nova");
     if (!devidos.length) return json({ ok: true, pulado: "nada na hora", hora });
 
     const modoTeste = !!cfg.modo_teste;

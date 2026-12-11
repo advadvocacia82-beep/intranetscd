@@ -9,6 +9,7 @@ const corsHeaders = {
 import { paginateUntilEmpty, startSyncRun, finishSyncRun, syncEmAndamento } from "../_shared/advbox.ts";
 import { categoriaDe, conclusaoAdvbox } from "../_shared/tarefas-painel-core.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { avisarNovasAposColeta } from "../_shared/tarefas-novas.ts";
 
 const ADVBOX_BASE = "https://app.advbox.com.br/api/v1";
 
@@ -179,6 +180,15 @@ Deno.serve(async (req) => {
       }
       if (error) { errors++; primeiroErro ||= error.message; console.error("[sync-history] upsert:", error.message); }
       else synced += chunk.length;
+    }
+    // Não espera outro tick nem a busca demorada de autores para avisar novas tarefas.
+    if (!legado && synced > 0) {
+      try {
+        await avisarNovasAposColeta(supabaseAdmin, Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      } catch (e) {
+        console.warn("[sync-history] aviso imediato não concluído:", (e as Error).message);
+        // O agendamento existente permanece como recuperação, sem repetir tarefas já avisadas.
+      }
     }
     const allLawsuits = new Set(rows.map((r) => r.lawsuit_id));
 
