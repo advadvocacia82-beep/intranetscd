@@ -447,6 +447,8 @@ export type Database = {
         Row: {
           advbox_id: number
           area: string | null
+          backfill_em: string | null
+          backfill_tentativas: number
           court: string | null
           created_at: string
           customer_id: number | null
@@ -470,6 +472,8 @@ export type Database = {
         Insert: {
           advbox_id: number
           area?: string | null
+          backfill_em?: string | null
+          backfill_tentativas?: number
           court?: string | null
           created_at?: string
           customer_id?: number | null
@@ -492,6 +496,8 @@ export type Database = {
         Update: {
           advbox_id?: number
           area?: string | null
+          backfill_em?: string | null
+          backfill_tentativas?: number
           court?: string | null
           created_at?: string
           customer_id?: number | null
