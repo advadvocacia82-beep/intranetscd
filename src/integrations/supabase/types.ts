@@ -5017,6 +5017,154 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_remarketing_campanhas: {
+        Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
+          concluido_em: string | null
+          criado_em: string
+          criado_por: string | null
+          hora_fim: string
+          hora_inicio: string
+          id: string
+          incluir_saida: boolean
+          intervalo_max_seg: number
+          intervalo_min_seg: number
+          limite_diario: number
+          nome: string
+          publico: NonNullable<Json>
+          resposta_id: string | null
+          status: string
+          total: number
+          ultimo_envio_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          concluido_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          hora_fim?: string
+          hora_inicio?: string
+          id?: string
+          incluir_saida?: boolean
+          intervalo_max_seg?: number
+          intervalo_min_seg?: number
+          limite_diario?: number
+          nome: string
+          publico: NonNullable<Json>
+          resposta_id?: string | null
+          status?: string
+          total?: number
+          ultimo_envio_em?: string | null
+        }
+        Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          concluido_em?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          hora_fim?: string
+          hora_inicio?: string
+          id?: string
+          incluir_saida?: boolean
+          intervalo_max_seg?: number
+          intervalo_min_seg?: number
+          limite_diario?: number
+          nome?: string
+          publico?: NonNullable<Json>
+          resposta_id?: string | null
+          status?: string
+          total?: number
+          ultimo_envio_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_remarketing_campanhas_resposta_id_fkey"
+            columns: ["resposta_id"]
+            isOneToOne: false
+            referencedRelation: "wa_respostas_rapidas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_remarketing_destinatarios: {
+        Row: {
+          campanha_id: string
+          conversation_id: string
+          criado_em: string
+          enviado_em: string | null
+          id: string
+          lead_id: string | null
+          motivo: string | null
+          nome: string | null
+          respondeu_em: string | null
+          status: string
+          telefone: string | null
+          travado_em: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          campanha_id: string
+          conversation_id: string
+          criado_em?: string
+          enviado_em?: string | null
+          id?: string
+          lead_id?: string | null
+          motivo?: string | null
+          nome?: string | null
+          respondeu_em?: string | null
+          status?: string
+          telefone?: string | null
+          travado_em?: string | null
+        }
+        Update: {
+          campanha_id?: string
+          conversation_id?: string
+          criado_em?: string
+          enviado_em?: string | null
+          id?: string
+          lead_id?: string | null
+          motivo?: string | null
+          nome?: string | null
+          respondeu_em?: string | null
+          status?: string
+          telefone?: string | null
+          travado_em?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_remarketing_destinatarios_campanha_id_fkey"
+            columns: ["campanha_id"]
+            isOneToOne: false
+            referencedRelation: "crm_remarketing_campanhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_remarketing_optout: {
+        Row: {
+          conversation_id: string | null
+          criado_em: string
+          motivo: string | null
+          telefone_chave: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id?: string | null
+          criado_em?: string
+          motivo?: string | null
+          telefone_chave: string
+        }
+        Update: {
+          conversation_id?: string | null
+          criado_em?: string
+          motivo?: string | null
+          telefone_chave?: string
+        }
+        Relationships: []
+      }
       crm_report_config: {
         Row: {
           created_at: string
@@ -19723,6 +19871,18 @@ export type Database = {
           ultima_msg_em: string
         }[]
       }
+      crm_remarketing_aprovar: { Args: { p_campanha: string }; Returns: number }
+      crm_remarketing_publico: {
+        Args: { p_campanha?: string; p_publico: Json }
+        Returns: {
+          conversation_id: string
+          etapa: string
+          lead_id: string
+          nome: string
+          telefone: string
+        }[]
+      }
+      crm_telefone_chave: { Args: { p: string }; Returns: string }
       dashboard_principal: { Args: { p_days?: number }; Returns: Json }
       detectar_tipo_recebimento: {
         Args: { _categoria: string; _descricao: string }

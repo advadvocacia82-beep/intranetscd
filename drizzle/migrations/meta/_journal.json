@@ -288,6 +288,13 @@
       "when": 1797005926252,
       "tag": "0040_crm_potenciais_leads",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797019016340,
+      "tag": "0041_crm_remarketing",
+      "breakpoints": true
     }
   ]
 }
