@@ -1,7 +1,7 @@
 - [x] CRM 52c8a60: aplicar migration original de follow-ups, mantendo envio automático desligado
 - [x] CRM 52c8a60: publicar três funções e criar um agendamento HTTP de cinco minutos com credencial gerenciada existente
 - [x] CRM 52c8a60: sete testes passaram, consultas conferidas, função rejeitou credencial inválida e build OK
-- [ ] CRM 52c8a60: solicitar publicação da interface — autorizado prosseguir com os quatro alertas críticos existentes; validação visual da nova aba não concluída
+- [x] CRM 52c8a60: publicação da interface solicitada em 11/12, com autorização para prosseguir com os quatro alertas críticos existentes; implantação e validação visual da nova aba não confirmadas
 - [x] Contratos: atribuição única, honorários percentuais e eventos mensais; dez testes e build OK, outubro real e vínculos validados com conta autenticada, vínculos temporários restaurados, sem publicar
 - [x] Modelos: corrigir leitor Word indisponível; 41 testes e importação/parâmetros/salvamento autenticado validados sem publicar
 - [x] Modelos: reproduzir cadastro e geração de parâmetros, corrigir causas e testar lista de curatela
