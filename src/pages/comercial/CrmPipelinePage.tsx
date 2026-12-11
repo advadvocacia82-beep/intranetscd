@@ -569,7 +569,6 @@ export default function CrmPipelinePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [tab, setTab] = useState<string>("funil");
-  const [periodo, setPeriodo] = useState<"todos" | "dia" | "semana" | "mes">("todos");
   const [reportConfigOpen, setReportConfigOpen] = useState(false);
   const [stagesManagerOpen, setStagesManagerOpen] = useState(false);
   const [historyLead, setHistoryLead] = useState<Lead | null>(null);
@@ -762,27 +761,15 @@ export default function CrmPipelinePage() {
   }, []);
 
 
+  // Período fixo: a tela sempre mostra apenas os leads de hoje (Fortaleza)
   const filteredLeads = useMemo(() => {
-    if (periodo === "todos") return leads;
     const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(d);
-    const now = new Date();
-    const today = fmt(now);
-    let start = today;
-    if (periodo === "semana") {
-      const [y, m, d] = today.split("-").map(Number);
-      const base = new Date(Date.UTC(y, m - 1, d));
-      const dow = (base.getUTCDay() + 6) % 7; // segunda = 0
-      base.setUTCDate(base.getUTCDate() - dow);
-      start = base.toISOString().slice(0, 10);
-    } else if (periodo === "mes") {
-      start = today.slice(0, 8) + "01";
-    }
+    const today = fmt(new Date());
     return leads.filter((l) => {
       if (!l.created_at) return false;
-      const day = fmt(new Date(l.created_at));
-      return day >= start && day <= today;
+      return fmt(new Date(l.created_at)) === today;
     });
-  }, [leads, periodo]);
+  }, [leads]);
 
   const byStage = useMemo(() => {
     const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
@@ -990,22 +977,12 @@ export default function CrmPipelinePage() {
         </div>
       </motion.div>
 
-      {/* Filtro de período (data de entrada do lead) */}
+      {/* Período fixo: sempre Hoje */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Leads de:</span>
-        <div className="inline-flex items-center rounded-xl border border-border/60 bg-card p-1 shadow-sm">
-          {([["dia", "Hoje"], ["semana", "Esta semana"], ["mes", "Este mês"], ["todos", "Todos"]] as const).map(([v, label]) => (
-            <Button
-              key={v}
-              variant="ghost"
-              size="sm"
-              onClick={() => setPeriodo(v)}
-              className={`h-8 px-3 rounded-lg ${periodo === v ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
+        <span className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm">
+          Hoje
+        </span>
       </div>
 
       {/* Conteúdo */}
