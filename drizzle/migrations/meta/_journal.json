@@ -281,6 +281,13 @@
       "when": 1797004000884,
       "tag": "0039_crm_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797005926252,
+      "tag": "0040_crm_potenciais_leads",
+      "breakpoints": true
     }
   ]
 }

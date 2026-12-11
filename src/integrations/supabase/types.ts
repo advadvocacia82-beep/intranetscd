@@ -4940,6 +4940,83 @@ export type Database = {
         }
         Relationships: []
       }
+      crm_potenciais_config: {
+        Row: {
+          atualizado_em: string
+          grupo_id: string | null
+          grupo_nome: string | null
+          hora_envio: string
+          id: number
+          min_mensagens: number
+          relatorio_ativo: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_em?: string
+          grupo_id?: string | null
+          grupo_nome?: string | null
+          hora_envio?: string
+          id?: number
+          min_mensagens?: number
+          relatorio_ativo?: boolean
+        }
+        Update: {
+          atualizado_em?: string
+          grupo_id?: string | null
+          grupo_nome?: string | null
+          hora_envio?: string
+          id?: number
+          min_mensagens?: number
+          relatorio_ativo?: boolean
+        }
+        Relationships: []
+      }
+      crm_potenciais_envios: {
+        Row: {
+          chave: string
+          criado_em: string
+          criado_por: string | null
+          data: string
+          enviado_em: string | null
+          erro: string | null
+          grupo_id: string | null
+          grupo_nome: string | null
+          id: string
+          mensagem: string | null
+          status: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          enviado_em?: string | null
+          erro?: string | null
+          grupo_id?: string | null
+          grupo_nome?: string | null
+          id?: string
+          mensagem?: string | null
+          status?: string
+          total?: number
+        }
+        Update: {
+          chave?: string
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          enviado_em?: string | null
+          erro?: string | null
+          grupo_id?: string | null
+          grupo_nome?: string | null
+          id?: string
+          mensagem?: string | null
+          status?: string
+          total?: number
+        }
+        Relationships: []
+      }
       crm_report_config: {
         Row: {
           created_at: string
@@ -19625,6 +19702,27 @@ export type Database = {
         Returns: number
       }
       crm_funil_avancar: { Args: Record<PropertyKey, never>; Returns: number }
+      crm_potenciais_leads: {
+        Args: { p_ate: string; p_de: string; p_min?: number }
+        Returns: {
+          campanha: string
+          conversation_id: string
+          dia_entrada: string
+          entrou_em: string
+          etapa: string
+          lead_id: string
+          msgs_cliente_dia: number
+          msgs_cliente_total: number
+          msgs_nossas: number
+          nome: string
+          origem: string
+          responsavel_id: string
+          telefone: string
+          ultima_msg: string
+          ultima_msg_do_cliente: boolean
+          ultima_msg_em: string
+        }[]
+      }
       dashboard_principal: { Args: { p_days?: number }; Returns: Json }
       detectar_tipo_recebimento: {
         Args: { _categoria: string; _descricao: string }
