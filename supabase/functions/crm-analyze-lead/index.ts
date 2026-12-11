@@ -250,7 +250,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    const currentStage = (lead.etapa as Stage) || "novo_lead";
+    // Funil novo (BPC/LOAS): a análise segue raciocinando nas etapas clássicas; a etapa real do
+    // lead é traduzida para a equivalente e a sugestão volta traduzida para o funil novo (applyMove).
+    const currentStage = paraEtapaClassica(lead.etapa);
+    etapaRealPorLead.set(lead.id, String(lead.etapa || "novo_lead"));
 
     // A movimentação manual tem prioridade ABSOLUTA e permanente:
     // se um humano moveu o lead, a IA nunca mais muda a etapa dele.
@@ -630,6 +633,44 @@ Deno.serve(async (req) => {
  * (crm_leads.ai_suggestion, exibida no card como "Sugestão IA") e, no caso de handoff, pausa a IA
  * e avisa o atendente. A etapa (etapa/stage_change_source) não é alterada.
  */
+/** Etapa real do lead (funil novo) guardada por lead para a tradução da sugestão. */
+const etapaRealPorLead = new Map<string, string>();
+
+/** Funil novo → etapa clássica equivalente (usada só no raciocínio da análise). */
+function paraEtapaClassica(etapa: string | null | undefined): Stage {
+  const e = String(etapa || "novo_lead");
+  if ((STAGES as readonly string[]).includes(e)) return e as Stage;
+  const mapa: Record<string, Stage> = {
+    nao_respondeu: "primeiro_contato",
+    cadunico_pendente: "em_atendimento",
+    aguardando_documentacao: "em_atendimento",
+    documentacao_analise: "em_atendimento",
+    contrato_enviado: "proposta_enviada",
+    contrato_assinado: "cliente_fechado",
+    protocolado_inss: "cliente_fechado",
+    followup_1: "primeiro_contato",
+    followup_2: "primeiro_contato",
+    followup_3: "primeiro_contato",
+    reativacao: "perdido",
+    desqualificado: "perdido",
+  };
+  return mapa[e] || "novo_lead";
+}
+
+/** Etapa clássica sugerida → etapa do funil novo (as clássicas estão desativadas no CRM). */
+function paraFunilNovo(etapa: Stage): string {
+  const mapa: Partial<Record<Stage, string>> = {
+    primeiro_contato: "em_qualificacao",
+    encaminhado_humano: "em_qualificacao",
+    em_atendimento: "em_qualificacao",
+    agendamento_marcado: "em_qualificacao",
+    proposta_enviada: "contrato_enviado",
+    cliente_fechado: "contrato_assinado",
+    perdido: "reativacao",
+  };
+  return mapa[etapa] || etapa;
+}
+
 async function applyMove(
   supabase: ReturnType<typeof createClient>,
   leadId: string,
@@ -637,10 +678,15 @@ async function applyMove(
   decision: { new_stage: Stage; confidence: number; reason: string },
   trigger: string,
 ) {
-  if (decision.new_stage !== fromStage) {
+  const destino = paraFunilNovo(decision.new_stage);
+  const atual = etapaRealPorLead.get(leadId) ?? fromStage;
+  // Nunca sugere "voltar" um lead já avançado no funil novo para a qualificação por causa da tradução.
+  const avancado = ["cadunico_pendente", "aguardando_documentacao", "documentacao_analise", "contrato_enviado",
+    "contrato_assinado", "protocolado_inss"].includes(atual) && destino === "em_qualificacao";
+  if (decision.new_stage !== fromStage && destino !== atual && !avancado) {
     const patch: Record<string, unknown> = {
       ai_suggestion: {
-        to_stage: decision.new_stage,
+        to_stage: destino,
         confidence: decision.confidence,
         reason: decision.reason,
         suggested_at: new Date().toISOString(),
@@ -654,8 +700,8 @@ async function applyMove(
     await supabase.from("crm_pipeline_events").insert({
       lead_id: leadId,
       tipo: "ai_suggestion",
-      from_stage: fromStage,
-      to_stage: decision.new_stage,
+      from_stage: atual,
+      to_stage: destino,
       is_manual: false,
       payload: { ...decision, trigger },
     });
