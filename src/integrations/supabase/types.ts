@@ -839,8 +839,13 @@ export type Database = {
       advbox_tarefas_cache: {
         Row: {
           advbox_task_id: string | null
+          alterado_em: string | null
           author: string | null
+          autor_buscado_em: string | null
+          categoria: string
           comments: string | null
+          concluida_em: string | null
+          conclusao_origem: string | null
           created_at: string
           created_at_advbox: string | null
           customers_display: string | null
@@ -848,7 +853,9 @@ export type Database = {
           id: string
           lawsuit_id: number
           local: string | null
+          primeira_vez_vista_em: string | null
           process_number: string | null
+          responsaveis: NonNullable<Json>
           responsible: string | null
           responsible_user_ids: number[]
           start: string | null
@@ -859,8 +866,13 @@ export type Database = {
         ComputedFields: never
         Insert: {
           advbox_task_id?: string | null
+          alterado_em?: string | null
           author?: string | null
+          autor_buscado_em?: string | null
+          categoria?: string
           comments?: string | null
+          concluida_em?: string | null
+          conclusao_origem?: string | null
           created_at?: string
           created_at_advbox?: string | null
           customers_display?: string | null
@@ -868,7 +880,9 @@ export type Database = {
           id?: string
           lawsuit_id: number
           local?: string | null
+          primeira_vez_vista_em?: string | null
           process_number?: string | null
+          responsaveis?: NonNullable<Json>
           responsible?: string | null
           responsible_user_ids?: number[]
           start?: string | null
@@ -878,8 +892,13 @@ export type Database = {
         }
         Update: {
           advbox_task_id?: string | null
+          alterado_em?: string | null
           author?: string | null
+          autor_buscado_em?: string | null
+          categoria?: string
           comments?: string | null
+          concluida_em?: string | null
+          conclusao_origem?: string | null
           created_at?: string
           created_at_advbox?: string | null
           customers_display?: string | null
@@ -887,7 +906,9 @@ export type Database = {
           id?: string
           lawsuit_id?: number
           local?: string | null
+          primeira_vez_vista_em?: string | null
           process_number?: string | null
+          responsaveis?: NonNullable<Json>
           responsible?: string | null
           responsible_user_ids?: number[]
           start?: string | null
@@ -1963,6 +1984,75 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      analises_ia: {
+        Row: {
+          assinatura: string | null
+          chave: string
+          colaborador_id: string | null
+          conteudo: NonNullable<Json>
+          criado_em: string
+          criado_por: string | null
+          data: string
+          escopo: string
+          id: string
+          modelo: string | null
+          origem: string
+          retrato: Json | null
+          status: string
+          texto: string | null
+          tipo: string
+          tokens_entrada: number | null
+          tokens_saida: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          assinatura?: string | null
+          chave: string
+          colaborador_id?: string | null
+          conteudo?: NonNullable<Json>
+          criado_em?: string
+          criado_por?: string | null
+          data: string
+          escopo: string
+          id?: string
+          modelo?: string | null
+          origem?: string
+          retrato?: Json | null
+          status?: string
+          texto?: string | null
+          tipo?: string
+          tokens_entrada?: number | null
+          tokens_saida?: number | null
+        }
+        Update: {
+          assinatura?: string | null
+          chave?: string
+          colaborador_id?: string | null
+          conteudo?: NonNullable<Json>
+          criado_em?: string
+          criado_por?: string | null
+          data?: string
+          escopo?: string
+          id?: string
+          modelo?: string | null
+          origem?: string
+          retrato?: Json | null
+          status?: string
+          texto?: string | null
+          tipo?: string
+          tokens_entrada?: number | null
+          tokens_saida?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analises_ia_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "colaboradores_advbox"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       api_tokens: {
         Row: {
@@ -11400,6 +11490,134 @@ export type Database = {
           },
         ]
       }
+      notificacoes_tarefas: {
+        Row: {
+          chave: string
+          colaborador_id: string | null
+          criado_em: string
+          criado_por: string | null
+          data_ref: string | null
+          destino: string | null
+          enviado_em: string | null
+          erro: string | null
+          id: string
+          mensagem: string
+          modo_teste: boolean
+          status_envio: string
+          tarefa_id: string | null
+          tarefa_ids: string[]
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          colaborador_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data_ref?: string | null
+          destino?: string | null
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          mensagem?: string
+          modo_teste?: boolean
+          status_envio?: string
+          tarefa_id?: string | null
+          tarefa_ids?: string[]
+          tipo: string
+        }
+        Update: {
+          chave?: string
+          colaborador_id?: string | null
+          criado_em?: string
+          criado_por?: string | null
+          data_ref?: string | null
+          destino?: string | null
+          enviado_em?: string | null
+          erro?: string | null
+          id?: string
+          mensagem?: string
+          modo_teste?: boolean
+          status_envio?: string
+          tarefa_id?: string | null
+          tarefa_ids?: string[]
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacoes_tarefas_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "colaboradores_advbox"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificacoes_tarefas_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_tarefas_cache"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificacoes_tarefas_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "tarefas_v"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notificacoes_tarefas_novas: {
+        Row: {
+          colaborador_id: string
+          criado_em: string
+          notificacao_id: string | null
+          tarefa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          colaborador_id: string
+          criado_em?: string
+          notificacao_id?: string | null
+          tarefa_id: string
+        }
+        Update: {
+          colaborador_id?: string
+          criado_em?: string
+          notificacao_id?: string | null
+          tarefa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificacoes_tarefas_novas_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "colaboradores_advbox"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificacoes_tarefas_novas_notificacao_id_fkey"
+            columns: ["notificacao_id"]
+            isOneToOne: false
+            referencedRelation: "notificacoes_tarefas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificacoes_tarefas_novas_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_tarefas_cache"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificacoes_tarefas_novas_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "tarefas_v"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           body: string | null
@@ -16446,6 +16664,126 @@ export type Database = {
           },
         ]
       }
+      tarefas_avisos_config: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          atualizado_por: string | null
+          aviso_amanha: boolean
+          aviso_atrasada: boolean
+          aviso_gestor: boolean
+          aviso_hoje: boolean
+          aviso_nova: boolean
+          aviso_semanal: boolean
+          gestor_destino: string
+          gestor_grupo_id: string | null
+          gestor_grupo_nome: string | null
+          hora_gestor: string
+          hora_manha: string
+          hora_tarde: string
+          ia_no_resumo: boolean
+          id: number
+          ignorar_sem_prazo: boolean
+          link_intranet: string
+          modo_teste: boolean
+          novas_desde: string | null
+          novas_fim: string
+          novas_inicio: string
+          telefone_teste: string | null
+          tipos_ignorados: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          aviso_amanha?: boolean
+          aviso_atrasada?: boolean
+          aviso_gestor?: boolean
+          aviso_hoje?: boolean
+          aviso_nova?: boolean
+          aviso_semanal?: boolean
+          gestor_destino?: string
+          gestor_grupo_id?: string | null
+          gestor_grupo_nome?: string | null
+          hora_gestor?: string
+          hora_manha?: string
+          hora_tarde?: string
+          ia_no_resumo?: boolean
+          id?: number
+          ignorar_sem_prazo?: boolean
+          link_intranet?: string
+          modo_teste?: boolean
+          novas_desde?: string | null
+          novas_fim?: string
+          novas_inicio?: string
+          telefone_teste?: string | null
+          tipos_ignorados?: string[]
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          atualizado_por?: string | null
+          aviso_amanha?: boolean
+          aviso_atrasada?: boolean
+          aviso_gestor?: boolean
+          aviso_hoje?: boolean
+          aviso_nova?: boolean
+          aviso_semanal?: boolean
+          gestor_destino?: string
+          gestor_grupo_id?: string | null
+          gestor_grupo_nome?: string | null
+          hora_gestor?: string
+          hora_manha?: string
+          hora_tarde?: string
+          ia_no_resumo?: boolean
+          id?: number
+          ignorar_sem_prazo?: boolean
+          link_intranet?: string
+          modo_teste?: boolean
+          novas_desde?: string | null
+          novas_fim?: string
+          novas_inicio?: string
+          telefone_teste?: string | null
+          tipos_ignorados?: string[]
+        }
+        Relationships: []
+      }
+      tarefas_cron_token: {
+        Row: {
+          criado_em: string
+          id: number
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          id?: number
+          token?: string
+        }
+        Update: {
+          criado_em?: string
+          id?: number
+          token?: string
+        }
+        Relationships: []
+      }
+      tarefas_feriados: {
+        Row: {
+          data: string
+          descricao: string
+        }
+        ComputedFields: never
+        Insert: {
+          data: string
+          descricao?: string
+        }
+        Update: {
+          data?: string
+          descricao?: string
+        }
+        Relationships: []
+      }
       tarefas_historico: {
         Row: {
           advbox_post_id: number
@@ -16473,6 +16811,161 @@ export type Database = {
           usuario_id?: string | null
         }
         Relationships: []
+      }
+      tarefas_ia_config: {
+        Row: {
+          atualizacao_fim: string
+          atualizacao_inicio: string
+          atualizacao_intervalo_h: number
+          atualizado_em: string
+          atualizado_por: string | null
+          automatico: boolean
+          enviar_fechamento: boolean
+          enviar_gestao: boolean
+          enviar_plano: boolean
+          enviar_semanal: boolean
+          enviar_whatsapp: boolean
+          hora_fechamento: string
+          hora_plano: string
+          hora_semanal: string
+          id: number
+          limite_diario: number
+          link_intranet: string
+          modelo: string
+          modo_teste: boolean
+          telefone_gestao: string | null
+          telefone_teste: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          atualizacao_fim?: string
+          atualizacao_inicio?: string
+          atualizacao_intervalo_h?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automatico?: boolean
+          enviar_fechamento?: boolean
+          enviar_gestao?: boolean
+          enviar_plano?: boolean
+          enviar_semanal?: boolean
+          enviar_whatsapp?: boolean
+          hora_fechamento?: string
+          hora_plano?: string
+          hora_semanal?: string
+          id?: number
+          limite_diario?: number
+          link_intranet?: string
+          modelo?: string
+          modo_teste?: boolean
+          telefone_gestao?: string | null
+          telefone_teste?: string | null
+        }
+        Update: {
+          atualizacao_fim?: string
+          atualizacao_inicio?: string
+          atualizacao_intervalo_h?: number
+          atualizado_em?: string
+          atualizado_por?: string | null
+          automatico?: boolean
+          enviar_fechamento?: boolean
+          enviar_gestao?: boolean
+          enviar_plano?: boolean
+          enviar_semanal?: boolean
+          enviar_whatsapp?: boolean
+          hora_fechamento?: string
+          hora_plano?: string
+          hora_semanal?: string
+          id?: number
+          limite_diario?: number
+          link_intranet?: string
+          modelo?: string
+          modo_teste?: boolean
+          telefone_gestao?: string | null
+          telefone_teste?: string | null
+        }
+        Relationships: []
+      }
+      tarefas_ia_retratos: {
+        Row: {
+          alvo: string
+          assinatura: string
+          atualizado_em: string
+          dia: string
+          retrato: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          alvo: string
+          assinatura: string
+          atualizado_em?: string
+          dia: string
+          retrato?: NonNullable<Json>
+        }
+        Update: {
+          alvo?: string
+          assinatura?: string
+          atualizado_em?: string
+          dia?: string
+          retrato?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      tarefas_ia_uso: {
+        Row: {
+          colaborador_id: string | null
+          criado_em: string
+          dia: string
+          erro: string | null
+          id: string
+          modelo: string | null
+          ok: boolean
+          origem: string
+          pergunta: string | null
+          tipo: string
+          tokens_entrada: number
+          tokens_saida: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          colaborador_id?: string | null
+          criado_em?: string
+          dia: string
+          erro?: string | null
+          id?: string
+          modelo?: string | null
+          ok?: boolean
+          origem?: string
+          pergunta?: string | null
+          tipo: string
+          tokens_entrada?: number
+          tokens_saida?: number
+          user_id?: string | null
+        }
+        Update: {
+          colaborador_id?: string | null
+          criado_em?: string
+          dia?: string
+          erro?: string | null
+          id?: string
+          modelo?: string | null
+          ok?: boolean
+          origem?: string
+          pergunta?: string | null
+          tipo?: string
+          tokens_entrada?: number
+          tokens_saida?: number
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefas_ia_uso_colaborador_id_fkey"
+            columns: ["colaborador_id"]
+            isOneToOne: false
+            referencedRelation: "colaboradores_advbox"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tarefas_observacoes: {
         Row: {
@@ -16565,6 +17058,55 @@ export type Database = {
             columns: ["sentenca_id"]
             isOneToOne: false
             referencedRelation: "sentencas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tarefas_status_historico: {
+        Row: {
+          advbox_task_id: string | null
+          concluida_em: string | null
+          data: string
+          id: string
+          origem: string | null
+          status_anterior: string | null
+          status_novo: string | null
+          tarefa_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          advbox_task_id?: string | null
+          concluida_em?: string | null
+          data?: string
+          id?: string
+          origem?: string | null
+          status_anterior?: string | null
+          status_novo?: string | null
+          tarefa_id: string
+        }
+        Update: {
+          advbox_task_id?: string | null
+          concluida_em?: string | null
+          data?: string
+          id?: string
+          origem?: string | null
+          status_anterior?: string | null
+          status_novo?: string | null
+          tarefa_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tarefas_status_historico_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "advbox_tarefas_cache"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tarefas_status_historico_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "tarefas_v"
             referencedColumns: ["id"]
           },
         ]
@@ -19539,6 +20081,30 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      tarefas_v: {
+        Row: {
+          advbox_task_id: string | null
+          alterado_em: string | null
+          bloco: string | null
+          categoria: string | null
+          concluida_em: string | null
+          conclusao_origem: string | null
+          customers_display: string | null
+          id: string | null
+          lawsuit_id: number | null
+          prazo: string | null
+          primeira_vez_vista_em: string | null
+          process_number: string | null
+          responsaveis: Json | null
+          responsible: string | null
+          responsible_user_ids: number[] | null
+          status: string | null
+          synced_at: string | null
+          task: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_fin_cobrancas_problematicas: {
         Row: {
           asaas_id: string | null
@@ -20227,6 +20793,7 @@ export type Database = {
         Args: { p_charge_id: string }
         Returns: undefined
       }
+      tarefas_categoria: { Args: { titulo: string }; Returns: string }
       unaccent: { Args: { "": string }; Returns: string }
       verificar_documento_marcado: {
         Args: { p_codigo: string }

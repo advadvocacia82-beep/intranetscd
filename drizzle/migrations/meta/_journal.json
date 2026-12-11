@@ -295,6 +295,20 @@
       "when": 1797019016340,
       "tag": "0041_crm_remarketing",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797021515030,
+      "tag": "0042_tarefas_reestruturacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797021542885,
+      "tag": "0043_tarefas_autor",
+      "breakpoints": true
     }
   ]
 }

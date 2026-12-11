@@ -35,3 +35,6 @@
 - [x] Aplicar design premium minimalista na tela de acesso
 - [x] Testar autenticação e WhatsApp, além das telas desktop/celular
 - [ ] Não publicar sem autorização explícita
+
+- [x] Tarefas: aplicar reestruturação com separação autorizada dos agendamentos, depois aplicar autor; arquivos originais e tarefas_historico preservados; configurações e dois agendamentos conferidos
+- [ ] Tarefas: função de conferência tarefas_cron_listar não aplicada por depender de leitura de cron.job, bloqueada pelo Lovable Cloud; agendamentos consultáveis pela ferramenta própria
