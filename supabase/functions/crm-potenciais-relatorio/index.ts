@@ -62,6 +62,8 @@ Deno.serve(async (req) => {
     }
 
     if (acao === "tick") {
+      // Envio agendado: só o agendamento (segredo do cron) ou chamada interna — nunca a sessão de um usuário.
+      if (!porSistema) return json({ error: "Envio agendado só pelo agendamento." }, 403);
       if (!cfg.relatorio_ativo) return json({ ok: true, pulado: "relatório desligado" });
       if (!cfg.grupo_id) return json({ ok: true, pulado: "sem grupo configurado" });
       if (!horarioDevido(horaFortaleza(), cfg.hora_envio)) return json({ ok: true, pulado: "fora do horário" });
