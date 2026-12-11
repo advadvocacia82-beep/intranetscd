@@ -70,7 +70,7 @@ export function AssistenteIaConfig() {
   if (error) {
     return (
       <Card><CardContent className="p-4 text-sm text-destructive">
-        Assistente de Tarefas: a migration 20261211190000 ainda não foi aplicada no banco ({String((error as any)?.message || error)}).
+        Assistente de Tarefas: a migration 20261212090000 ainda não foi aplicada no banco ({String((error as any)?.message || error)}).
       </CardContent></Card>
     );
   }

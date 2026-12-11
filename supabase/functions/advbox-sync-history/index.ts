@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
         customers_display: (lw.customers || []).map((c: any) => c?.name).filter(Boolean).join(", "),
         status: concluida ? "completed" : "pending",
         synced_at: agora,
-        // colunas novas (migration 20261211190000)
+        // colunas novas (migration 20261212090000)
         categoria,
         responsaveis,
         concluida_em: concluidaEm,

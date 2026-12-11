@@ -230,3 +230,12 @@ verify_jwt = false
 
 [functions.tarefas-assistente]
 verify_jwt = false
+
+[functions.crm-followups-auto]
+verify_jwt = false
+
+[functions.crm-potenciais-relatorio]
+verify_jwt = false
+
+[functions.crm-remarketing-enviar]
+verify_jwt = false

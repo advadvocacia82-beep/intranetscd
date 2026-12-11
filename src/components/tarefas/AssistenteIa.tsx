@@ -161,7 +161,7 @@ export function AssistenteIaCard({ escopo, colaboradorId, nome, isAdmin }: Props
           </div>
         )}
         {isLoading && <p className="text-xs text-muted-foreground flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Carregando…</p>}
-        {semTabela && <p className="text-xs text-destructive">O assistente ainda não está disponível: falta aplicar a migration 20261211190000 no banco.</p>}
+        {semTabela && <p className="text-xs text-destructive">O assistente ainda não está disponível: falta aplicar a migration 20261212090000 no banco.</p>}
         {!isLoading && !semTabela && !c && (
           <p className="text-xs text-muted-foreground">
             Ainda não há nada gerado para {nome}. O assistente roda sozinho em dias úteis (plano às 07h30, atualizações a cada 2 h

@@ -280,23 +280,38 @@ serve(async (req) => {
 
 
     // ── dados reais do CRM ────────────────────────────────────────────────────
-    const { data: leads, error: leadsErr } = await supabase
-      .from("crm_leads")
-      .select("id, etapa, created_at, updated_at, last_message_at")
-      .limit(20000);
-    if (leadsErr) throw leadsErr;
-    const all = leads || [];
+    // Paginado: o banco devolve no máximo 1000 linhas por consulta.
+    const all: any[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data: pag, error: leadsErr } = await supabase
+        .from("crm_leads")
+        .select("id, etapa, created_at, updated_at, last_message_at")
+        .order("id", { ascending: true })
+        .range(de, de + 999);
+      if (leadsErr) throw leadsErr;
+      all.push(...(pag || []));
+      if (!pag || pag.length < 1000) break;
+    }
+
+    // Etapas do funil vêm do banco (as mesmas do CRM); a lista fixa fica só de reserva.
+    const { data: etapasDb } = await supabase
+      .from("crm_pipeline_stages").select("slug, name, emoji, position").eq("is_active", true).order("position");
+    const ETAPAS = (etapasDb && etapasDb.length)
+      ? (etapasDb as any[]).map((e) => ({ id: e.slug, label: e.name, emoji: e.emoji || "•" }))
+      : STAGES;
+    const FECHADOS = ["contrato_assinado", "protocolado_inss", "cliente_fechado"];
+    const ENCERRADOS = [...FECHADOS, "desqualificado", "reativacao", "perdido"];
 
     const byStage: Record<string, number> = {};
-    for (const s of STAGES) byStage[s.id] = 0;
+    for (const s of ETAPAS) byStage[s.id] = 0;
     for (const l of all) {
-      const key = l.etapa && l.etapa in byStage ? l.etapa : "novo_lead";
+      const key = l.etapa && l.etapa in byStage ? l.etapa : (ETAPAS[0]?.id || "novo_lead");
       byStage[key] = (byStage[key] || 0) + 1;
     }
 
     const total = all.length;
-    const ativos = all.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa)).length;
-    const fechados = byStage["cliente_fechado"] || 0;
+    const ativos = all.filter((l) => l.etapa && !ENCERRADOS.includes(l.etapa)).length;
+    const fechados = FECHADOS.reduce((s2, k) => s2 + (byStage[k] || 0), 0);
 
     const startIso = periodStart.toISOString();
     const novosPeriodo = all.filter((l) => l.created_at && l.created_at >= startIso).length;
@@ -309,14 +324,14 @@ serve(async (req) => {
     const evs = eventos || [];
     const avancaram = new Set(evs.filter((e) => e.to_stage).map((e) => e.lead_id)).size;
     const paraHumano = new Set(evs.filter((e) => e.to_stage === "encaminhado_humano").map((e) => e.lead_id)).size;
-    const fechadosPeriodo = new Set(evs.filter((e) => e.to_stage === "cliente_fechado").map((e) => e.lead_id)).size;
-    const perdidosPeriodo = new Set(evs.filter((e) => e.to_stage === "perdido").map((e) => e.lead_id)).size;
+    const fechadosPeriodo = new Set(evs.filter((e) => FECHADOS.includes(e.to_stage)).map((e) => e.lead_id)).size;
+    const perdidosPeriodo = new Set(evs.filter((e) => ["perdido", "desqualificado", "reativacao"].includes(e.to_stage)).map((e) => e.lead_id)).size;
+    const emFollowup = ["followup_1", "followup_2", "followup_3"].reduce((s2, k) => s2 + (byStage[k] || 0), 0);
 
     const nowMs = now.getTime();
     const ref = (l: any) => new Date(l.last_message_at || l.updated_at || l.created_at).getTime();
-    const abertos = all.filter((l) => l.etapa && !["cliente_fechado", "perdido"].includes(l.etapa));
+    const abertos = all.filter((l) => l.etapa && !ENCERRADOS.includes(l.etapa));
     const sem24h = abertos.filter((l) => nowMs - ref(l) > 24 * 3600000).length;
-    const aguardandoHumano = (byStage["encaminhado_humano"] || 0);
     const parados3d = abertos.filter((l) => nowMs - ref(l) > 3 * 86400000).length;
 
     const periodoNome = frequency === "semanal" ? "Semanal" : frequency === "mensal" ? "Mensal" : "Diário";
@@ -333,7 +348,7 @@ serve(async (req) => {
       ``,
       `📌 *FUNIL COMERCIAL*`,
       ``,
-      ...STAGES.map((s) => `${s.emoji} ${s.label}: ${byStage[s.id] || 0}`),
+      ...ETAPAS.map((s) => `${s.emoji} ${s.label}: ${byStage[s.id] || 0}`),
       ``,
       `📈 *MOVIMENTAÇÃO DO PERÍODO*`,
       ``,
@@ -346,7 +361,7 @@ serve(async (req) => {
       `⚠️ *ATENÇÃO*`,
       ``,
       `• Leads sem movimentação há mais de 24h: ${sem24h}`,
-      `• Leads aguardando atendimento humano: ${aguardandoHumano}`,
+      `• Leads em follow-up (pararam de responder): ${emFollowup}`,
       `• Leads parados há mais de 3 dias: ${parados3d}`,
       ``,
       `_Gerado automaticamente pelo CRM SCD._`,

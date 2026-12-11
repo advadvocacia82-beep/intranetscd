@@ -6,6 +6,12 @@ import CrmStagesManagerDialog from "@/components/crm/CrmStagesManagerDialog";
 import LeadStageHistoryDialog from "@/components/crm/LeadStageHistoryDialog";
 import CrmAnalyticsDashboard from "@/components/crm/CrmAnalyticsDashboard";
 import CrmReportConfigDialog from "@/components/crm/CrmReportConfigDialog";
+import { FollowupsPainel, useFollowups } from "@/components/crm/FollowupsPainel";
+import { AgendarFollowupDialog } from "@/components/crm/AgendarFollowupDialog";
+import { PotenciaisLeadsPainel } from "@/components/crm/PotenciaisLeadsPainel";
+import { RemarketingPainel } from "@/components/crm/RemarketingPainel";
+import { agruparFollowups } from "@/lib/crm/followups";
+import { useSearchParams } from "react-router-dom";
 import {
   DndContext,
   DragEndEvent,
@@ -61,6 +67,8 @@ function tint(hex: string, alpha: number) {
 
 /** Abre o histórico de movimentações do lead (injetado pela página). */
 const LeadHistoryContext = createContext<((l: Lead) => void) | null>(null);
+/** Abre o agendamento de follow-up do lead (sem precisar passar por todas as colunas). */
+const LeadFollowupContext = createContext<((l: Lead) => void) | null>(null);
 
 type AiSuggestion = {
   to_stage: string;
@@ -115,6 +123,7 @@ function LeadCard({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id });
   const openHistory = useContext(LeadHistoryContext);
+  const openFollowup = useContext(LeadFollowupContext);
   return (
     <div
       ref={setNodeRef}
@@ -122,7 +131,7 @@ function LeadCard({
       className="relative group"
     >
       {/* Action menu (sits above drag handle, doesn't trigger drag) */}
-      {(onEdit || onNote || onDelete || openHistory) && (
+      {(onEdit || onNote || onDelete || openHistory || openFollowup) && (
         <div
           className="absolute top-1.5 right-1.5 z-10"
           onPointerDown={(e) => e.stopPropagation()}
@@ -151,6 +160,11 @@ function LeadCard({
               {openHistory && (
                 <DropdownMenuItem onSelect={() => openHistory(lead)}>
                   <History size={14} className="mr-2" /> Histórico
+                </DropdownMenuItem>
+              )}
+              {openFollowup && (
+                <DropdownMenuItem onSelect={() => openFollowup(lead)}>
+                  <CalendarClock size={14} className="mr-2" /> Agendar follow-up
                 </DropdownMenuItem>
               )}
               {onDelete && (
@@ -568,7 +582,13 @@ export default function CrmPipelinePage() {
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-  const [tab, setTab] = useState<string>("funil");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<string>(
+    ["followups", "potenciais", "remarketing"].includes(searchParams.get("aba") || "") ? (searchParams.get("aba") as string) : "funil",
+  );
+  const [followupLead, setFollowupLead] = useState<Lead | null>(null);
+  const { data: followups = [] } = useFollowups();
+  const followupsVencidos = useMemo(() => agruparFollowups(followups).atrasados.length, [followups]);
   const [reportConfigOpen, setReportConfigOpen] = useState(false);
   const [stagesManagerOpen, setStagesManagerOpen] = useState(false);
   const [historyLead, setHistoryLead] = useState<Lead | null>(null);
@@ -683,7 +703,13 @@ export default function CrmPipelinePage() {
 
   async function acceptAiSuggestion(l: Lead) {
     if (!l.ai_suggestion) return;
-    const toStage = l.ai_suggestion.to_stage;
+    // Sugestões antigas podem apontar para etapas do funil anterior (desativadas): traduz para o funil novo.
+    const ETAPA_NOVA: Record<string, string> = {
+      primeiro_contato: "em_qualificacao", encaminhado_humano: "em_qualificacao", em_atendimento: "em_qualificacao",
+      agendamento_marcado: "em_qualificacao", proposta_enviada: "contrato_enviado", cliente_fechado: "contrato_assinado",
+      perdido: "reativacao",
+    };
+    const toStage = ETAPA_NOVA[l.ai_suggestion.to_stage] ?? l.ai_suggestion.to_stage;
     const reason = l.ai_suggestion.reason;
     setLeads((arr) => arr.map((x) => (x.id === l.id ? { ...x, etapa: toStage, ai_suggestion: null, ai_moved_at: new Date().toISOString(), ai_last_reason: reason } : x)));
     const { data: updated, error } = await supabase
@@ -900,6 +926,12 @@ export default function CrmPipelinePage() {
             <p className="text-sm text-muted-foreground mt-0.5">
               {tab === "funil"
                 ? "Arraste e solte os leads entre as etapas do funil"
+                : tab === "followups"
+                ? "Follow-ups do dia: envie com 1 clique"
+                : tab === "potenciais"
+                ? "Quem chegou e mandou muitas mensagens: prioridade e remarketing"
+                : tab === "remarketing"
+                ? "Campanhas para chamar de volta quem parou de responder"
                 : "Visão analítica do funil de vendas"}
             </p>
           </div>
@@ -933,6 +965,48 @@ export default function CrmPipelinePage() {
             >
               <BarChart3 size={14} className="mr-1.5" />
               Dashboard
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("followups")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "followups"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <CalendarClock size={14} className="mr-1.5" />
+              Follow-ups
+              {followupsVencidos > 0 && (
+                <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground">{followupsVencidos}</span>
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("potenciais")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "potenciais"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <TrendingUp size={14} className="mr-1.5" />
+              Potenciais
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTab("remarketing")}
+              className={`h-8 px-3 rounded-lg transition-all ${
+                tab === "remarketing"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Sparkles size={14} className="mr-1.5" />
+              Remarketing
             </Button>
           </div>
           <Button variant="outline" size="sm" onClick={load} disabled={loading} className="rounded-xl">
@@ -987,7 +1061,19 @@ export default function CrmPipelinePage() {
 
       {/* Conteúdo */}
       <AnimatePresence mode="wait">
-        {tab === "dashboard" ? (
+        {tab === "remarketing" ? (
+          <motion.div key="remarketing" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+            <RemarketingPainel stageLabels={stageLabels} />
+          </motion.div>
+        ) : tab === "potenciais" ? (
+          <motion.div key="potenciais" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+            <PotenciaisLeadsPainel stageLabels={stageLabels} onAgendarFollowup={(l) => setFollowupLead(l as any)} />
+          </motion.div>
+        ) : tab === "followups" ? (
+          <motion.div key="followups" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+            <FollowupsPainel stageLabels={stageLabels} />
+          </motion.div>
+        ) : tab === "dashboard" ? (
           <motion.div
             key="dashboard"
             initial={{ opacity: 0, y: 10 }}
@@ -1027,6 +1113,7 @@ export default function CrmPipelinePage() {
             </motion.div>
 
             <LeadHistoryContext.Provider value={setHistoryLead}>
+            <LeadFollowupContext.Provider value={setFollowupLead}>
               <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
                 {stages.length === 0 ? (
                   <Card className="p-10 text-center rounded-2xl border-dashed">
@@ -1041,6 +1128,7 @@ export default function CrmPipelinePage() {
                   {activeLead && activeStage ? <LeadCard lead={activeLead} stage={activeStage} /> : null}
                 </DragOverlay>
               </DndContext>
+            </LeadFollowupContext.Provider>
             </LeadHistoryContext.Provider>
           </motion.div>
         )}
@@ -1049,6 +1137,7 @@ export default function CrmPipelinePage() {
 
 
       {/* Editar Lead */}
+      {followupLead && <AgendarFollowupDialog lead={followupLead} onClose={() => setFollowupLead(null)} />}
       <Dialog open={!!editLead} onOpenChange={(o) => !o && setEditLead(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

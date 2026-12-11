@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
 
   try {
     const { data: cfgRow, error: cfgErr } = await sb.from("tarefas_ia_config").select("*").eq("id", 1).maybeSingle();
-    if (cfgErr || !cfgRow) return json({ error: "Configuração do assistente não encontrada (aplique a migration 20261211190000)." }, 500);
+    if (cfgErr || !cfgRow) return json({ error: "Configuração do assistente não encontrada (aplique a migration 20261212090000)." }, 500);
     const cfg = cfgRow as ConfigIa;
     const agoraD = new Date();
     const agora = agoraD.getTime();
