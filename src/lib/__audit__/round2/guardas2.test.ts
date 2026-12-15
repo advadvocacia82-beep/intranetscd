@@ -89,6 +89,9 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/VisaoPorClientePage.tsx": 2
  },
  "LEITURA_DIRETA_FIN": {
+  // Legítimas (vieram de NotasFiscais.tsx): busca de cobrança para emitir nota e a cobrança vinculada exibida no detalhe.
+  "src/components/financeiro/notas/EmitirNotaDialog.tsx": 1,
+  "src/components/financeiro/notas/NotaDetalheSheet.tsx": 1,
   "src/components/financeiro/AsaasChargeActions.tsx": 1,
   "src/components/financeiro/painel/InadimplenciaTab.tsx": 1,
   "src/components/financeiro/painel/NovoLancamentoAdvboxDialog.tsx": 5,
@@ -111,7 +114,6 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/FinanceiroLegado.tsx": 2,
   "src/pages/financeiro/FluxoCaixa.tsx": 1,
   "src/pages/financeiro/Inadimplencia.tsx": 1,
-  "src/pages/financeiro/NotasFiscais.tsx": 1,
   "src/pages/financeiro/PainelAdvbox.tsx": 1,
   "src/pages/financeiro/PrecatoriosRpv.tsx": 1,
   "src/pages/financeiro/TransacoesPage.tsx": 2

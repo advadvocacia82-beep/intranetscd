@@ -1,6 +1,7 @@
 // Operações de NFS-e no Asaas reaproveitando o cliente compartilhado (fila + backoff).
 import { asaasFetch } from "./asaas-client.ts";
 import { erroDeNotaJaVinculada, notaComErroDaCobranca, podeEmitirParaCobranca, statusDoEvento } from "./nfse-regras.ts";
+import { cancelarEnvioPendente, prepararEnvio } from "./nfse-envio.ts";
 
 export interface EmissaoInput {
   payment?: string | null;
@@ -30,11 +31,35 @@ export async function registrarEvento(sb: any, e: {
   return error;
 }
 
+/** Nome do cliente no cadastro (notas importadas do Asaas chegam sem nome). */
+async function nomeDoCliente(sb: any, asaasCustomerId: string | null | undefined): Promise<string | null> {
+  if (!asaasCustomerId) return null;
+  try {
+    const { data } = await sb.from("asaas_customers").select("name").eq("asaas_id", asaasCustomerId).maybeSingle();
+    return data?.name?.trim() ? data.name.trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * Depois de gravar o status: nota autorizada vai para o agente de envio (guarda o PDF e decide o envio);
+ * nota cancelada ou em cancelamento sai da fila. Nunca lança — não pode quebrar webhook nem emissão.
+ */
+async function aposMudancaDeStatus(sb: any, notaId: string | null, anterior: string | null, novo: string) {
+  if (!notaId) return;
+  try {
+    if (novo === "AUTHORIZED") await prepararEnvio(sb, notaId);
+    else if ((novo === "CANCELED" || novo === "PROCESSING_CANCELLATION") && anterior !== novo)
+      await cancelarEnvioPendente(sb, notaId, novo === "CANCELED" ? "nota cancelada" : "nota em cancelamento");
+  } catch (e) {
+    console.error("[nfse] pós-status:", (e as Error).message);
+  }
+}
+
 /** Aplica os dados de uma invoice do Asaas à nota local. */
 export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, eventId: string | null = null, userId: string | null = null) {
-  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status").eq("asaas_invoice_id", inv.id).maybeSingle();
+  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status, customer_name, asaas_customer_id, cancelada_em").eq("asaas_invoice_id", inv.id).maybeSingle();
   const novo = statusDoEvento(origemEvento, inv.status) ?? inv.status;
-  const campos = {
+  const campos: Record<string, unknown> = {
     status: novo,
     numero: inv.number ?? null,
     pdf_url: inv.pdfUrl ?? null,
@@ -44,6 +69,12 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
     payload: inv,
     updated_at: new Date().toISOString(),
   };
+  if (novo === "CANCELED" && !nota?.cancelada_em) campos.cancelada_em = new Date().toISOString();
+  // Nome vazio (nota importada do Asaas): preenche com o cadastro do cliente.
+  if (!nota?.customer_name?.trim()) {
+    const nome = await nomeDoCliente(sb, nota?.asaas_customer_id ?? inv.customer);
+    if (nome) campos.customer_name = nome;
+  }
   let notaId = nota?.id ?? null;
   if (nota) {
     await sb.from("fin_notas_fiscais").update(campos).eq("id", nota.id);
@@ -60,6 +91,7 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
     nota_id: notaId, asaas_invoice_id: inv.id, event_id: eventId, tipo: origemEvento,
     status_anterior: nota?.status ?? null, status_novo: novo, mensagem: inv.statusDescription ?? null, user_id: userId,
   });
+  await aposMudancaDeStatus(sb, notaId, nota?.status ?? null, novo);
   return { notaId, status: novo };
 }
 

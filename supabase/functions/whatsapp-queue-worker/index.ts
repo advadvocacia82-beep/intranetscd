@@ -6,6 +6,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
 import { obterBoletoPdf } from "../_shared/cobranca-envio.ts";
+import { BUCKET_NOTAS, notaPodeSerEnviada, registrarResultadoEnvio } from "../_shared/nfse-envio-core.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -271,6 +272,24 @@ Deno.serve(async (req) => {
     }
   }
 
+  // ── NFS-e ao cliente: confere a nota NO INSTANTE do disparo ────────────────
+  // Nota cancelada (ou em cancelamento) nunca é enviada; o link do PDF é renovado na hora.
+  const isNfse = item.category === "nfse" && item.origin_table === "fin_notas_fiscais" && !!item.origin_id;
+  if (isNfse) {
+    const pode = await notaPodeSerEnviada(service, item.origin_id);
+    if (!pode.ok) {
+      await service.from("whatsapp_send_queue").update({ status: "cancelled", last_error: `NFSE_NAO_ENVIAR: ${pode.motivo}` })
+        .eq("id", item.id).eq("status", "pending");
+      await service.from("fin_notas_fiscais").update({ envio_status: "nao_enviar", envio_erro: `Envio cancelado: ${pode.motivo}.` })
+        .eq("id", item.origin_id).eq("envio_status", "na_fila");
+      return json({ ok: true, cancelled: item.id, motivo: pode.motivo });
+    }
+    if (pode.caminho) {
+      const { data: assinada } = await service.storage.from(BUCKET_NOTAS).createSignedUrl(pode.caminho, 3600);
+      if (assinada?.signedUrl) item.media_url = assinada.signedUrl;
+    }
+  }
+
   // Marca como enviando de forma ATÔMICA (pending -> sending): duas execuções simultâneas nunca pegam o mesmo
   // item (antes as duas enviavam a mesma mensagem ao cliente). O ramo de cobrança Asaas já fez essa trava acima.
   if (!(isAsaasCollection && item.origin_id)) {
@@ -305,6 +324,8 @@ Deno.serve(async (req) => {
       }).eq("id", settings.id);
     }
 
+    if (isNfse) await registrarResultadoEnvio(service, item.origin_id, { ok: true, definitivo: true, quando: new Date(now) });
+
     return json({ ok: true, sent: item.id, sector, category: item.category });
   } else {
     const attempts = (item.attempts || 0) + 1;
@@ -316,6 +337,13 @@ Deno.serve(async (req) => {
       last_error: typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail).slice(0, 1000),
       scheduled_at: failed ? item.scheduled_at : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     }).eq("id", item.id);
+
+    if (isNfse) {
+      await registrarResultadoEnvio(service, item.origin_id, {
+        ok: false, definitivo: failed, quando: new Date(now),
+        erro: typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail),
+      });
+    }
 
     return json({ ok: false, error: result.detail, item: item.id, sector, attempts, fatal: !!result.fatal });
   }

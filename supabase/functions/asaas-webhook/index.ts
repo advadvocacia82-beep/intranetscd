@@ -130,6 +130,8 @@ Deno.serve(async (req) => {
     const inv = payload?.invoice;
     if (inv?.id) {
       try {
+        // aplicarInvoice também aciona o agente de envio ao cliente quando a nota é AUTORIZADA
+        // (guarda o PDF e decide o envio) e tira da fila a nota cancelada — sempre em try/catch próprio.
         await aplicarInvoice(supabase, inv, eventType, eventId);
         await supabase.from("asaas_webhook_events").update({ processed: true }).eq("event_id", eventId);
       } catch (e) {
