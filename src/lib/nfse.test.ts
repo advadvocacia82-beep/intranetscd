@@ -6,7 +6,7 @@ import {
   decidirEnvio, proximoHorarioDeEnvio, montarMensagem, saudacaoSegura, podeConfigurarAgente, podeLiberarEnvio, podeEnviarAoCliente,
   MENSAGEM_PADRAO_NFSE, valorPorExtenso,
 } from "../../supabase/functions/_shared/nfse-regras";
-import { prepararEnvio, liberarEnvios, cancelarEnvioPendente, conferirAntesDeEnviar, registrarResultadoDoEnvio } from "../../supabase/functions/_shared/nfse-envio";
+import { prepararEnvio, liberarEnvios, cancelarEnvioPendente, cancelarEnviosAutomaticos, conferirAntesDeEnviar, registrarResultadoDoEnvio } from "../../supabase/functions/_shared/nfse-envio";
 import { podeEmitirParaCobranca, deveEmitirAutomatico, statusDoEvento } from "../../supabase/functions/_shared/nfse-regras";
 
 const cfg = { emissao_automatica: true, descricao_padrao: "Honorários advocatícios", municipal_service_code: "17.14", municipal_service_id: null };
@@ -350,6 +350,26 @@ describe("NFS-e — prepararEnvio (servidor simulado)", () => {
     await registrarResultadoDoEnvio(sb, { origin_id: "n1" }, { ok: true });
     expect(t.fin_notas_fiscais[0].envio_status).toBe("enviada");
     expect(t.fin_notas_fiscais_eventos.map((e) => e.tipo)).toContain("ENVIO_CLIENTE_OK");
+  });
+  it("envio automático já agendado não sai se o gestor desligar o agente ou bloquear o cliente; o liberado por uma pessoa continua", async () => {
+    const { sb, t } = cenario();
+    await prepararEnvio(sb, "n1", deps({ agora: () => new Date("2026-12-18T22:00:00Z") })); // agendado para segunda
+    t.fin_notas_config[0].envio_whatsapp_automatico = false;
+    expect((await conferirAntesDeEnviar(sb, t.whatsapp_send_queue[0])).ok).toBe(false);
+    expect(t.fin_notas_fiscais[0].envio_status).toBe("nao_enviar");
+
+    const b = cenario();
+    await prepararEnvio(b.sb, "n1", deps());
+    b.t.asaas_customers[0].nf_envio_bloqueado = true;
+    expect((await cancelarEnviosAutomaticos(b.sb, { customer: "cus_1", motivo: "Cliente bloqueado" })).removidos).toBe(1);
+    expect(b.t.whatsapp_send_queue[0].status).toBe("cancelled");
+
+    const m = cenario({ envio_modo: "aprovacao" });
+    await prepararEnvio(m.sb, "n1", deps());
+    await liberarEnvios(m.sb, ["n1"], "gestor-1", deps());
+    m.t.fin_notas_config[0].envio_whatsapp_automatico = false;
+    expect((await cancelarEnviosAutomaticos(m.sb, { motivo: "Agente desligado" })).removidos).toBe(0);
+    expect((await conferirAntesDeEnviar(m.sb, m.t.whatsapp_send_queue[0])).ok).toBe(true);
   });
   it("nota substituta avisa qual nota foi cancelada", async () => {
     const { sb, t } = cenario({}, { substitui_nota_id: "n0" });

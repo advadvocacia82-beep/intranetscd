@@ -26,7 +26,7 @@ export interface DepsEnvio {
 const ehPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
 async function buscarBytes(url: string): Promise<Uint8Array | null> {
   try {
-    const r = await fetch(url, { headers: { Accept: "application/pdf" } });
+    const r = await fetch(url, { headers: { Accept: "application/pdf" }, signal: AbortSignal.timeout(15_000) });
     if (!r.ok) return null;
     const b = new Uint8Array(await r.arrayBuffer());
     return ehPdf(b) ? b : null;
@@ -47,8 +47,12 @@ export function depsPadrao(): DepsEnvio {
     },
     validarTelefone: async (telefone) => {
       try {
-        const r = await phoneExists(getZapiCredentials("atendimento"), telefone);
-        return r.checked ? r.exists : null;
+        // Limite de tempo: a conferência nunca pode segurar o aviso do Asaas.
+        const r = await Promise.race([
+          phoneExists(getZapiCredentials("atendimento"), telefone),
+          new Promise<null>((ok) => setTimeout(() => ok(null), 10_000)),
+        ]);
+        return r && r.checked ? r.exists : null;
       } catch { return null; }
     },
     saudacaoIA: async (primeiroNome) => {
@@ -56,7 +60,7 @@ export function depsPadrao(): DepsEnvio {
         const chave = Deno.env.get("ANTHROPIC_API_KEY");
         if (!chave) return null;
         const r = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
+          method: "POST", signal: AbortSignal.timeout(8_000),
           headers: { "x-api-key": chave, "anthropic-version": "2023-06-01", "content-type": "application/json" },
           body: JSON.stringify({
             model: Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6", max_tokens: 60,
@@ -293,11 +297,47 @@ export async function cancelarEnvioPendente(sb: any, notaId: string) {
   return { removidos: (tirados ?? []).length };
 }
 
-/** Fila do WhatsApp, logo antes de enviar: confere de novo a nota e renova o link do PDF. */
-export async function conferirAntesDeEnviar(sb: any, item: { origin_id: string }): Promise<{ ok: true; mediaUrl: string | null } | { ok: false; motivo: string }> {
-  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status, pdf_storage_path").eq("id", item.origin_id).maybeSingle();
+/**
+ * Envios AUTOMÁTICOS ainda não saídos (sem pessoa responsável) deixam a fila quando o gestor desliga o agente
+ * ou bloqueia o cliente. Envios pedidos ou liberados por uma pessoa não são tocados.
+ */
+export async function cancelarEnviosAutomaticos(sb: any, o: { customer?: string | null; motivo: string }) {
+  const { data: pendentes } = await sb.from("whatsapp_send_queue").select("id, origin_id, created_by")
+    .eq("category", "nfse").eq("origin_table", "fin_notas_fiscais").eq("status", "pending").limit(1000);
+  let removidos = 0;
+  for (const item of pendentes ?? []) {
+    if (item.created_by) continue;
+    if (o.customer) {
+      const { data: nota } = await sb.from("fin_notas_fiscais").select("asaas_customer_id").eq("id", item.origin_id).maybeSingle();
+      if (nota?.asaas_customer_id !== o.customer) continue;
+    }
+    const { data: tirado } = await sb.from("whatsapp_send_queue").update({ status: "cancelled", last_error: o.motivo }).eq("id", item.id).eq("status", "pending").select("id");
+    if (!(tirado ?? []).length) continue;
+    await atualizar(sb, item.origin_id, { envio_status: "nao_enviar", envio_erro: o.motivo });
+    await evento(sb, { nota_id: item.origin_id, tipo: "ENVIO_CLIENTE_CANCELADO", mensagem: o.motivo });
+    removidos++;
+  }
+  return { removidos };
+}
+
+/**
+ * Fila do WhatsApp, logo antes de enviar: confere de novo a nota e renova o link do PDF.
+ * Envio automático (sem pessoa responsável) também confere se o agente segue ligado e se o cliente não foi bloqueado.
+ */
+export async function conferirAntesDeEnviar(sb: any, item: { origin_id: string; created_by?: string | null }): Promise<{ ok: true; mediaUrl: string | null } | { ok: false; motivo: string }> {
+  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status, pdf_storage_path, asaas_customer_id").eq("id", item.origin_id).maybeSingle();
   if (!nota) return { ok: false, motivo: "Nota fiscal não encontrada." };
   if (nota.status !== "AUTHORIZED") return { ok: false, motivo: "Nota fiscal não está mais autorizada (cancelada ou em cancelamento)." };
+  if (!item.created_by) {
+    const { data: cfg } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico").eq("id", 1).maybeSingle();
+    const cliente = await dadosDoCliente(sb, nota);
+    const motivo = !cfg?.envio_whatsapp_automatico ? "Agente de envio desligado antes do envio." : cliente?.nf_envio_bloqueado ? "Cliente marcado para não receber notas automaticamente." : null;
+    if (motivo) {
+      await atualizar(sb, nota.id, { envio_status: "nao_enviar", envio_erro: motivo });
+      await evento(sb, { nota_id: nota.id, tipo: "ENVIO_CLIENTE_CANCELADO", mensagem: motivo });
+      return { ok: false, motivo };
+    }
+  }
   if (!nota.pdf_storage_path) return { ok: true, mediaUrl: null };
   const { data } = await sb.storage.from(BUCKET_NOTAS).createSignedUrl(nota.pdf_storage_path, 3600);
   return { ok: true, mediaUrl: data?.signedUrl ?? null };

@@ -6,7 +6,7 @@ import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
 import { avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
-import { enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
+import { cancelarEnviosAutomaticos, enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -197,6 +197,9 @@ Deno.serve(async (req) => {
         if (!antiga) return json({ ok: false, erro: "A nota a ser substituída não foi encontrada." }, 422);
         const sub = podeEmitirSubstituta(antiga.status);
         if (!sub.pode) return json({ ok: false, erro: sub.motivo }, 422);
+        const { data: jaSubstituida } = await sb.from("fin_notas_fiscais").select("id, status").eq("substitui_nota_id", substitui_nota_id);
+        if ((jaSubstituida ?? []).some((x: any) => !["CANCELED", "ERROR", "FALHA_ENVIO"].includes(x.status)))
+          return json({ ok: false, erro: "Esta nota já tem uma nota substituta." }, 422);
       }
       const r = await emitirNota(sb, input, "manual", ctx.userId);
       if (substitui_nota_id && r.ok && (r as any).nota_id && (r as any).nota_id !== substitui_nota_id) {
@@ -255,11 +258,14 @@ Deno.serve(async (req) => {
       const { action: _a, ...ag } = p.data;
       const { data: antes } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico, envio_modo, impressao_automatica, envio_ia_personalizar").eq("id", 1).maybeSingle();
       const ligou = ag.envio_whatsapp_automatico && !antes?.envio_whatsapp_automatico;
+      const desligou = !ag.envio_whatsapp_automatico && !!antes?.envio_whatsapp_automatico;
       const { error } = await sb.from("fin_notas_config").update({
         ...ag, updated_by: ctx.userId, updated_at: new Date().toISOString(),
         ...(ligou ? { ativado_por: ctx.userId, ativado_em: new Date().toISOString() } : {}),
       }).eq("id", 1);
       if (error) return json({ error: error.message }, 500);
+      // Agente desligado: o que ele tinha agendado e ainda não saiu deixa a fila.
+      if (desligou) await cancelarEnviosAutomaticos(sb, { motivo: "Agente de envio desligado antes do envio." });
       await registrarEvento(sb, {
         tipo: "CONFIG_ALTERADA", user_id: ctx.userId,
         mensagem: `Agente de envio ${ag.envio_whatsapp_automatico ? "ligado" : "desligado"} (${ag.envio_modo === "automatico" ? "automático" : "com aprovação"})`,
@@ -295,6 +301,7 @@ Deno.serve(async (req) => {
       const { data: cli, error } = await sb.from("asaas_customers").update({ nf_envio_bloqueado: p.data.bloqueado }).eq("asaas_id", p.data.customer).select("asaas_id").maybeSingle();
       if (error) return json({ error: error.message }, 500);
       if (!cli) return json({ error: "Cliente não encontrado no cadastro do Asaas." }, 404);
+      if (p.data.bloqueado) await cancelarEnviosAutomaticos(sb, { customer: p.data.customer, motivo: "Cliente marcado para não receber notas automaticamente." });
       await registrarEvento(sb, { nota_id: p.data.nota_id ?? null, tipo: p.data.bloqueado ? "CLIENTE_ENVIO_BLOQUEADO" : "CLIENTE_ENVIO_LIBERADO", user_id: ctx.userId, detalhes: { customer: p.data.customer } });
       return json({ ok: true });
     }

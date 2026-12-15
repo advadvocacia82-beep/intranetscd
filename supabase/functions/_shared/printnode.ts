@@ -13,7 +13,7 @@ export async function imprimirNoPrintNode(pdfBase64: string, titulo: string): Pr
   if (!printNodeLigado()) return { ok: false, motivo: "PrintNode desligado" };
   try {
     const r = await fetch("https://api.printnode.com/printjobs", {
-      method: "POST",
+      method: "POST", signal: AbortSignal.timeout(8_000),
       headers: { Authorization: "Basic " + btoa(`${Deno.env.get("PRINTNODE_API_KEY")}:`), "Content-Type": "application/json" },
       body: JSON.stringify({ printerId: Number(Deno.env.get("PRINTNODE_PRINTER_ID")), title: titulo, contentType: "pdf_base64", content: pdfBase64, source: "Intranet SCD" }),
     });
