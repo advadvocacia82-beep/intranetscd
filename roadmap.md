@@ -42,3 +42,8 @@
 - [x] Novas tarefas: aviso preparado após gravação da coleta sem esperar outro ciclo; testes passaram sem envio de teste
 - [x] Novas tarefas: autorização recebida; tarefas-avisos e advbox-sync-history implantadas; somente aviso_nova ativo, fora do modo teste, com corte de estoque na ativação; autenticação inválida rejeitada
 - [ ] Novas tarefas: confirmar primeira entrega real — depende de nova tarefa após a ativação e chegada pela coleta ADVBox; não criar tarefa nem enviar teste sem pedido
+
+- [x] PR #3: duas alterações de banco aplicadas, sync-advbox-financial implantada e publicação da interface solicitada em 15/12
+- [ ] PR #3: baixa/edição de parcela de acordo falha (`record "new" has no field "deleted_at"` no gatilho compartilhado das parcelas) — aguarda correção autorizada; testes de parcelas, quitação, CSV, exclusão e papéis operator/viewer não concluídos
+- [ ] PR #3: sync-advbox-financial interrompida por "CPU Time exceeded" no offset 600, status ficou "running" — aguarda decisão; teste de exclusão real aguarda OK da Sueli
+- [ ] PR #3: acordo de teste 8e61be6b (Leonardo Ribeiro, R$ 1.000,00, 3 parcelas) mantido no banco para reteste — excluir após a correção
