@@ -5,7 +5,8 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
-import { avisoSerieDps, notaComErroDaCobranca, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -32,10 +33,24 @@ const Emitir = z.object({
   municipal_service_id: z.string().max(50).optional().nullable(),
   municipal_service_name: z.string().max(300).optional().nullable(),
   impostos: Impostos,
+  substitui_nota_id: z.string().uuid().optional().nullable(),
   confirmacao_producao: z.literal(true, { errorMap: () => ({ message: "Confirme a emissão em produção." }) }),
 }).refine((v) => !!v.payment || !!v.customer, "Informe a cobrança ou o cliente")
   .refine((v) => !!v.municipal_service_code || !!v.municipal_service_id, "Informe o código do serviço");
 const PorNota = z.object({ action: z.enum(["consultar", "cancelar", "emitir_agora"]), nota_id: z.string().uuid() });
+const Motivo = z.string().trim().min(15, "Informe o motivo do cancelamento (mínimo de 15 caracteres).").max(500);
+const Ids = z.array(z.string().uuid()).min(1).max(200);
+const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "Horário inválido");
+const Agente = z.object({
+  action: z.literal("salvar_agente"),
+  envio_whatsapp_automatico: z.boolean(),
+  envio_modo: z.enum(["aprovacao", "automatico"]),
+  envio_mensagem_modelo: z.string().trim().min(10, "A mensagem está muito curta.").max(1500),
+  envio_horario_inicio: Hora, envio_horario_fim: Hora,
+  envio_dias_uteis: z.boolean(), impressao_automatica: z.boolean(), envio_ia_personalizar: z.boolean(),
+}).refine((v) => v.envio_horario_inicio.slice(0, 5) < v.envio_horario_fim.slice(0, 5), "O horário final precisa ser depois do inicial.");
+const EnviarCliente = z.object({ action: z.literal("enviar_cliente"), nota_id: z.string().uuid(), telefone: z.string().trim().max(30).optional().nullable() });
+const BloquearCliente = z.object({ action: z.literal("bloquear_cliente"), customer: z.string().regex(/^cus_\w+$/), bloqueado: z.boolean(), nota_id: z.string().uuid().optional().nullable() });
 const Config = z.object({
   action: z.literal("salvar_config"),
   emissao_automatica: z.boolean(),
@@ -175,8 +190,19 @@ Deno.serve(async (req) => {
       if (!ctx.isAdmin) return json({ error: "Emissão em produção exige confirmação de um administrador." }, 403);
       const p = Emitir.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
-      const { action: _a, confirmacao_producao: _c, ...input } = p.data;
+      const { action: _a, confirmacao_producao: _c, substitui_nota_id, ...input } = p.data;
+      // Nota substituta: só depois que a prefeitura confirmar o cancelamento da antiga.
+      if (substitui_nota_id) {
+        const { data: antiga } = await sb.from("fin_notas_fiscais").select("id, status").eq("id", substitui_nota_id).maybeSingle();
+        if (!antiga) return json({ ok: false, erro: "A nota a ser substituída não foi encontrada." }, 422);
+        const sub = podeEmitirSubstituta(antiga.status);
+        if (!sub.pode) return json({ ok: false, erro: sub.motivo }, 422);
+      }
       const r = await emitirNota(sb, input, "manual", ctx.userId);
+      if (substitui_nota_id && r.ok && (r as any).nota_id && (r as any).nota_id !== substitui_nota_id) {
+        await sb.from("fin_notas_fiscais").update({ substitui_nota_id }).eq("id", (r as any).nota_id);
+        await registrarEvento(sb, { nota_id: (r as any).nota_id, tipo: "NOTA_SUBSTITUTA", user_id: ctx.userId, detalhes: { substitui_nota_id } });
+      }
       return json(r, r.ok ? 200 : (r as any).duplicada ? 409 : 422);
     }
     if (action === "consultar" || action === "cancelar" || action === "emitir_agora") {
@@ -185,6 +211,12 @@ Deno.serve(async (req) => {
       const { data: n } = await sb.from("fin_notas_fiscais").select("id, asaas_invoice_id, status").eq("id", p.data.nota_id).maybeSingle();
       if (!n?.asaas_invoice_id) return json({ error: "Nota ainda não registrada no Asaas." }, 404);
       if (action === "cancelar" && role !== "manager") return json({ error: "Só o gestor financeiro pode cancelar notas." }, 403);
+      let motivo: string | null = null;
+      if (action === "cancelar") {
+        const m = Motivo.safeParse(raw?.motivo);
+        if (!m.success) return json({ error: m.error.issues[0].message }, 400);
+        motivo = m.data;
+      }
       if (action === "emitir_agora" && !ctx.isAdmin) return json({ error: "Só administradores podem antecipar a emissão." }, 403);
       const r = action === "consultar"
         ? await asaasFetch(`/invoices/${n.asaas_invoice_id}`)
@@ -195,6 +227,11 @@ Deno.serve(async (req) => {
         const msg = JSON.stringify(r.data?.errors ?? r.data);
         await registrarEvento(sb, { nota_id: n.id, asaas_invoice_id: n.asaas_invoice_id, tipo: action === "cancelar" ? "CANCELAMENTO_RECUSADO" : action === "emitir_agora" ? "EMISSAO_IMEDIATA_RECUSADA" : "CONSULTA_FALHOU", mensagem: msg, user_id: ctx.userId });
         return json({ error: msg }, r.status);
+      }
+      if (motivo) {
+        // O Asaas não recebe o motivo no cancelamento: ele fica guardado na nota e no histórico da intranet.
+        await sb.from("fin_notas_fiscais").update({ motivo_cancelamento: motivo }).eq("id", n.id);
+        await registrarEvento(sb, { nota_id: n.id, asaas_invoice_id: n.asaas_invoice_id, tipo: "MOTIVO_CANCELAMENTO", mensagem: motivo, user_id: ctx.userId });
       }
       const ap = await aplicarInvoice(sb, r.data, action === "cancelar" ? "CANCELAMENTO_SOLICITADO" : action === "emitir_agora" ? "EMISSAO_IMEDIATA_SOLICITADA" : "CONSULTA", null, ctx.userId);
       return json({ ok: true, status: ap.status });
@@ -209,6 +246,56 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("fin_notas_config").update({ ...cfg, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", 1);
       if (error) return json({ error: error.message }, 500);
       await registrarEvento(sb, { tipo: "CONFIG_ALTERADA", detalhes: { emissao_automatica: cfg.emissao_automatica }, user_id: ctx.userId });
+      return json({ ok: true });
+    }
+    if (action === "salvar_agente") {
+      if (!podeConfigurarAgente(role)) return json({ error: "Só o gestor financeiro liga, desliga ou altera o agente de envio." }, 403);
+      const p = Agente.safeParse(raw);
+      if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
+      const { action: _a, ...ag } = p.data;
+      const { data: antes } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico, envio_modo, impressao_automatica, envio_ia_personalizar").eq("id", 1).maybeSingle();
+      const ligou = ag.envio_whatsapp_automatico && !antes?.envio_whatsapp_automatico;
+      const { error } = await sb.from("fin_notas_config").update({
+        ...ag, updated_by: ctx.userId, updated_at: new Date().toISOString(),
+        ...(ligou ? { ativado_por: ctx.userId, ativado_em: new Date().toISOString() } : {}),
+      }).eq("id", 1);
+      if (error) return json({ error: error.message }, 500);
+      await registrarEvento(sb, {
+        tipo: "CONFIG_ALTERADA", user_id: ctx.userId,
+        mensagem: `Agente de envio ${ag.envio_whatsapp_automatico ? "ligado" : "desligado"} (${ag.envio_modo === "automatico" ? "automático" : "com aprovação"})`,
+        detalhes: { antes, depois: { envio_whatsapp_automatico: ag.envio_whatsapp_automatico, envio_modo: ag.envio_modo, impressao_automatica: ag.impressao_automatica, envio_ia_personalizar: ag.envio_ia_personalizar, envio_horario_inicio: ag.envio_horario_inicio, envio_horario_fim: ag.envio_horario_fim, envio_dias_uteis: ag.envio_dias_uteis } },
+      });
+      return json({ ok: true });
+    }
+    if (action === "enviar_cliente") {
+      if (!podeEnviarAoCliente(role)) return json({ error: "Sem permissão para enviar notas ao cliente." }, 403);
+      const p = EnviarCliente.safeParse(raw);
+      if (!p.success) return json({ error: "Dados inválidos" }, 400);
+      const r = await enviarAoCliente(sb, p.data.nota_id, { telefone: p.data.telefone || null, userId: ctx.userId });
+      return json(r.ok ? { ok: true } : { ok: false, error: (r as any).erro }, r.ok ? 200 : 422);
+    }
+    if (action === "liberar_envio") {
+      if (!podeLiberarEnvio(role)) return json({ error: "Só o gestor financeiro libera o envio das notas." }, 403);
+      const p = Ids.safeParse(raw?.nota_ids);
+      if (!p.success) return json({ error: "Informe as notas a liberar." }, 400);
+      return json({ ok: true, ...(await liberarEnvios(sb, p.data, ctx.userId)) });
+    }
+    if (action === "marcar_impressa") {
+      const p = Ids.safeParse(raw?.nota_ids);
+      if (!p.success) return json({ error: "Informe as notas impressas." }, 400);
+      const agora = new Date().toISOString();
+      const { data: marcadas } = await sb.from("fin_notas_fiscais").update({ impressa_em: agora }).in("id", p.data).eq("status", "AUTHORIZED").select("id");
+      for (const m of marcadas ?? []) await registrarEvento(sb, { nota_id: m.id, tipo: "IMPRESSA", user_id: ctx.userId });
+      return json({ ok: true, marcadas: (marcadas ?? []).length });
+    }
+    if (action === "bloquear_cliente") {
+      if (!podeConfigurarAgente(role)) return json({ error: "Só o gestor financeiro altera o envio automático por cliente." }, 403);
+      const p = BloquearCliente.safeParse(raw);
+      if (!p.success) return json({ error: "Dados inválidos" }, 400);
+      const { data: cli, error } = await sb.from("asaas_customers").update({ nf_envio_bloqueado: p.data.bloqueado }).eq("asaas_id", p.data.customer).select("asaas_id").maybeSingle();
+      if (error) return json({ error: error.message }, 500);
+      if (!cli) return json({ error: "Cliente não encontrado no cadastro do Asaas." }, 404);
+      await registrarEvento(sb, { nota_id: p.data.nota_id ?? null, tipo: p.data.bloqueado ? "CLIENTE_ENVIO_BLOQUEADO" : "CLIENTE_ENVIO_LIBERADO", user_id: ctx.userId, detalhes: { customer: p.data.customer } });
       return json({ ok: true });
     }
     return json({ error: "Ação inválida" }, 400);

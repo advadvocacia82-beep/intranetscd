@@ -111,7 +111,10 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/FinanceiroLegado.tsx": 2,
   "src/pages/financeiro/FluxoCaixa.tsx": 1,
   "src/pages/financeiro/Inadimplencia.tsx": 1,
-  "src/pages/financeiro/NotasFiscais.tsx": 1,
+   // Notas Fiscais (redesenho): a busca de cobrança para emitir saiu de NotasFiscais.tsx para EmitirDialog.tsx;
+   // DetalheNota.tsx faz só o lookup pontual da cobrança vinculada (não soma nada).
+   "src/pages/financeiro/notas-fiscais/DetalheNota.tsx": 1,
+   "src/pages/financeiro/notas-fiscais/EmitirDialog.tsx": 1,
   "src/pages/financeiro/PainelAdvbox.tsx": 1,
   "src/pages/financeiro/PrecatoriosRpv.tsx": 1,
   "src/pages/financeiro/TransacoesPage.tsx": 2

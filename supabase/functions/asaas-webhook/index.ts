@@ -8,6 +8,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { aplicarInvoice, emitirNota } from "../_shared/asaas-nfse.ts";
 import { deveEmitirAutomatico } from "../_shared/nfse-regras.ts";
+import { prepararEnvio } from "../_shared/nfse-envio.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -130,7 +131,11 @@ Deno.serve(async (req) => {
     const inv = payload?.invoice;
     if (inv?.id) {
       try {
-        await aplicarInvoice(supabase, inv, eventType, eventId);
+        const ap = await aplicarInvoice(supabase, inv, eventType, eventId);
+        // Nota autorizada: guarda o PDF e prepara o envio ao cliente (idempotente; nunca quebra o webhook).
+        if (eventType === "INVOICE_AUTHORIZED" && ap.notaId) {
+          try { await prepararEnvio(supabase, ap.notaId); } catch (e) { console.error("[asaas-webhook] nfse envio", e); }
+        }
         await supabase.from("asaas_webhook_events").update({ processed: true }).eq("event_id", eventId);
       } catch (e) {
         console.error("[asaas-webhook] invoice error", e);

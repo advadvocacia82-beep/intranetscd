@@ -91,3 +91,273 @@ export function statusDoEvento(evento: string, statusPayload?: string | null): s
   };
   return m[evento] ?? statusPayload ?? null;
 }
+
+/* ═════════════ Tela, histórico, cancelamento/substituição e envio ao cliente ═════════════ */
+
+export const NF_STATUS_FALHA = ["ERROR", "FALHA_ENVIO"];
+export const NF_STATUS_ATENCAO = ["ERROR", "FALHA_ENVIO", "CANCELLATION_DENIED"];
+export const ENVIO_STATUS = ["nao_enviar", "aguardando_liberacao", "na_fila", "enviada", "falhou", "sem_telefone"] as const;
+export type EnvioStatus = (typeof ENVIO_STATUS)[number];
+
+export type CorStatus = "verde" | "amarelo" | "cinza" | "vermelho";
+const STATUS_INFO: Record<string, { rotulo: string; cor: CorStatus }> = {
+  AUTHORIZED: { rotulo: "Autorizada", cor: "verde" },
+  PENDENTE_ENVIO: { rotulo: "Enviando", cor: "amarelo" },
+  SCHEDULED: { rotulo: "Agendada", cor: "amarelo" },
+  SYNCHRONIZED: { rotulo: "Na prefeitura", cor: "amarelo" },
+  PROCESSING_CANCELLATION: { rotulo: "Cancelando", cor: "amarelo" },
+  CANCELED: { rotulo: "Cancelada", cor: "cinza" },
+  ERROR: { rotulo: "Erro", cor: "vermelho" },
+  FALHA_ENVIO: { rotulo: "Falha no envio", cor: "vermelho" },
+  CANCELLATION_DENIED: { rotulo: "Cancelamento negado", cor: "vermelho" },
+};
+export const NF_STATUS_ROTULOS: Record<string, string> = Object.fromEntries(Object.entries(STATUS_INFO).map(([k, v]) => [k, v.rotulo]));
+export function rotuloStatus(s: string | null | undefined): string { return STATUS_INFO[String(s)]?.rotulo ?? String(s ?? "—"); }
+export function corDoStatus(s: string | null | undefined): CorStatus { return STATUS_INFO[String(s)]?.cor ?? "cinza"; }
+
+export interface NotaResumo {
+  id: string; status: string; asaas_payment_id?: string | null; created_at?: string | null;
+  envio_status?: string | null; impressa_em?: string | null; na_fila_impressao?: boolean | null;
+}
+export interface GrupoNotas<T> { chave: string; principal: T; falhas: T[]; anteriores: T[] }
+
+const maisRecentePrimeiro = <T extends NotaResumo>(a: T, b: T) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+
+/**
+ * Uma linha por cobrança: a nota principal é a autorizada; sem ela, a que ainda está ativa;
+ * sem ela, a mais recente. As tentativas com falha da mesma cobrança ficam recolhidas.
+ * Notas avulsas (sem cobrança) aparecem cada uma na sua linha.
+ */
+export function agruparPorCobranca<T extends NotaResumo>(notas: T[]): GrupoNotas<T>[] {
+  const porCobranca = new Map<string, T[]>();
+  const grupos: GrupoNotas<T>[] = [];
+  for (const n of notas) {
+    if (!n.asaas_payment_id) { grupos.push({ chave: n.id, principal: n, falhas: [], anteriores: [] }); continue; }
+    const l = porCobranca.get(n.asaas_payment_id) ?? [];
+    l.push(n); porCobranca.set(n.asaas_payment_id, l);
+  }
+  for (const [chave, lista] of porCobranca) {
+    const ord = [...lista].sort(maisRecentePrimeiro);
+    const principal = ord.find((n) => n.status === "AUTHORIZED") ?? ord.find((n) => notaAtiva(n.status)) ?? ord[0];
+    const resto = ord.filter((n) => n !== principal);
+    grupos.push({
+      chave, principal,
+      falhas: resto.filter((n) => NF_STATUS_FALHA.includes(n.status)),
+      anteriores: resto.filter((n) => !NF_STATUS_FALHA.includes(n.status)),
+    });
+  }
+  return grupos.sort((a, b) => maisRecentePrimeiro(a.principal, b.principal));
+}
+
+/** Precisa de atenção: erro/falha SEM nota válida depois na mesma cobrança, cancelamento negado, sem telefone ou envio que falhou. */
+export function precisaDeAtencao<T extends NotaResumo>(g: GrupoNotas<T>): boolean {
+  const p = g.principal;
+  return NF_STATUS_ATENCAO.includes(p.status) || p.envio_status === "sem_telefone" || p.envio_status === "falhou";
+}
+export function paraImprimir(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && !!n.na_fila_impressao && !n.impressa_em; }
+export function aguardandoLiberacao(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && n.envio_status === "aguardando_liberacao"; }
+
+const ENVIO_ROTULOS: Record<string, string> = {
+  aguardando_liberacao: "Aguardando liberação", na_fila: "Na fila", enviada: "Enviada", falhou: "Falhou", sem_telefone: "Sem telefone",
+};
+export function rotuloEnvio(s: string | null | undefined): string { return ENVIO_ROTULOS[String(s)] ?? "—"; }
+
+/** Nome do cliente: o da nota; vazio (nota importada do Asaas) → cadastro de clientes do Asaas. */
+export function nomeDoCliente(
+  nota: { customer_name?: string | null; asaas_customer_id?: string | null; payload?: any },
+  clientes: Record<string, string | null | undefined>,
+): string | null {
+  const proprio = String(nota.customer_name ?? "").trim();
+  if (proprio) return proprio;
+  const id = nota.asaas_customer_id ?? nota.payload?.customer ?? null;
+  const doCadastro = id ? String(clientes[id] ?? "").trim() : "";
+  return doCadastro || null;
+}
+
+const EVENTOS_PT: Record<string, string> = {
+  ENVIO_SOLICITADO: "Enviada ao Asaas", ENVIO_RECUSADO: "Asaas recusou o envio", ENVIO_SEM_RESPOSTA: "Asaas não respondeu",
+  AGENDADA: "Agendada", EMISSAO_IMEDIATA_SOLICITADA: "Enviada à prefeitura", EMISSAO_IMEDIATA_RECUSADA: "Prefeitura recusou",
+  EMISSAO_IMEDIATA_SEM_RESPOSTA: "Prefeitura não respondeu", VARREDURA: "Status conferido", CONSULTA: "Status conferido",
+  CONSULTA_FALHOU: "Não foi possível conferir o status", CANCELAMENTO_SOLICITADO: "Cancelamento pedido",
+  CANCELAMENTO_RECUSADO: "Cancelamento recusado", MOTIVO_CANCELAMENTO: "Motivo do cancelamento",
+  REENVIO_SOLICITADO: "Reenviada à prefeitura", REENVIO_RECUSADO: "Reenvio recusado", REENVIO_ATUALIZACAO_RECUSADA: "Atualização da nota recusada",
+  REENVIO_SEM_RESPOSTA: "Reenvio sem resposta", IMPORTADA_DO_ASAAS: "Importada do Asaas", CONFIG_ALTERADA: "Configuração alterada",
+  INVOICE_CREATED: "Criada no Asaas", INVOICE_UPDATED: "Atualizada no Asaas", INVOICE_SYNCHRONIZED: "Recebida pela prefeitura",
+  INVOICE_AUTHORIZED: "Autorizada pela prefeitura", INVOICE_ERROR: "Prefeitura apontou erro", INVOICE_CANCELED: "Cancelada",
+  INVOICE_PROCESSING_CANCELLATION: "Cancelamento em análise", INVOICE_CANCELLATION_DENIED: "Prefeitura negou o cancelamento",
+  NOTA_SUBSTITUTA: "Emitida como substituta", PDF_GUARDADO: "PDF guardado", PDF_INDISPONIVEL: "PDF ainda indisponível",
+  ENVIO_CLIENTE_ENFILEIRADO: "Envio ao cliente na fila", ENVIO_CLIENTE_OK: "Enviada ao cliente", ENVIO_CLIENTE_FALHOU: "Envio ao cliente falhou",
+  ENVIO_LIBERADO: "Envio liberado", ENVIO_CLIENTE_CANCELADO: "Envio ao cliente cancelado", ENVIO_SEM_TELEFONE: "Cliente sem telefone válido",
+  ENVIO_AGUARDANDO_LIBERACAO: "Aguardando liberação do envio", IMPRESSA: "Impressa", CLIENTE_ENVIO_BLOQUEADO: "Envio automático bloqueado para o cliente",
+  CLIENTE_ENVIO_LIBERADO: "Envio automático liberado para o cliente",
+};
+export function traduzirEvento(tipo: string | null | undefined): string {
+  const t = String(tipo ?? "");
+  return EVENTOS_PT[t] ?? (t ? t.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "Registro");
+}
+
+/** Mensagem do histórico: quando for JSON do Asaas, só o(s) "description". */
+export function mensagemDoEvento(msg: string | null | undefined): string | null {
+  const m = String(msg ?? "").trim();
+  if (!m) return null;
+  if (m.startsWith("{") || m.startsWith("[")) {
+    try {
+      const j = JSON.parse(m);
+      const lista = Array.isArray(j) ? j : Array.isArray(j?.errors) ? j.errors : [j];
+      const d = lista.map((e: any) => e?.description ?? e?.message).filter(Boolean);
+      if (d.length) return d.join("; ");
+    } catch { /* texto comum */ }
+  }
+  return m;
+}
+
+/** Tira do histórico as conferências repetidas que não mudaram o status. */
+export function filtrarHistorico<T extends { tipo: string; status_anterior?: string | null; status_novo?: string | null }>(eventos: T[]): T[] {
+  return eventos.filter((e) => !(["CONSULTA", "VARREDURA"].includes(e.tipo) && (!e.status_novo || e.status_anterior === e.status_novo)));
+}
+
+/** Orientação em linguagem simples para a nota com problema. */
+export function orientacaoDoErro(status: string): string | null {
+  if (status === "FALHA_ENVIO") return "A nota não chegou ao Asaas, então nada foi emitido. Confira os dados e emita novamente.";
+  if (status === "ERROR") return "A prefeitura recusou esta nota. Corrija o que ela aponta abaixo e use \"Reenviar à prefeitura\".";
+  if (status === "CANCELLATION_DENIED") return "Fale com a contabilidade; pode ser necessário fazer a substituição direto no Portal Nacional da NFS-e";
+  return null;
+}
+
+/** A nota substituta só pode ser emitida depois que a prefeitura confirmar o cancelamento da antiga. */
+export function podeEmitirSubstituta(statusDaAntiga: string | null | undefined): { pode: boolean; motivo: string | null } {
+  if (statusDaAntiga === "CANCELED") return { pode: true, motivo: null };
+  if (statusDaAntiga === "PROCESSING_CANCELLATION") return { pode: false, motivo: "Aguardando a prefeitura confirmar o cancelamento" };
+  if (statusDaAntiga === "CANCELLATION_DENIED") return { pode: false, motivo: "A prefeitura negou o cancelamento; a nota nova não pode ser emitida." };
+  return { pode: false, motivo: "A nota anterior ainda não foi cancelada." };
+}
+
+/* ───────────── permissões do agente ───────────── */
+export const podeConfigurarAgente = (papel: string) => papel === "manager";
+export const podeLiberarEnvio = (papel: string) => papel === "manager";
+export const podeEnviarAoCliente = (papel: string) => papel === "operator" || papel === "manager";
+
+/* ───────────── mensagem ao cliente ───────────── */
+export const MENSAGEM_PADRAO_NFSE =
+  "Olá, {nome}! Recebemos o seu pagamento de {valor}. Segue a Nota Fiscal de Serviço nº {numero_nota}. Qualquer dúvida, estamos à disposição. ScD Advocacia & Consultoria Jurídica.";
+export const VARIAVEIS_MENSAGEM = ["{nome}", "{numero_nota}", "{valor}", "{valor_extenso}", "{data}", "{descricao}"];
+
+const UNID = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+const DEZ = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+const CENT = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos", "oitocentos", "novecentos"];
+function ate999(n: number): string {
+  if (n === 0) return "";
+  if (n === 100) return "cem";
+  const p: string[] = [];
+  if (n >= 100) p.push(CENT[Math.floor(n / 100)]);
+  const r = n % 100;
+  if (r > 0) p.push(r < 20 ? UNID[r] : DEZ[Math.floor(r / 10)] + (r % 10 ? " e " + UNID[r % 10] : ""));
+  return p.join(" e ");
+}
+function inteiroPorExtenso(n: number): string {
+  if (n === 0) return "zero";
+  const mi = Math.floor(n / 1_000_000), mil = Math.floor((n % 1_000_000) / 1000), r = n % 1000;
+  const p: string[] = [];
+  if (mi) p.push(mi === 1 ? "um milhão" : `${ate999(mi)} milhões`);
+  if (mil) p.push(mil === 1 ? "mil" : `${ate999(mil)} mil`);
+  if (r) p.push(ate999(r));
+  if (p.length > 1 && r && (r < 100 || r % 100 === 0)) return p.slice(0, -1).join(", ") + " e " + p[p.length - 1];
+  return p.join(mi && mil && !r ? " e " : ", ").replace(/, (?=[^,]*$)/, r ? " " : ", ").trim();
+}
+export function valorPorExtenso(valor: number): string {
+  const c = Math.round(Number(valor || 0) * 100);
+  const reais = Math.floor(c / 100), cent = c % 100;
+  const pr = reais ? `${inteiroPorExtenso(reais)} ${reais === 1 ? "real" : reais % 1_000_000 === 0 ? "de reais" : "reais"}` : "";
+  const pc = cent ? `${inteiroPorExtenso(cent)} ${cent === 1 ? "centavo" : "centavos"}` : "";
+  return [pr, pc].filter(Boolean).join(" e ") || "zero real";
+}
+const moedaBR = (v: number) => "R$ " + Number(v || 0).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const dataBR = (iso: string | null | undefined) => (iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "");
+
+export interface DadosMensagem { nome: string | null; numero: string | null; valor: number; data: string | null; descricao: string | null }
+
+/**
+ * Saudação escrita pela IA só é aceita se for curta e sem números, valores ou links:
+ * número da nota, valor e datas vêm SEMPRE do banco, nunca da IA.
+ */
+export function saudacaoSegura(texto: string | null | undefined): string | null {
+  const t = String(texto ?? "").replace(/\s+/g, " ").trim();
+  if (!t || t.length > 140 || /\d|R\$|https?:|www\.|[{}]/i.test(t)) return null;
+  return t;
+}
+
+/** Monta o texto com os dados do banco. A saudação da IA (se válida) troca apenas a primeira frase. */
+export function montarMensagem(modelo: string | null | undefined, d: DadosMensagem, opc: { saudacaoIA?: string | null; substituiNumero?: string | null } = {}): string {
+  const primeiro = String(d.nome ?? "").trim() || "cliente";
+  let txt = String(modelo ?? "").trim() || MENSAGEM_PADRAO_NFSE;
+  const saud = saudacaoSegura(opc.saudacaoIA);
+  if (saud) {
+    const m = /^(Olá|Oi|Bom dia|Boa tarde|Boa noite|Prezad[oa](\(a\))?)[^!.\n]*[!.]\s*/i.exec(txt);
+    txt = m ? saud + " " + txt.slice(m[0].length) : saud + " " + txt;
+  }
+  const troca = (t: string, de: string, para: string) => t.split(de).join(para);
+  for (const [de, para] of [
+    ["{nome}", primeiro], ["{numero_nota}", String(d.numero ?? "").trim() || "—"], ["{valor_extenso}", valorPorExtenso(d.valor)],
+    ["{valor}", moedaBR(d.valor)], ["{data}", dataBR(d.data)], ["{descricao}", String(d.descricao ?? "").trim()],
+  ] as [string, string][]) txt = troca(txt, de, para);
+  if (opc.substituiNumero) txt += `\n\nEsta nota substitui a NFS-e nº ${opc.substituiNumero}, que foi cancelada.`;
+  return txt;
+}
+
+/* ───────────── decisão e horário do envio ───────────── */
+export interface EntradaEnvio {
+  status: string; envioStatusAtual: string | null | undefined; clienteBloqueado: boolean;
+  agenteLigado: boolean; modo: string | null | undefined; telefoneValido: boolean;
+}
+export type AcaoEnvio = "parar" | "nao_enviar" | "sem_telefone" | "aguardando_liberacao" | "enfileirar";
+/** O que fazer com a nota recém-autorizada. Nunca envia nota cancelada, repetida ou com o agente desligado. */
+export function decidirEnvio(e: EntradaEnvio): { acao: AcaoEnvio; motivo: string } {
+  if (e.status !== "AUTHORIZED") return { acao: "parar", motivo: "nota não está autorizada" };
+  if (e.envioStatusAtual) return { acao: "parar", motivo: "envio já tratado" };
+  if (e.clienteBloqueado) return { acao: "nao_enviar", motivo: "Cliente marcado para não receber notas automaticamente." };
+  if (!e.agenteLigado) return { acao: "nao_enviar", motivo: "agente de envio desligado" };
+  if (!e.telefoneValido) return { acao: "sem_telefone", motivo: "Cliente sem telefone válido no WhatsApp." };
+  return e.modo === "automatico" ? { acao: "enfileirar", motivo: "ok" } : { acao: "aguardando_liberacao", motivo: "ok" };
+}
+
+/** Telefone com DDI 55, só dígitos; null se não parecer um número brasileiro. */
+export function normalizarTelefone(raw: string | null | undefined): string | null {
+  let p = String(raw ?? "").replace(/\D/g, "");
+  if (!p) return null;
+  if (!p.startsWith("55") || p.length <= 11) p = "55" + p;
+  return p.length === 12 || p.length === 13 ? p : null;
+}
+
+const FUSO_FORTALEZA_MS = 3 * 3600_000; // UTC-3, sem horário de verão
+const minutos = (hhmm: string | null | undefined, padrao: number) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm ?? ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : padrao;
+};
+/**
+ * Quando a mensagem pode sair: agora, se estiver dentro do horário (e em dia útil, se exigido);
+ * senão, no início do próximo dia/horário permitido. Tudo no fuso de Fortaleza.
+ */
+export function proximoHorarioDeEnvio(agora: Date, cfg: { inicio?: string | null; fim?: string | null; diasUteis?: boolean | null }): Date {
+  const ini = minutos(cfg.inicio, 8 * 60), fim = minutos(cfg.fim, 18 * 60);
+  const local = new Date(agora.getTime() - FUSO_FORTALEZA_MS); // campos UTC = relógio de Fortaleza
+  const util = (d: Date) => !cfg.diasUteis || (d.getUTCDay() >= 1 && d.getUTCDay() <= 5);
+  const atual = local.getUTCHours() * 60 + local.getUTCMinutes();
+  if (util(local) && atual >= ini && atual < fim) return agora;
+  const alvo = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, ini));
+  if (!(util(local) && atual < ini)) alvo.setUTCDate(alvo.getUTCDate() + 1);
+  while (!util(alvo)) alvo.setUTCDate(alvo.getUTCDate() + 1);
+  return new Date(alvo.getTime() + FUSO_FORTALEZA_MS);
+}
+
+const limpaNome = (s: string | null | undefined) =>
+  String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "cliente";
+export function nomeArquivoNota(numero: string | null | undefined, cliente: string | null | undefined, data?: string | null): string {
+  const d = data ? `_${String(data).slice(0, 10)}` : "";
+  return `NFSe_${String(numero ?? "").replace(/\D/g, "") || "sem_numero"}_${limpaNome(cliente)}${d}.pdf`;
+}
+export function caminhoDoPdf(numero: string | null | undefined, cliente: string | null | undefined, data: string | null | undefined, id: string): string {
+  const d = String(data ?? "").slice(0, 10);
+  const [ano, mes] = /^\d{4}-\d{2}/.test(d) ? [d.slice(0, 4), d.slice(5, 7)] : ["sem_data", "00"];
+  // o início do id evita que duas notas sem número (ou de homônimos) caiam no mesmo arquivo
+  return `${ano}/${mes}/${nomeArquivoNota(numero, cliente).replace(/\.pdf$/, "")}_${id.slice(0, 8)}.pdf`;
+}

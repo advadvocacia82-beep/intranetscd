@@ -6,6 +6,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
 import { obterBoletoPdf } from "../_shared/cobranca-envio.ts";
+import { conferirAntesDeEnviar, registrarResultadoDoEnvio } from "../_shared/nfse-envio.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -279,6 +280,26 @@ Deno.serve(async (req) => {
     if (!claimedItem?.length) return json({ ok: true, skipped: "item já em processamento" });
   }
 
+  // ── Nota fiscal (NFS-e): confere a nota de novo no instante do envio ─────────
+  // Nota cancelada ou em cancelamento nunca é enviada; o link do PDF é renovado.
+  const isNfse = item.category === "nfse" && item.origin_table === "fin_notas_fiscais" && !!item.origin_id;
+  if (isNfse) {
+    try {
+      const pre = await conferirAntesDeEnviar(service, item);
+      if (!pre.ok) {
+        await service.from("whatsapp_send_queue").update({ status: "cancelled", last_error: pre.motivo }).eq("id", item.id);
+        return json({ ok: true, cancelled: item.id, motivo: pre.motivo });
+      }
+      if (pre.mediaUrl) item.media_url = pre.mediaUrl;
+    } catch (e) {
+      await service.from("whatsapp_send_queue").update({
+        status: "pending", last_error: `NFSE_CONFERENCIA: ${String(e).slice(0, 300)}`,
+        scheduled_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      }).eq("id", item.id);
+      return json({ ok: false, adiado: item.id });
+    }
+  }
+
   // Variação
   const finalItem = { ...item };
   if (item.vary_text && item.message_type === "text" && item.message) {
@@ -295,6 +316,10 @@ Deno.serve(async (req) => {
       last_error: null,
       attempts: (item.attempts || 0) + 1,
     }).eq("id", item.id);
+
+    if (isNfse) {
+      try { await registrarResultadoDoEnvio(service, item, { ok: true }); } catch (e) { console.error("[queue-worker] nfse ok", e); }
+    }
 
     // Próximo envio com jitter — apenas para itens não-cobrança (cobrança usa
     // seu próprio intervalo via scheduled_at)
@@ -316,6 +341,14 @@ Deno.serve(async (req) => {
       last_error: typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail).slice(0, 1000),
       scheduled_at: failed ? item.scheduled_at : new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     }).eq("id", item.id);
+    if (isNfse) {
+      try {
+        await registrarResultadoDoEnvio(service, item, {
+          ok: false, definitivo: failed,
+          erro: typeof result.detail === "string" ? result.detail : JSON.stringify(result.detail),
+        });
+      } catch (e) { console.error("[queue-worker] nfse falha", e); }
+    }
 
     return json({ ok: false, error: result.detail, item: item.id, sector, attempts, fatal: !!result.fatal });
   }

@@ -1,310 +1,37 @@
 /**
  * Financeiro → Notas Fiscais (NFS-e via Asaas).
- * Leitura pelo banco; toda emissão/consulta/cancelamento/configuração passa pelas funções do servidor.
+ * Leitura pelo banco; toda emissão/consulta/cancelamento/configuração/envio passa pelas funções do servidor.
+ * As regras (agrupamento por cobrança, atenção, histórico, mensagem) ficam em _shared/nfse-regras.ts.
  */
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Plus, RefreshCw, Loader2, ExternalLink, Search, Settings2, Ban, AlertTriangle } from "lucide-react";
+import { Download, FileText, Loader2, Plus, Printer, RefreshCw, Search, Send, Settings2, X } from "lucide-react";
 import { toast } from "sonner";
-import { FunctionsHttpError } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
-import { avisoSerieDps, serieDpsValida } from "../../../supabase/functions/_shared/nfse-regras";
-
-const sbAny = supabase as any;
-const fmtBRL = (v: number) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const fmtData = (d?: string | null) => (d ? d.slice(0, 10).split("-").reverse().join("/") : "—");
-const fmtDH = (d?: string | null) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }) : "—");
-const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" });
-/** Data da nota: a efetiva; sem ela, a de criação NO FUSO DE FORTALEZA (fatiar o timestamp em UTC mudava o dia depois das 21h). */
-const dataDaNota = (n: any): string =>
-  n?.data_efetiva ? String(n.data_efetiva).slice(0, 10)
-    : n?.created_at ? new Date(n.created_at).toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" }) : "";
-
-const STATUS: Record<string, { label: string; v: "default" | "secondary" | "destructive" | "outline" }> = {
-  PENDENTE_ENVIO: { label: "Enviando", v: "secondary" },
-  SCHEDULED: { label: "Agendada", v: "secondary" },
-  SYNCHRONIZED: { label: "Na prefeitura", v: "secondary" },
-  AUTHORIZED: { label: "Autorizada", v: "default" },
-  PROCESSING_CANCELLATION: { label: "Cancelando", v: "outline" },
-  CANCELED: { label: "Cancelada", v: "outline" },
-  CANCELLATION_DENIED: { label: "Cancelamento negado", v: "destructive" },
-  ERROR: { label: "Erro", v: "destructive" },
-  FALHA_ENVIO: { label: "Falha no envio", v: "destructive" },
-};
-const StatusBadge = ({ s }: { s: string }) => <Badge variant={STATUS[s]?.v ?? "outline"}>{STATUS[s]?.label ?? s}</Badge>;
-
-// Códigos NBS correlacionados ao item 17.14 (Advocacia) na tabela oficial (Anexo VIII da NFS-e Nacional).
-const NBS_ADVOCACIA = [
-  { codigo: "1.1301.20.00", rotulo: "1.1301.20.00 — Representação e consultoria jurídica em outras áreas do direito" },
-  { codigo: "1.1301.10.00", rotulo: "1.1301.10.00 — Representação e consultoria jurídica criminal" },
-];
-type Impostos = { retainIss: boolean; iss: number; cofins: number; csll: number; inss: number; ir: number; pis: number; nbsCode?: string };
-const IMPOSTOS_ZERO: Impostos = { retainIss: false, iss: 0, cofins: 0, csll: 0, inss: 0, ir: 0, pis: 0 };
-
-async function chamar(fn: string, body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke(fn, { body });
-  if (error) {
-    let msg = error.message;
-    if (error instanceof FunctionsHttpError) {
-      try { const j = await error.context.json(); msg = j?.erro || j?.error || msg; } catch { /* mantém */ }
-    }
-    console.warn(`[NotasFiscais] ${fn}:`, msg);
-    throw new Error(msg);
-  }
-  return data;
-}
-
-function num(v: string) { const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; }
-
-function ImpostosForm({ valor, onChange }: { valor: Impostos; onChange: (v: Impostos) => void }) {
-  const campos: (keyof Impostos)[] = ["iss", "pis", "cofins", "csll", "ir", "inss"];
-  // Lista oficial do Asaas: o código vai exatamente no formato que ele aceita.
-  const { data: nbsAsaas, isLoading: carregandoNbs } = useQuery({
-    queryKey: ["nf-nbs-asaas"], queryFn: () => chamar("asaas-fiscal-info", { action: "nbs" }), staleTime: 60 * 60_000, retry: false,
-  });
-  const opcoesNbs: { codigo: string; rotulo: string }[] = (nbsAsaas?.codigos ?? []).length
-    ? nbsAsaas.codigos.map((c: any) => ({ codigo: c.codigo, rotulo: `${c.codigo} — ${c.descricao}` }))
-    : NBS_ADVOCACIA;
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2"><Switch checked={valor.retainIss} onCheckedChange={(c) => onChange({ ...valor, retainIss: c })} /><Label>ISS retido pelo tomador</Label></div>
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-        {campos.map((k) => (
-          <div key={k}><Label className="text-xs uppercase">{k} %</Label>
-            <Input inputMode="decimal" value={String(valor[k] ?? 0)} onChange={(e) => onChange({ ...valor, [k]: num(e.target.value) })} /></div>
-        ))}
-      </div>
-      <div className="max-w-md"><Label className="text-xs">Código NBS do serviço desta nota *</Label>
-        <select className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-          value={valor.nbsCode ?? ""} onChange={(e) => onChange({ ...valor, nbsCode: e.target.value || undefined })}>
-          <option value="">{carregandoNbs ? "Carregando códigos do Asaas…" : "Selecione o tipo de serviço…"}</option>
-          {opcoesNbs.map((o) => <option key={o.codigo} value={o.codigo}>{o.rotulo}</option>)}
-        </select>
-        {!carregandoNbs && !(nbsAsaas?.codigos ?? []).length && (
-          <p className="text-xs text-destructive mt-1">Não foi possível carregar a lista de códigos NBS do Asaas; os códigos abaixo podem ser recusados.</p>
-        )}</div>
-    </div>
-  );
-}
-
-/* ───────────── Emissão ───────────── */
-function EmitirDialog({ open, onClose, cfg }: { open: boolean; onClose: () => void; cfg: any }) {
-  const qc = useQueryClient();
-  const [tipo, setTipo] = useState<"cobranca" | "avulsa">("cobranca");
-  const [busca, setBusca] = useState("");
-  const [sel, setSel] = useState<any>(null);
-  const [valor, setValor] = useState("");
-  const [data, setData] = useState(hojeISO());
-  const [descricao, setDescricao] = useState(cfg?.descricao_padrao ?? "");
-  const [obs, setObs] = useState(cfg?.observacoes_padrao ?? "");
-  const [codigo, setCodigo] = useState(cfg?.municipal_service_code ?? "");
-  const [nomeServ, setNomeServ] = useState(cfg?.municipal_service_name ?? "");
-  const [impostos, setImpostos] = useState<Impostos>({ ...IMPOSTOS_ZERO, ...(cfg?.impostos ?? {}) });
-  const [enviando, setEnviando] = useState(false);
-  const [validacao, setValidacao] = useState<any>(null);
-  const [validando, setValidando] = useState(false);
-  const [confirmo, setConfirmo] = useState(false);
-  const resetVal = () => { setValidacao(null); setConfirmo(false); };
-  const validar = async () => {
-    if (!sel) return toast.error("Escolha a cobrança ou o cliente.");
-    setValidando(true); resetVal();
-    try {
-      setValidacao(await chamar("asaas-invoices", {
-        action: "validar", payment: tipo === "cobranca" ? sel.asaas_id : null,
-        customer: tipo === "cobranca" ? sel.asaas_customer_id : sel.asaas_id, valor: num(valor), municipal_service_code: codigo || null,
-      }));
-    } catch (e: any) { toast.error(e.message); } finally { setValidando(false); }
-  };
-
-  const { data: opcoes = [], isFetching } = useQuery({
-    queryKey: ["nf-busca", tipo, busca],
-    enabled: open && busca.trim().length >= 3,
-    queryFn: async () => {
-      const q = `%${busca.trim()}%`;
-      if (tipo === "cobranca") {
-        const { data } = await sbAny.from("asaas_charges").select("asaas_id, asaas_customer_id, customer_name, value, due_date, status, description")
-          .ilike("customer_name", q).not("status", "in", "(DELETED,REFUNDED)").order("due_date", { ascending: false }).limit(20);
-        return data ?? [];
-      }
-      const { data } = await sbAny.from("asaas_customers").select("asaas_id, name, cpf_cnpj").ilike("name", q).limit(20);
-      return data ?? [];
-    },
-  });
-
-  const escolher = (o: any) => { setSel(o); if (tipo === "cobranca") setValor(String(o.value ?? "")); };
-
-  const enviar = async () => {
-    if (!sel) return toast.error(tipo === "cobranca" ? "Escolha a cobrança." : "Escolha o cliente.");
-    setEnviando(true);
-    try {
-      const r = await chamar("asaas-invoices", {
-        action: "emitir",
-        payment: tipo === "cobranca" ? sel.asaas_id : null,
-        customer: tipo === "cobranca" ? sel.asaas_customer_id : sel.asaas_id,
-        customer_name: tipo === "cobranca" ? sel.customer_name : sel.name,
-        valor: num(valor), data_efetiva: data, descricao, observacoes: obs || null,
-        municipal_service_code: cfg?.municipal_service_id ? null : codigo || null,
-        municipal_service_id: cfg?.municipal_service_id && codigo === cfg?.municipal_service_code ? cfg.municipal_service_id : null,
-        municipal_service_name: nomeServ || null, impostos, confirmacao_producao: true,
-      });
-      toast.success(r?.status ? "Nota enviada ao Asaas. Aguarde a autorização da prefeitura." : "Nota registrada.");
-      qc.invalidateQueries({ queryKey: ["notas-fiscais"] });
-      onClose();
-    } catch (e: any) { toast.error(e.message); qc.invalidateQueries({ queryKey: ["notas-fiscais"] }); }
-    finally { setEnviando(false); }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Emitir nota fiscal</DialogTitle></DialogHeader>
-        <Tabs value={tipo} onValueChange={(v) => { setTipo(v as any); setSel(null); setBusca(""); }}>
-          <TabsList><TabsTrigger value="cobranca">Vinculada a cobrança</TabsTrigger><TabsTrigger value="avulsa">Avulsa</TabsTrigger></TabsList>
-        </Tabs>
-        <div className="space-y-4">
-          <div>
-            <Label>{tipo === "cobranca" ? "Buscar cobrança pelo nome do cliente" : "Buscar cliente do Asaas"}</Label>
-            <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" value={busca} onChange={(e) => { setBusca(e.target.value); setSel(null); resetVal(); }} placeholder="Digite ao menos 3 letras" /></div>
-            {sel ? (
-              <div className="mt-2 rounded-xl border p-3 text-sm flex justify-between gap-2">
-                <span>{tipo === "cobranca" ? `${sel.customer_name} · ${fmtBRL(sel.value)} · venc. ${fmtData(sel.due_date)} · ${sel.status}` : `${sel.name} · ${sel.cpf_cnpj ?? ""}`}</span>
-                <Button size="sm" variant="ghost" onClick={() => setSel(null)}>Trocar</Button>
-              </div>
-            ) : busca.trim().length >= 3 && (
-              <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border divide-y">
-                {isFetching && <p className="p-3 text-sm text-muted-foreground">Buscando…</p>}
-                {!isFetching && opcoes.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nada encontrado.</p>}
-                {opcoes.map((o: any) => (
-                  <button key={o.asaas_id} type="button" onClick={() => escolher(o)} className="w-full text-left p-2.5 text-sm hover:bg-muted">
-                    {tipo === "cobranca" ? <>{o.customer_name} — {fmtBRL(o.value)} — venc. {fmtData(o.due_date)} <span className="text-muted-foreground">({o.status})</span></> : <>{o.name} <span className="text-muted-foreground">{o.cpf_cnpj}</span></>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Valor (R$)</Label><Input inputMode="decimal" value={valor} onChange={(e) => { setValor(e.target.value); resetVal(); }} /></div>
-            <div><Label>Data de emissão</Label><Input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
-          </div>
-          <div><Label>Descrição do serviço</Label><Textarea rows={3} value={descricao} onChange={(e) => setDescricao(e.target.value)} /></div>
-          <div><Label>Observações</Label><Textarea rows={2} value={obs} onChange={(e) => setObs(e.target.value)} /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Código do serviço (municipal / Portal Nacional)</Label><Input value={codigo} onChange={(e) => { setCodigo(e.target.value); resetVal(); }} placeholder="ex.: 17.14" /></div>
-            <div><Label>Nome do serviço</Label><Input value={nomeServ} onChange={(e) => setNomeServ(e.target.value)} /></div>
-          </div>
-          <ImpostosForm valor={impostos} onChange={setImpostos} />
-          {validacao && (
-            <div className="rounded-xl border p-3 text-sm space-y-2">
-              <p className="font-medium">Prévia da nota (nada foi enviado)</p>
-              {validacao.tomador && <p>Tomador: {validacao.tomador.nome} · CPF/CNPJ {validacao.tomador.cpf_cnpj ?? "—"}<br />
-                {[validacao.tomador.endereco, validacao.tomador.numero, validacao.tomador.bairro, validacao.tomador.cidade, validacao.tomador.uf, validacao.tomador.cep].filter(Boolean).join(", ") || "Endereço não cadastrado"}</p>}
-              <p>Valor: {fmtBRL(num(valor))} · Serviço: {codigo || "—"} {nomeServ}</p>
-              {validacao.conta && <p className="text-muted-foreground">Emissor no Asaas: {validacao.conta.razao ?? "—"} · {validacao.conta.cidade ?? "—"}/{validacao.conta.uf ?? "—"}</p>}
-              {validacao.pendencias?.length > 0 && <div><p className="font-medium text-destructive">Pendências que impedem a emissão:</p><ul className="list-disc pl-5">{validacao.pendencias.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
-              {validacao.avisos?.length > 0 && <div><p className="font-medium">Avisos:</p><ul className="list-disc pl-5">{validacao.avisos.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
-              <p className="text-muted-foreground">Notas ativas desta cliente no Asaas: {validacao.notas_existentes?.asaas?.length ?? 0}</p>
-              {validacao.ok && <label className="flex gap-2 items-start"><input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="mt-1" />Sou administrador e autorizo a emissão real (produção) desta nota.</label>}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />Esta é uma emissão real enviada à prefeitura. Confira os dados e as alíquotas com a contabilidade.</p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button variant="secondary" onClick={validar} disabled={validando || !sel || num(valor) <= 0}>
-            {validando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Validar dados
-          </Button>
-          <Button onClick={enviar} disabled={enviando || !validacao?.ok || !confirmo || !sel || !descricao.trim() || !codigo.trim() || num(valor) <= 0}>
-            {enviando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Emitir nota
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/* ───────────── Detalhe ───────────── */
-function DetalheDialog({ nota, onClose, podeEditar, podeCancelar }: { nota: any; onClose: () => void; podeEditar: boolean; podeCancelar: boolean }) {
-  const qc = useQueryClient();
-  const [ocupado, setOcupado] = useState(false);
-  const [confirmar, setConfirmar] = useState(false);
-  const { data: eventos = [] } = useQuery({
-    queryKey: ["nf-eventos", nota?.id], enabled: !!nota,
-    queryFn: async () => (await sbAny.from("fin_notas_fiscais_eventos").select("*").eq("nota_id", nota.id).order("created_at", { ascending: false }).limit(100)).data ?? [],
-  });
-  const acao = async (action: "consultar" | "cancelar" | "emitir_agora") => {
-    setOcupado(true);
-    try {
-      const r = await chamar("asaas-invoices", { action, nota_id: nota.id });
-      toast.success(action === "cancelar" ? "Cancelamento solicitado." : action === "emitir_agora" ? `Emissão enviada à prefeitura. Status: ${STATUS[r.status]?.label ?? r.status}` : `Status: ${STATUS[r.status]?.label ?? r.status}`);
-      qc.invalidateQueries({ queryKey: ["notas-fiscais"] }); qc.invalidateQueries({ queryKey: ["nf-eventos", nota.id] });
-      onClose();
-    } catch (e: any) { toast.error(e.message); } finally { setOcupado(false); setConfirmar(false); }
-  };
-  if (!nota) return null;
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Nota fiscal {nota.numero ? `nº ${nota.numero}` : ""}</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          <div><p className="text-muted-foreground text-xs">Cliente</p><p>{nota.customer_name ?? "—"}</p></div>
-          <div><p className="text-muted-foreground text-xs">Status</p><StatusBadge s={nota.status} /></div>
-          <div><p className="text-muted-foreground text-xs">Valor</p><p>{fmtBRL(nota.valor)}</p></div>
-          <div><p className="text-muted-foreground text-xs">Data</p><p>{fmtData(dataDaNota(nota))}</p></div>
-          <div><p className="text-muted-foreground text-xs">Vínculo</p><p>{nota.asaas_payment_id ? `Cobrança ${nota.asaas_payment_id}` : "Avulsa"}</p></div>
-          <div><p className="text-muted-foreground text-xs">Origem</p><p className="capitalize">{nota.origem}</p></div>
-          <div className="col-span-2"><p className="text-muted-foreground text-xs">Serviço</p><p className="whitespace-pre-wrap">{nota.descricao_servico ?? "—"}</p></div>
-          {nota.erro && <div className="col-span-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-destructive">{nota.erro}</div>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {nota.pdf_url && <Button asChild size="sm" variant="outline"><a href={nota.pdf_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />PDF</a></Button>}
-          {nota.xml_url && <Button asChild size="sm" variant="outline"><a href={nota.xml_url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4 mr-1" />XML</a></Button>}
-          {podeEditar && nota.asaas_invoice_id && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => acao("consultar")}><RefreshCw className="h-4 w-4 mr-1" />Atualizar status</Button>}
-          {podeCancelar && nota.asaas_invoice_id && (nota.status === "SCHEDULED" || nota.status === "ERROR") && <Button size="sm" disabled={ocupado} onClick={() => acao("emitir_agora")}><FileText className="h-4 w-4 mr-1" />{nota.status === "ERROR" ? "Reenviar à prefeitura" : "Emitir agora"}</Button>}
-          {podeCancelar && nota.asaas_invoice_id && ["AUTHORIZED", "SCHEDULED", "SYNCHRONIZED", "CANCELLATION_DENIED"].includes(nota.status) &&
-            <Button size="sm" variant="destructive" disabled={ocupado} onClick={() => setConfirmar(true)}><Ban className="h-4 w-4 mr-1" />Cancelar nota</Button>}
-        </div>
-        <div>
-          <p className="text-sm font-medium mb-2">Histórico</p>
-          <div className="space-y-1.5 text-xs">
-            {eventos.length === 0 && <p className="text-muted-foreground">Sem registros.</p>}
-            {eventos.map((e: any) => (
-              <div key={e.id} className="rounded-lg border p-2">
-                <span className="text-muted-foreground">{fmtDH(e.created_at)}</span> · <b>{e.tipo}</b>
-                {e.status_novo && <> → {STATUS[e.status_novo]?.label ?? e.status_novo}</>}
-                {e.mensagem && <p className="mt-0.5 break-words">{e.mensagem}</p>}
-              </div>
-            ))}
-          </div>
-        </div>
-        <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
-          <AlertDialogContent>
-            <AlertDialogHeader><AlertDialogTitle>Cancelar esta nota fiscal?</AlertDialogTitle>
-              <AlertDialogDescription>O pedido vai para a prefeitura e não pode ser desfeito. A cobrança não é alterada.</AlertDialogDescription></AlertDialogHeader>
-            <AlertDialogFooter><AlertDialogCancel>Voltar</AlertDialogCancel><AlertDialogAction onClick={() => acao("cancelar")}>Cancelar nota</AlertDialogAction></AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </DialogContent>
-    </Dialog>
-  );
-}
+import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
+  precisaDeAtencao, rotuloEnvio, rotuloStatus, serieDpsValida, type GrupoNotas,
+} from "../../../supabase/functions/_shared/nfse-regras";
+import { IMPOSTOS_ZERO, ImpostosForm, chamar, dataDaNota, fmtBRL, hojeISO, invalidarNotas, sbAny } from "./notas-fiscais/comum";
+import { baixarZip, buscarPdfs, imprimirPdf, juntarPdfs, salvarArquivo } from "./notas-fiscais/pdf";
+import AgenteEnvio from "./notas-fiscais/AgenteEnvio";
+import DetalheNota from "./notas-fiscais/DetalheNota";
+import EmitirDialog from "./notas-fiscais/EmitirDialog";
+import ListaNotas, { type AcoesLista } from "./notas-fiscais/ListaNotas";
+import { CancelarDialog, EnviarDialog } from "./notas-fiscais/Dialogos";
 
 /* ───────────── Configuração ───────────── */
 function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) {
@@ -489,20 +216,47 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
           {podeAlterar && <Button onClick={salvarAuto} disabled={salvando}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar modelo</Button>}
         </CardContent>
       </Card>
+
+      <AgenteEnvio cfg={cfg} podeAlterar={podeAlterar} />
     </div>
   );
 }
 
 /* ───────────── Página ───────────── */
+type Cartao = "" | "autorizadas" | "andamento" | "atencao" | "imprimir" | "liberacao";
+const PADROES: Record<string, string> = { aba: "notas", q: "", status: "__all__", envio: "__all__", periodo: "mes", de: "", ate: "", cartao: "", antigas: "" };
+
+/** Primeiro e último dia do mês de hoje (Fortaleza), ou do mês anterior. */
+function limitesDoMes(hoje: string, anterior: boolean): [string, string] {
+  let ano = Number(hoje.slice(0, 4)), mes = Number(hoje.slice(5, 7));
+  if (anterior) { mes -= 1; if (mes === 0) { mes = 12; ano -= 1; } }
+  const mm = String(mes).padStart(2, "0");
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return [`${ano}-${mm}-01`, `${ano}-${mm}-${String(ultimo).padStart(2, "0")}`];
+}
+
 export default function NotasFiscais() {
   const { canEdit, canDelete } = useFinancialAccess();
-  const [emitir, setEmitir] = useState(false);
-  const [detalhe, setDetalhe] = useState<any>(null);
-  const [statusF, setStatusF] = useState("__all__");
-  const [vinculoF, setVinculoF] = useState("__all__");
-  const [busca, setBusca] = useState("");
-  const [de, setDe] = useState("");
-  const [ate, setAte] = useState("");
+  const podeEditar = !!canEdit, podeGerir = !!canDelete;
+  const celular = useIsMobile();
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const f = (k: string) => params.get(k) ?? PADROES[k];
+  const definir = (mud: Record<string, string>) => setParams((ant) => {
+    const n = new URLSearchParams(ant);
+    for (const [k, v] of Object.entries(mud)) { if (!v || v === PADROES[k]) n.delete(k); else n.set(k, v); }
+    return n;
+  }, { replace: true });
+  const cartao = f("cartao") as Cartao;
+  const mostrarAntigas = f("antigas") === "1";
+
+  const [emitir, setEmitir] = useState<{ substitui: any | null } | null>(null);
+  const [detalheId, setDetalheId] = useState<string | null>(null);
+  const [cancelar, setCancelar] = useState<{ nota: any; modo: "cancelar" | "substituir" } | null>(null);
+  const [enviar, setEnviar] = useState<any>(null);
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const [ocupado, setOcupado] = useState<string | null>(null);
 
   const { data: notas = [], isLoading } = useQuery({
     queryKey: ["notas-fiscais"],
@@ -515,71 +269,201 @@ export default function NotasFiscais() {
   const { data: cfg } = useQuery({
     queryKey: ["nf-config"], queryFn: async () => (await sbAny.from("fin_notas_config").select("*").eq("id", 1).maybeSingle()).data,
   });
+  // Notas sem nome (importadas do Asaas): busca o nome no cadastro de clientes do Asaas.
+  const semNome = useMemo(() => [...new Set((notas as any[]).filter((n) => !String(n.customer_name ?? "").trim())
+    .map((n) => n.asaas_customer_id ?? n.payload?.customer).filter(Boolean))].sort() as string[], [notas]);
+  const { data: nomes = {} } = useQuery({
+    queryKey: ["nf-clientes", "nomes", semNome], enabled: semNome.length > 0,
+    queryFn: async () => {
+      const mapa: Record<string, string> = {};
+      for (let i = 0; i < semNome.length; i += 200) {
+        const { data } = await sbAny.from("asaas_customers").select("asaas_id, name").in("asaas_id", semNome.slice(i, i + 200));
+        for (const c of data ?? []) if (c?.asaas_id) mapa[c.asaas_id] = c.name;
+      }
+      return mapa;
+    },
+  });
+  const nomeDe = (n: any) => nomeDoCliente(n, nomes);
 
-  const filtradas = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return notas.filter((n: any) => {
-      const d = dataDaNota(n);
-      return (statusF === "__all__" || n.status === statusF)
-        && (vinculoF === "__all__" || (vinculoF === "cobranca" ? !!n.asaas_payment_id : !n.asaas_payment_id))
-        && (!de || d >= de) && (!ate || d <= ate)
-        && (!q || `${n.customer_name ?? ""} ${n.numero ?? ""} ${n.descricao_servico ?? ""}`.toLowerCase().includes(q));
+  const hoje = hojeISO();
+  const periodo = f("periodo");
+  const [de, ate] = periodo === "mes" ? limitesDoMes(hoje, false) : periodo === "anterior" ? limitesDoMes(hoje, true) : periodo === "custom" ? [f("de"), f("ate")] : ["", ""];
+  const noPeriodo = (n: any) => { const d = dataDaNota(n); return (!de || d >= de) && (!ate || d <= ate); };
+
+  const grupos = useMemo(() => agruparPorCobranca(notas as any[]), [notas]);
+  const autorizadas = grupos.filter((g) => g.principal.status === "AUTHORIZED" && noPeriodo(g.principal));
+  const emAndamento = grupos.filter((g) => NF_STATUS_EM_ANDAMENTO.includes(g.principal.status));
+  const atencao = grupos.filter(precisaDeAtencao);
+  const filaImpressao = (notas as any[]).filter(paraImprimir);
+  const aLiberar = (notas as any[]).filter(aguardandoLiberacao);
+
+  const filtrados = useMemo(() => {
+    const q = f("q").trim().toLowerCase(), st = f("status"), env = f("envio");
+    return grupos.filter((g: GrupoNotas<any>) => {
+      const p = g.principal;
+      const todasDoGrupo = mostrarAntigas ? [p, ...g.falhas, ...g.anteriores] : [p];
+      // Os cartões de pendência valem para qualquer data; os demais respeitam o período.
+      const okCartao = cartao === "atencao" ? precisaDeAtencao(g) : cartao === "andamento" ? NF_STATUS_EM_ANDAMENTO.includes(p.status)
+        : cartao === "imprimir" ? paraImprimir(p) : cartao === "liberacao" ? aguardandoLiberacao(p)
+        : (cartao !== "autorizadas" || p.status === "AUTHORIZED") && noPeriodo(p);
+      return okCartao
+        && (st === "__all__" || todasDoGrupo.some((n) => n.status === st))
+        && (env === "__all__" || p.envio_status === env)
+        && (!q || `${nomeDe(p) ?? ""} ${p.numero ?? ""} ${p.descricao_servico ?? ""}`.toLowerCase().includes(q));
     });
-  }, [notas, statusF, vinculoF, busca, de, ate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grupos, params, nomes, de, ate]);
 
-  const autorizadas = filtradas.filter((n: any) => n.status === "AUTHORIZED");
-  const comErro = filtradas.filter((n: any) => ["ERROR", "FALHA_ENVIO", "CANCELLATION_DENIED"].includes(n.status)).length;
-  const andamento = filtradas.filter((n: any) => ["PENDENTE_ENVIO", "SCHEDULED", "SYNCHRONIZED", "PROCESSING_CANCELLATION"].includes(n.status)).length;
+  const porId = (ids: Iterable<string>) => { const s = new Set(ids); return (notas as any[]).filter((n) => s.has(n.id)); };
+  const detalhe = detalheId ? (notas as any[]).find((n) => n.id === detalheId) ?? null : null;
+
+  /* ── ações ── */
+  const imprimir = async (lista: any[]) => {
+    const ok = lista.filter((n) => n.status === "AUTHORIZED");
+    if (!ok.length) return toast.error("Só notas autorizadas podem ser impressas.");
+    setOcupado("imprimir");
+    const t = toast.loading(ok.length === 1 ? "Preparando o PDF oficial…" : `Juntando ${ok.length} notas…`);
+    try {
+      const { arquivos, erros } = await buscarPdfs(ok.map((n) => n.id));
+      if (!arquivos.length) throw new Error(erros[0]?.erro ?? "Nenhum PDF disponível.");
+      imprimirPdf(await juntarPdfs(arquivos.map((a) => a.bytes)));
+      await chamar("asaas-invoices", { action: "marcar_impressa", nota_ids: arquivos.map((a) => a.nota_id) });
+      toast.success(erros.length ? `${arquivos.length} nota(s) enviadas para impressão; ${erros.length} sem PDF disponível.` : "Impressão aberta.", { id: t });
+      invalidarNotas(qc);
+    } catch (e: any) { toast.error(e.message, { id: t }); } finally { setOcupado(null); }
+  };
+  const baixar = async (lista: any[], nomeZip: string) => {
+    const ok = lista.filter((n) => n.status === "AUTHORIZED");
+    if (!ok.length) return toast.error("Não há notas autorizadas para baixar.");
+    setOcupado("baixar");
+    const t = toast.loading(ok.length === 1 ? "Baixando o PDF oficial…" : `Baixando ${ok.length} notas…`);
+    try {
+      const { arquivos, erros } = await buscarPdfs(ok.map((n) => n.id));
+      if (!arquivos.length) throw new Error(erros[0]?.erro ?? "Nenhum PDF disponível.");
+      if (arquivos.length === 1 && ok.length === 1) salvarArquivo(arquivos[0].bytes, arquivos[0].nome);
+      else await baixarZip(arquivos, nomeZip);
+      toast.success(erros.length ? `${arquivos.length} baixada(s); ${erros.length} sem PDF disponível.` : "Download concluído.", { id: t });
+    } catch (e: any) { toast.error(e.message, { id: t }); } finally { setOcupado(null); }
+  };
+  const liberar = async (lista: any[]) => {
+    const ids = lista.filter(aguardandoLiberacao).map((n) => n.id);
+    if (!ids.length) return toast.error("Nenhuma das notas escolhidas está aguardando liberação.");
+    setOcupado("liberar");
+    try {
+      const r = await chamar("asaas-invoices", { action: "liberar_envio", nota_ids: ids });
+      const rec = r?.recusadas?.length ?? 0;
+      toast.success(`${r?.liberadas?.length ?? 0} envio(s) liberado(s)${rec ? `; ${rec} não liberado(s): ${r.recusadas[0].motivo}` : ""}.`);
+      invalidarNotas(qc); setSelecionadas(new Set());
+    } catch (e: any) { toast.error(e.message); } finally { setOcupado(null); }
+  };
+  const atualizar = async (n: any) => {
+    try {
+      const r = await chamar("asaas-invoices", { action: "consultar", nota_id: n.id });
+      toast.success(`Status: ${rotuloStatus(r.status)}`); invalidarNotas(qc, n.id);
+    } catch (e: any) { toast.error(e.message); }
+  };
+  const acoes: AcoesLista = {
+    imprimir: (n) => void imprimir([n]), baixar: (n) => void baixar([n], "nota.zip"), enviar: (n) => setEnviar(n),
+    cancelar: (n, modo) => setCancelar({ nota: n, modo }), substituta: (n) => { setDetalheId(null); setEmitir({ substitui: n }); },
+    abrir: (n) => setDetalheId(n.id), atualizar: (n) => void atualizar(n), liberar: (n) => void liberar([n]),
+  };
+
+  const alternar = (id: string) => setSelecionadas((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const alternarTodas = () => setSelecionadas((s) => {
+    const ids = filtrados.map((g) => g.principal.id);
+    return ids.every((id) => s.has(id)) ? new Set() : new Set(ids);
+  });
+  const alternarGrupo = (chave: string) => setAbertos((s) => { const n = new Set(s); if (n.has(chave)) n.delete(chave); else n.add(chave); return n; });
+  const marcadas = porId(selecionadas);
+  const rotuloPeriodo = de || ate ? `${de || "inicio"}_a_${ate || hoje}` : "todas";
+
+  const cartoes: { id: Cartao; rotulo: string; valor: string; cor?: string }[] = [
+    { id: "autorizadas", rotulo: "Autorizadas no período", valor: `${autorizadas.length} · ${fmtBRL(autorizadas.reduce((s, g) => s + Number(g.principal.valor || 0), 0))}` },
+    { id: "andamento", rotulo: "Em andamento", valor: String(emAndamento.length) },
+    { id: "atencao", rotulo: "Precisam de atenção", valor: String(atencao.length), cor: atencao.length ? "text-destructive" : undefined },
+    { id: "imprimir", rotulo: "Para imprimir", valor: String(filaImpressao.length) },
+    { id: "liberacao", rotulo: "Aguardando liberação", valor: String(aLiberar.length), cor: aLiberar.length ? "text-warning" : undefined },
+  ];
 
   return (
     <ModulePage title="Notas Fiscais" description="Notas de serviço (NFS-e) emitidas pelo Asaas" icon={FileText}
-      headerAction={canEdit ? <Button onClick={() => setEmitir(true)}><Plus className="h-4 w-4 mr-1" />Emitir nota</Button> : undefined}>
-      <Tabs defaultValue="notas">
+      headerAction={canEdit ? <Button onClick={() => setEmitir({ substitui: null })}><Plus className="h-4 w-4 mr-1" />Emitir nota</Button> : undefined}>
+      <Tabs value={f("aba")} onValueChange={(v) => definir({ aba: v })}>
         <TabsList><TabsTrigger value="notas">Notas</TabsTrigger><TabsTrigger value="config"><Settings2 className="h-4 w-4 mr-1" />Configuração fiscal</TabsTrigger></TabsList>
         <TabsContent value="notas" className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[["Notas no filtro", String(filtradas.length)], ["Autorizadas", `${autorizadas.length} · ${fmtBRL(autorizadas.reduce((s: number, n: any) => s + Number(n.valor), 0))}`], ["Em andamento", String(andamento)], ["Com erro", String(comErro)]].map(([l, v]) => (
-              <Card key={l} className="rounded-2xl"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{l}</p><p className="text-lg font-bold">{v}</p></CardContent></Card>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {cartoes.map((c) => (
+              <Card key={c.id} role="button" tabIndex={0} aria-pressed={cartao === c.id}
+                onClick={() => definir({ cartao: cartao === c.id ? "" : c.id })}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); definir({ cartao: cartao === c.id ? "" : c.id }); } }}
+                className={cn("cursor-pointer rounded-2xl transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", cartao === c.id && "border-primary bg-primary/5")}>
+                <CardContent className="p-4">
+                  <p className="text-xs text-muted-foreground">{c.rotulo}</p>
+                  <p className={cn("text-lg font-bold", c.cor)}>{c.valor}</p>
+                  {c.id === "imprimir" && filaImpressao.length > 0 && (
+                    <Button size="sm" variant="outline" className="mt-2 h-7" disabled={!!ocupado} onClick={(e) => { e.stopPropagation(); void imprimir(filaImpressao); }}>
+                      <Printer className="h-3.5 w-3.5 mr-1" />Imprimir todas
+                    </Button>
+                  )}
+                  {c.id === "liberacao" && aLiberar.length > 0 && podeGerir && (
+                    <Button size="sm" variant="outline" className="mt-2 h-7" disabled={!!ocupado} onClick={(e) => { e.stopPropagation(); void liberar(aLiberar); }}>
+                      <Send className="h-3.5 w-3.5 mr-1" />Liberar todas
+                    </Button>
+                  )}
+                </CardContent>
+              </Card>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2 items-end">
-            <div className="relative flex-1 min-w-[200px]"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-8" placeholder="Cliente, número ou serviço" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
-            <Select value={statusF} onValueChange={setStatusF}><SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(STATUS).map(([k, s]) => <SelectItem key={k} value={k}>{s.label}</SelectItem>)}</SelectContent></Select>
-            <Select value={vinculoF} onValueChange={setVinculoF}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="__all__">Todas</SelectItem><SelectItem value="cobranca">Com cobrança</SelectItem><SelectItem value="avulsa">Avulsas</SelectItem></SelectContent></Select>
-            <div><Label className="text-xs">De</Label><Input type="date" value={de} onChange={(e) => setDe(e.target.value)} className="w-40" /></div>
-            <div><Label className="text-xs">Até</Label><Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className="w-40" /></div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input className="pl-8" placeholder="Cliente, número ou serviço" aria-label="Buscar notas" value={f("q")} onChange={(e) => definir({ q: e.target.value })} /></div>
+            <Select value={f("status")} onValueChange={(v) => definir({ status: v })}><SelectTrigger className="w-44" aria-label="Status"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(NF_STATUS_ROTULOS).map(([k, r]) => <SelectItem key={k} value={k}>{r}</SelectItem>)}</SelectContent></Select>
+            <Select value={f("envio")} onValueChange={(v) => definir({ envio: v })}><SelectTrigger className="w-48" aria-label="Situação do envio"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="__all__">Qualquer envio</SelectItem>
+                {["aguardando_liberacao", "na_fila", "enviada", "falhou", "sem_telefone"].map((k) => <SelectItem key={k} value={k}>{rotuloEnvio(k)}</SelectItem>)}</SelectContent></Select>
+            <Select value={periodo} onValueChange={(v) => definir({ periodo: v })}><SelectTrigger className="w-40" aria-label="Período"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="mes">Este mês</SelectItem><SelectItem value="anterior">Mês passado</SelectItem>
+                <SelectItem value="custom">Personalizado</SelectItem><SelectItem value="tudo">Todo o período</SelectItem></SelectContent></Select>
+            {periodo === "custom" && <>
+              <Input type="date" aria-label="De" value={f("de")} onChange={(e) => definir({ de: e.target.value })} className="w-40" />
+              <Input type="date" aria-label="Até" value={f("ate")} onChange={(e) => definir({ ate: e.target.value })} className="w-40" />
+            </>}
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Checkbox checked={mostrarAntigas} onCheckedChange={(c) => definir({ antigas: c ? "1" : "" })} />Mostrar tentativas antigas
+            </label>
+            <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => void baixar(filtrados.map((g) => g.principal), `NFSe_${rotuloPeriodo}.zip`)}>
+              <Download className="h-4 w-4 mr-1" />Baixar notas do período
+            </Button>
           </div>
-          <Card className="rounded-2xl overflow-x-auto">
-            <Table>
-              <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Cliente</TableHead><TableHead>Nº</TableHead><TableHead>Valor</TableHead><TableHead>Vínculo</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
-              <TableBody>
-                {isLoading && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Carregando…</TableCell></TableRow>}
-                {!isLoading && filtradas.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8">Nenhuma nota fiscal ainda.</TableCell></TableRow>}
-                {filtradas.map((n: any) => (
-                  <TableRow key={n.id} className="cursor-pointer" onClick={() => setDetalhe(n)}>
-                    <TableCell>{fmtData(dataDaNota(n))}</TableCell>
-                    <TableCell className="max-w-[240px] truncate">{n.customer_name ?? "—"}</TableCell>
-                    <TableCell>{n.numero ?? "—"}</TableCell>
-                    <TableCell>{fmtBRL(n.valor)}</TableCell>
-                    <TableCell>{n.asaas_payment_id ? "Cobrança" : "Avulsa"}{n.origem === "automatica" && <span className="text-muted-foreground"> · auto</span>}</TableCell>
-                    <TableCell><StatusBadge s={n.status} /></TableCell>
-                    <TableCell className="text-right whitespace-nowrap">
-                      {n.pdf_url && <a onClick={(e) => e.stopPropagation()} href={n.pdf_url} target="_blank" rel="noreferrer" className="text-primary text-sm mr-3">PDF</a>}
-                      {n.xml_url && <a onClick={(e) => e.stopPropagation()} href={n.xml_url} target="_blank" rel="noreferrer" className="text-primary text-sm">XML</a>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Card>
+
+          {selecionadas.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-muted/40 p-2.5 text-sm">
+              <span className="px-1 font-medium">{selecionadas.size} selecionada(s)</span>
+              <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => void imprimir(marcadas)}>{ocupado === "imprimir" ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Printer className="h-4 w-4 mr-1" />}Imprimir selecionadas</Button>
+              <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => void baixar(marcadas, "NFSe_selecionadas.zip")}><Download className="h-4 w-4 mr-1" />Baixar selecionadas</Button>
+              {podeGerir && <Button size="sm" variant="outline" disabled={!!ocupado} onClick={() => void liberar(marcadas)}><Send className="h-4 w-4 mr-1" />Liberar envio</Button>}
+              <Button size="sm" variant="ghost" onClick={() => setSelecionadas(new Set())}><X className="h-4 w-4 mr-1" />Limpar</Button>
+            </div>
+          )}
+
+          <ListaNotas grupos={filtrados} carregando={isLoading} celular={celular} nomeDe={nomeDe}
+            selecionadas={selecionadas} alternar={alternar} alternarTodas={alternarTodas}
+            abertos={abertos} alternarGrupo={alternarGrupo} todosAbertos={mostrarAntigas}
+            podeEditar={podeEditar} podeGerir={podeGerir} acoes={acoes} />
         </TabsContent>
-        <TabsContent value="config"><Configuracao cfg={cfg} podeAlterar={!!canDelete} /></TabsContent>
+        <TabsContent value="config"><Configuracao cfg={cfg} podeAlterar={podeGerir} /></TabsContent>
       </Tabs>
-      {emitir && <EmitirDialog open={emitir} onClose={() => setEmitir(false)} cfg={cfg} />}
-      {detalhe && <DetalheDialog nota={detalhe} onClose={() => setDetalhe(null)} podeEditar={!!canEdit} podeCancelar={!!canDelete} />}
+
+      {emitir && <EmitirDialog open onClose={() => setEmitir(null)} cfg={cfg} notas={notas as any[]} substitui={emitir.substitui} />}
+      {detalhe && <DetalheNota nota={detalhe} nome={nomeDe(detalhe)} todas={notas as any[]} podeEditar={podeEditar} podeGerir={podeGerir} acoes={acoes} onClose={() => setDetalheId(null)} />}
+      {cancelar && <CancelarDialog nota={cancelar.nota} nome={nomeDe(cancelar.nota)} modo={cancelar.modo} onClose={() => setCancelar(null)}
+        onCancelada={(status) => {
+          const { nota, modo } = cancelar; setCancelar(null);
+          if (modo === "substituir" && status !== "CANCELLATION_DENIED") { setDetalheId(null); setEmitir({ substitui: { ...nota, status, customer_name: nomeDe(nota) } }); }
+        }} />}
+      {enviar && <EnviarDialog nota={enviar} nome={nomeDe(enviar)} cfg={cfg} onClose={() => setEnviar(null)} />}
     </ModulePage>
   );
 }

@@ -2423,6 +2423,7 @@ export type Database = {
           last_synced_at: string
           mobile_phone: string | null
           name: string | null
+          nf_envio_bloqueado: boolean
           phone: string | null
           raw_payload: Json | null
           updated_at: string
@@ -2437,6 +2438,7 @@ export type Database = {
           last_synced_at?: string
           mobile_phone?: string | null
           name?: string | null
+          nf_envio_bloqueado?: boolean
           phone?: string | null
           raw_payload?: Json | null
           updated_at?: string
@@ -2450,6 +2452,7 @@ export type Database = {
           last_synced_at?: string
           mobile_phone?: string | null
           name?: string | null
+          nf_envio_bloqueado?: boolean
           phone?: string | null
           raw_payload?: Json | null
           updated_at?: string
@@ -8584,10 +8587,20 @@ export type Database = {
       }
       fin_notas_config: {
         Row: {
+          ativado_em: string | null
+          ativado_por: string | null
           descricao_padrao: string | null
           emissao_automatica: boolean
+          envio_dias_uteis: boolean
+          envio_horario_fim: string
+          envio_horario_inicio: string
+          envio_ia_personalizar: boolean
+          envio_mensagem_modelo: string | null
+          envio_modo: string
+          envio_whatsapp_automatico: boolean
           id: number
           impostos: NonNullable<Json>
+          impressao_automatica: boolean
           municipal_service_code: string | null
           municipal_service_id: string | null
           municipal_service_name: string | null
@@ -8597,10 +8610,20 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ativado_em?: string | null
+          ativado_por?: string | null
           descricao_padrao?: string | null
           emissao_automatica?: boolean
+          envio_dias_uteis?: boolean
+          envio_horario_fim?: string
+          envio_horario_inicio?: string
+          envio_ia_personalizar?: boolean
+          envio_mensagem_modelo?: string | null
+          envio_modo?: string
+          envio_whatsapp_automatico?: boolean
           id?: number
           impostos?: NonNullable<Json>
+          impressao_automatica?: boolean
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
@@ -8609,10 +8632,20 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          ativado_em?: string | null
+          ativado_por?: string | null
           descricao_padrao?: string | null
           emissao_automatica?: boolean
+          envio_dias_uteis?: boolean
+          envio_horario_fim?: string
+          envio_horario_inicio?: string
+          envio_ia_personalizar?: boolean
+          envio_mensagem_modelo?: string | null
+          envio_modo?: string
+          envio_whatsapp_automatico?: boolean
           id?: number
           impostos?: NonNullable<Json>
+          impressao_automatica?: boolean
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
@@ -8627,24 +8660,36 @@ export type Database = {
           asaas_customer_id: string | null
           asaas_invoice_id: string | null
           asaas_payment_id: string | null
+          cancelada_em: string | null
           codigo_verificacao: string | null
           created_at: string
           criado_por: string | null
           customer_name: string | null
           data_efetiva: string | null
           descricao_servico: string | null
+          enviada_em: string | null
+          envio_erro: string | null
+          envio_mensagem: string | null
+          envio_status: string | null
+          envio_telefone: string | null
           erro: string | null
           id: string
           impostos: Json | null
+          impressa_em: string | null
+          liberada_por: string | null
+          motivo_cancelamento: string | null
           municipal_service_code: string | null
           municipal_service_id: string | null
           municipal_service_name: string | null
+          na_fila_impressao: boolean
           numero: string | null
           observacoes: string | null
           origem: string
           payload: Json | null
+          pdf_storage_path: string | null
           pdf_url: string | null
           status: string
+          substitui_nota_id: string | null
           updated_at: string
           valor: number
           xml_url: string | null
@@ -8654,24 +8699,36 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          cancelada_em?: string | null
           codigo_verificacao?: string | null
           created_at?: string
           criado_por?: string | null
           customer_name?: string | null
           data_efetiva?: string | null
           descricao_servico?: string | null
+          enviada_em?: string | null
+          envio_erro?: string | null
+          envio_mensagem?: string | null
+          envio_status?: string | null
+          envio_telefone?: string | null
           erro?: string | null
           id?: string
           impostos?: Json | null
+          impressa_em?: string | null
+          liberada_por?: string | null
+          motivo_cancelamento?: string | null
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
+          na_fila_impressao?: boolean
           numero?: string | null
           observacoes?: string | null
           origem?: string
           payload?: Json | null
+          pdf_storage_path?: string | null
           pdf_url?: string | null
           status?: string
+          substitui_nota_id?: string | null
           updated_at?: string
           valor: number
           xml_url?: string | null
@@ -8680,29 +8737,49 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          cancelada_em?: string | null
           codigo_verificacao?: string | null
           created_at?: string
           criado_por?: string | null
           customer_name?: string | null
           data_efetiva?: string | null
           descricao_servico?: string | null
+          enviada_em?: string | null
+          envio_erro?: string | null
+          envio_mensagem?: string | null
+          envio_status?: string | null
+          envio_telefone?: string | null
           erro?: string | null
           id?: string
           impostos?: Json | null
+          impressa_em?: string | null
+          liberada_por?: string | null
+          motivo_cancelamento?: string | null
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
+          na_fila_impressao?: boolean
           numero?: string | null
           observacoes?: string | null
           origem?: string
           payload?: Json | null
+          pdf_storage_path?: string | null
           pdf_url?: string | null
           status?: string
+          substitui_nota_id?: string | null
           updated_at?: string
           valor?: number
           xml_url?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fin_notas_fiscais_substitui_nota_id_fkey"
+            columns: ["substitui_nota_id"]
+            isOneToOne: false
+            referencedRelation: "fin_notas_fiscais"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fin_notas_fiscais_eventos: {
         Row: {

@@ -9,9 +9,11 @@ vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ isAdmin: true, rol
 vi.mock("@/hooks/useFinancialAccess", () => ({ useFinancialAccess: () => ({ canEdit: true, canDelete: true, canExport: true, canView: true, loading: false }) }));
 
 import NotasFiscais from "@/pages/financeiro/NotasFiscais";
+import EmitirDialog from "@/pages/financeiro/notas-fiscais/EmitirDialog";
+import AgenteEnvio from "@/pages/financeiro/notas-fiscais/AgenteEnvio";
 
 const nf = (o: any) => ({
-  id: `nf_${o.n}`, numero: String(1000 + o.n), customer_name: "CLIENTE NF", valor: 1500, status: "AUTHORIZED", asaas_payment_id: "pay_rec", asaas_invoice_id: `inv_${o.n}`,
+  id: `nf_${o.n}`, numero: String(1000 + o.n), customer_name: "CLIENTE NF", valor: 1500, status: "AUTHORIZED", asaas_payment_id: `pay_${o.n}`, asaas_customer_id: "cus_nf", asaas_invoice_id: `inv_${o.n}`,
   data_efetiva: "2026-11-10", created_at: "2026-11-10T13:00:00+00:00", origem: "manual", descricao_servico: "Serviços advocatícios", erro: null, pdf_url: null, xml_url: null, ...o,
 });
 const NOTAS = [
@@ -24,16 +26,20 @@ const NOTAS = [
   nf({ n: 7, customer_name: "CANC NEGADO", status: "CANCELLATION_DENIED", erro: "Prefeitura recusou" }),
   nf({ n: 8, customer_name: "ERRO NF", status: "ERROR", erro: "Município fora do ar" }),
   nf({ n: 9, customer_name: "FALHA ENVIO", status: "FALHA_ENVIO" }),
-  nf({ n: 10, customer_name: null, numero: null, valor: null, asaas_payment_id: null, origem: null, descricao_servico: null }),
+  nf({ n: 10, customer_name: null, numero: null, valor: null, asaas_payment_id: null, asaas_customer_id: "cus_import", origem: null, descricao_servico: null }),
   nf({ n: 11, customer_name: "VALOR STRING", valor: "2500.75", origem: "automatica" }),
   nf({ n: 12, customer_name: "VALOR ENORME", valor: 123456789012.34 }),
   nf({ n: 13, customer_name: "ZERO", valor: 0 }),
   nf({ n: 14, customer_name: "STATUS NOVO", status: "NOVO_STATUS_ASAAS" }),
+  // tentativas com falha da MESMA cobrança da nota 1 (já resolvidas pela autorizada)
+  nf({ n: 16, customer_name: "AUTORIZADA UM", status: "FALHA_ENVIO", asaas_payment_id: "pay_1", numero: null, created_at: "2026-11-09T13:00:00+00:00", erro: "Tentativa antiga" }),
+  nf({ n: 17, customer_name: "AUTORIZADA UM", status: "ERROR", asaas_payment_id: "pay_1", numero: null, created_at: "2026-11-09T14:00:00+00:00", erro: "Tentativa antiga" }),
   nf({ n: 15, customer_name: "BORDA UTC", status: "SCHEDULED", data_efetiva: null, created_at: "2026-12-01T02:30:00+00:00" }), // 30/11 23:30 em Fortaleza
 ];
 const extra = {
   fin_notas_fiscais: NOTAS,
   fin_notas_fiscais_eventos: [{ id: "e1", nota_id: "nf_1", tipo: "status", status_novo: "AUTHORIZED", mensagem: null, created_at: "2026-12-01T02:30:00+00:00" }],
+  asaas_customers: [{ asaas_id: "cus_import", name: "NOME DO CADASTRO ASAAS", cpf_cnpj: "12345678900", phone: null, mobile_phone: "98991112222", raw_payload: {}, nf_envio_bloqueado: false }],
   fin_notas_config: [{ id: 1, descricao_padrao: null, observacoes_padrao: null, municipal_service_code: null, municipal_service_name: null }],
 };
 
@@ -49,9 +55,9 @@ describe("Notas Fiscais — semântica", () => {
     await settle(500);
     console.log("NOTAS KPIs:", leafTexts(container).slice(0, 14).join(" | "));
     const problemas: string[] = [];
-    for (const n of NOTAS) {
-      const alvo = n.customer_name ?? "Avulsa";
-      const el = n.customer_name ? screen.queryAllByText(n.customer_name)[0] : screen.queryAllByText("—")[0];
+    for (const n of NOTAS.filter((x) => x.n < 16)) {
+      const alvo = n.customer_name ?? "NOME DO CADASTRO ASAAS";
+      const el = screen.queryAllByText(alvo)[0];
       if (!el) { problemas.push("não listada: " + alvo); continue; }
       fireEvent.click(el);
       await settle(60);
@@ -67,17 +73,103 @@ describe("Notas Fiscais — semântica", () => {
     expect(problemas).toEqual([]);
   });
 
-  it("KPI 'Autorizadas' soma só AUTHORIZED e 'Com erro' conta ERROR/FALHA_ENVIO/CANCELLATION_DENIED", async () => {
+  it("cartões: 'Autorizadas no período' soma só AUTHORIZED e 'Precisam de atenção' ignora tentativas antigas já resolvidas", async () => {
     setClock(CLOCKS.nov26);
     loadDataset("rico", extra);
     const { container } = wrap(<NotasFiscais />);
     await settle(500);
     const t = leafTexts(container);
-    const i = t.indexOf("Com erro");
-    expect(t[i + 1]).toBe("3");
-    const j = t.indexOf("Autorizadas");
-    console.log("NOTAS Autorizadas:", t[j + 1]);
-    expect(t[j + 1]).toMatch(/^\d+ · R\$ /);
+    // ERRO NF, FALHA ENVIO e CANC NEGADO; as 2 tentativas antigas da cobrança já autorizada NÃO contam
+    expect(t[t.indexOf("Precisam de atenção") + 1]).toBe("3");
+    expect(t[t.indexOf("Em andamento") + 1]).toBe("5");
+    expect(t[t.indexOf("Autorizadas no período") + 1]).toMatch(/^5 · R\$ /);
+    expect(t).toContain("Para imprimir");
+    expect(t).toContain("Aguardando liberação");
+  });
+
+  it("agrupa por cobrança: a nota autorizada aparece uma vez e as tentativas com falha ficam recolhidas até expandir", async () => {
+    setClock(CLOCKS.nov26);
+    loadDataset("rico", extra);
+    wrap(<NotasFiscais />);
+    await settle(500);
+    expect(screen.getAllByText("AUTORIZADA UM")).toHaveLength(1);
+    expect(screen.queryAllByText("Tentativa antiga")).toHaveLength(0);
+    fireEvent.click(screen.getByText("2 tentativas com falha"));
+    await settle(60);
+    expect(screen.getAllByText("Tentativa antiga")).toHaveLength(2);
+  });
+
+  it("nota importada sem nome mostra o nome do cadastro de clientes do Asaas e a etiqueta Avulsa", async () => {
+    setClock(CLOCKS.nov26);
+    loadDataset("rico", extra);
+    wrap(<NotasFiscais />);
+    await settle(500);
+    const linha = screen.getAllByText("NOME DO CADASTRO ASAAS")[0].closest("tr")!;
+    expect(linha.textContent).toContain("Avulsa");
+    expect(document.body.textContent).not.toContain("Vínculo");
+  });
+
+  it("detalhe traduz o histórico e não mostra o código cru da cobrança", async () => {
+    setClock(CLOCKS.nov26);
+    loadDataset("rico", { ...extra, fin_notas_fiscais_eventos: [
+      { id: "e1", nota_id: "nf_1", tipo: "EMISSAO_IMEDIATA_SOLICITADA", status_anterior: "SCHEDULED", status_novo: "AUTHORIZED", mensagem: null, created_at: "2026-11-10T13:05:00+00:00" },
+      { id: "e2", nota_id: "nf_1", tipo: "CONSULTA", status_anterior: "AUTHORIZED", status_novo: "AUTHORIZED", mensagem: null, created_at: "2026-11-10T13:06:00+00:00" },
+      { id: "e3", nota_id: "nf_1", tipo: "EMISSAO_IMEDIATA_RECUSADA", status_anterior: null, status_novo: null, mensagem: '[{"code":"x","description":"Série inválida."}]', created_at: "2026-11-10T13:01:00+00:00" },
+    ] });
+    wrap(<NotasFiscais />);
+    await settle(500);
+    fireEvent.click(screen.getAllByText("AUTORIZADA UM")[0]);
+    await settle(120);
+    const dlg = document.querySelector('[role="dialog"]')!;
+    expect(dlg.textContent).toContain("NFS-e nº 1001");
+    expect(dlg.textContent).toContain("Enviada à prefeitura");
+    expect(dlg.textContent).toContain("Prefeitura recusou");
+    expect(dlg.textContent).toContain("Série inválida.");
+    expect(dlg.textContent).not.toContain("Status conferido"); // consulta repetida sem mudança fica oculta
+    expect(dlg.textContent).not.toContain("EMISSAO_IMEDIATA");
+    expect(dlg.textContent).not.toContain("pay_1");
+    expect(dlg.textContent).not.toContain("Origem");
+  });
+
+  it("nota substituta: 'Emitir nota' fica bloqueado enquanto a antiga não estiver CANCELED", async () => {
+    setClock(null);
+    loadDataset("rico", extra);
+    db.fnResult = { data: { ok: true, pendencias: [], avisos: [], tomador: { nome: "CLIENTE NF", cpf_cnpj: "123" }, notas_existentes: { asaas: [] } }, error: null };
+    const cfg = { descricao_padrao: "Honorários", municipal_service_code: "17.14", municipal_service_name: "Advocacia", impostos: {} };
+    const abrir = async (status: string) => {
+      wrap(<EmitirDialog open onClose={() => {}} cfg={cfg} notas={[]} substitui={nf({ n: 50, numero: "79", status })} />);
+      await settle(50);
+      expect(document.body.textContent).toContain("Esta nota substitui a NFS-e nº 79");
+      fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+      await settle(120);
+      fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+      await settle(50);
+      fireEvent.click(screen.getByRole("checkbox"));
+      return screen.getByRole("button", { name: /Emitir nota/ }) as HTMLButtonElement;
+    };
+    const bloqueado = await abrir("PROCESSING_CANCELLATION");
+    expect(bloqueado.disabled).toBe(true);
+    expect(document.body.textContent).toContain("Aguardando a prefeitura confirmar o cancelamento");
+    cleanup();
+    const liberado = await abrir("CANCELED");
+    expect(liberado.disabled).toBe(false);
+  });
+
+  it("agente de envio: quem não é gestor vê os interruptores bloqueados e não tem o botão de salvar", async () => {
+    const cfg = { envio_whatsapp_automatico: false, envio_modo: "aprovacao" };
+    wrap(<AgenteEnvio cfg={cfg} podeAlterar={false} />);
+    await settle(50);
+    const chaves = screen.getAllByRole("switch") as HTMLButtonElement[];
+    expect(chaves.length).toBeGreaterThanOrEqual(3);
+    expect(chaves.every((c) => c.disabled)).toBe(true);
+    expect(screen.queryByRole("button", { name: /Salvar agente/ })).toBeNull();
+    expect(document.body.textContent).toContain("Só o gestor financeiro liga, desliga ou altera o agente");
+    cleanup();
+    wrap(<AgenteEnvio cfg={cfg} podeAlterar />);
+    await settle(50);
+    expect((screen.getAllByRole("switch") as HTMLButtonElement[]).every((c) => !c.disabled)).toBe(true);
+    expect(screen.getByRole("button", { name: /Salvar agente/ })).toBeTruthy();
+    expect(document.body.textContent).toContain("Olá, Maria! Recebemos o seu pagamento de R$ 1.500,00"); // prévia ao vivo
   });
 
   it("preenche automaticamente os dados fiscais e o CNPJ do Asaas, sem exibir a senha", async () => {

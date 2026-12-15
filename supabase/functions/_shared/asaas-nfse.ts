@@ -1,5 +1,6 @@
 // Operações de NFS-e no Asaas reaproveitando o cliente compartilhado (fila + backoff).
 import { asaasFetch } from "./asaas-client.ts";
+import { cancelarEnvioPendente, prepararEnvio } from "./nfse-envio.ts";
 import { erroDeNotaJaVinculada, notaComErroDaCobranca, podeEmitirParaCobranca, statusDoEvento } from "./nfse-regras.ts";
 
 export interface EmissaoInput {
@@ -32,9 +33,15 @@ export async function registrarEvento(sb: any, e: {
 
 /** Aplica os dados de uma invoice do Asaas à nota local. */
 export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, eventId: string | null = null, userId: string | null = null) {
-  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status").eq("asaas_invoice_id", inv.id).maybeSingle();
+  const { data: nota } = await sb.from("fin_notas_fiscais").select("id, status, customer_name, cancelada_em").eq("asaas_invoice_id", inv.id).maybeSingle();
   const novo = statusDoEvento(origemEvento, inv.status) ?? inv.status;
-  const campos = {
+  // Nota sem nome de cliente (importada do Asaas): usa o cadastro de clientes do Asaas.
+  let nomeCliente: string | null = null;
+  if (!String(nota?.customer_name ?? "").trim() && inv.customer) {
+    const { data: cli } = await sb.from("asaas_customers").select("name").eq("asaas_id", inv.customer).maybeSingle();
+    nomeCliente = String(cli?.name ?? "").trim() || null;
+  }
+  const campos: Record<string, unknown> = {
     status: novo,
     numero: inv.number ?? null,
     pdf_url: inv.pdfUrl ?? null,
@@ -44,6 +51,8 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
     payload: inv,
     updated_at: new Date().toISOString(),
   };
+  if (nomeCliente) campos.customer_name = nomeCliente;
+  if (novo === "CANCELED" && !nota?.cancelada_em) campos.cancelada_em = new Date().toISOString();
   let notaId = nota?.id ?? null;
   if (nota) {
     await sb.from("fin_notas_fiscais").update(campos).eq("id", nota.id);
@@ -60,6 +69,15 @@ export async function aplicarInvoice(sb: any, inv: any, origemEvento: string, ev
     nota_id: notaId, asaas_invoice_id: inv.id, event_id: eventId, tipo: origemEvento,
     status_anterior: nota?.status ?? null, status_novo: novo, mensagem: inv.statusDescription ?? null, user_id: userId,
   });
+  // Depois da autorização: guarda o PDF e prepara o envio ao cliente. Nunca pode quebrar o webhook nem a emissão.
+  if (notaId) {
+    try {
+      if (novo === "AUTHORIZED" && nota?.status !== "AUTHORIZED") await prepararEnvio(sb, notaId);
+      else if (novo === "CANCELED" || novo === "PROCESSING_CANCELLATION") await cancelarEnvioPendente(sb, notaId);
+    } catch (e) {
+      console.error("[nfse] pós-status:", (e as Error).message);
+    }
+  }
   return { notaId, status: novo };
 }
 
