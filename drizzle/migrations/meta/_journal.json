@@ -309,6 +309,20 @@
       "when": 1797021542885,
       "tag": "0043_tarefas_autor",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797362643198,
+      "tag": "0044_fin_exclusao_definitiva",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797362654138,
+      "tag": "0045_fin_acordos_judiciais",
+      "breakpoints": true
     }
   ]
 }

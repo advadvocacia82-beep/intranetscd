@@ -7633,6 +7633,124 @@ export type Database = {
           },
         ]
       }
+      fin_acordos_judiciais: {
+        Row: {
+          cliente_advbox_id: number | null
+          cliente_documento: string | null
+          cliente_nome: string
+          created_at: string
+          created_by: string | null
+          data_acordo: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          forma_pagamento: string | null
+          honorarios_percentual: number | null
+          honorarios_valor: number | null
+          id: string
+          lawsuit_advbox_id: number | null
+          numero_processo: string | null
+          observacoes: string | null
+          parte_contraria: string | null
+          status: string
+          updated_at: string
+          valor_total: number
+          vara: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cliente_advbox_id?: number | null
+          cliente_documento?: string | null
+          cliente_nome: string
+          created_at?: string
+          created_by?: string | null
+          data_acordo?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          forma_pagamento?: string | null
+          honorarios_percentual?: number | null
+          honorarios_valor?: number | null
+          id?: string
+          lawsuit_advbox_id?: number | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          parte_contraria?: string | null
+          status?: string
+          updated_at?: string
+          valor_total: number
+          vara?: string | null
+        }
+        Update: {
+          cliente_advbox_id?: number | null
+          cliente_documento?: string | null
+          cliente_nome?: string
+          created_at?: string
+          created_by?: string | null
+          data_acordo?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          forma_pagamento?: string | null
+          honorarios_percentual?: number | null
+          honorarios_valor?: number | null
+          id?: string
+          lawsuit_advbox_id?: number | null
+          numero_processo?: string | null
+          observacoes?: string | null
+          parte_contraria?: string | null
+          status?: string
+          updated_at?: string
+          valor_total?: number
+          vara?: string | null
+        }
+        Relationships: []
+      }
+      fin_acordos_judiciais_parcelas: {
+        Row: {
+          acordo_id: string
+          created_at: string
+          data_pagamento: string | null
+          data_vencimento: string
+          id: string
+          numero: number
+          observacoes: string | null
+          updated_at: string
+          valor: number
+          valor_pago: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          acordo_id: string
+          created_at?: string
+          data_pagamento?: string | null
+          data_vencimento: string
+          id?: string
+          numero: number
+          observacoes?: string | null
+          updated_at?: string
+          valor: number
+          valor_pago?: number | null
+        }
+        Update: {
+          acordo_id?: string
+          created_at?: string
+          data_pagamento?: string | null
+          data_vencimento?: string
+          id?: string
+          numero?: number
+          observacoes?: string | null
+          updated_at?: string
+          valor?: number
+          valor_pago?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_acordos_judiciais_parcelas_acordo_id_fkey"
+            columns: ["acordo_id"]
+            isOneToOne: false
+            referencedRelation: "fin_acordos_judiciais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_alerts: {
         Row: {
           cliente_advbox_id: number | null
@@ -20513,6 +20631,10 @@ export type Database = {
       }
       docai_lock: { Args: { p_minutos?: number }; Returns: boolean }
       docai_unlock: { Args: Record<PropertyKey, never>; Returns: undefined }
+      fin_acordo_judicial_criar: {
+        Args: { p_acordo: Json; p_parcelas: Json }
+        Returns: string
+      }
       fin_clean_customer_name: { Args: { p: string }; Returns: string }
       fin_conferencia_clientes: {
         Args: Record<PropertyKey, never>
