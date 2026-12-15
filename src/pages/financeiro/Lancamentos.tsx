@@ -23,6 +23,7 @@ import AsaasChargeActions from "@/components/financeiro/AsaasChargeActions";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 
@@ -74,6 +75,7 @@ function calcCompetencia(
 
 export default function Lancamentos() {
   const qc = useQueryClient();
+  const { remove: removeLancamento } = useLancamentoActions();
   const [period, setPeriod] = useState<PeriodType>("mes_atual");
   const [tipoTab, setTipoTab] = useState<"todos" | "receita" | "despesa">("todos");
   const [statusFilter, setStatusFilter] = useState<string>("__all__");
@@ -224,24 +226,16 @@ export default function Lancamentos() {
   async function handleDelete() {
     if (!deleting) return;
     try {
-      // Hard delete: remove definitivamente o lançamento
-      const { error, count } = await supabase
-        .from("fin_lancamentos")
-        .delete({ count: "exact" })
-        .eq("id", deleting.id);
-      if (error) throw error;
-      if (!count) {
-        throw new Error("Sem permissão para excluir este lançamento.");
-      }
-
-      if (deleting.advbox_transaction_id) {
-        toast.success("Excluído do Intranet. Exclua manualmente no ADVBox se necessário.");
-      } else {
-        toast.success("Lançamento excluído.");
-      }
-      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
-    } catch (e: any) {
-      toast.error(e.message || "Erro ao excluir");
+      // Mesma exclusão das demais telas: marca como excluído e bloqueia a volta pela sincronização.
+      await removeLancamento({
+        id: deleting.id,
+        asaas_charge_id: deleting.asaas_charge_id ?? null,
+        advbox_transaction_id: deleting.advbox_transaction_id ?? null,
+        cliente_nome: deleting.cliente_nome ?? null,
+        valor: deleting.valor ?? null,
+        data_vencimento: deleting.data_vencimento ?? null,
+        data_pagamento: deleting.data_pagamento ?? null,
+      });
     } finally {
       setConfirmDel(false);
       setDeleting(null);
@@ -493,12 +487,12 @@ export default function Lancamentos() {
       <AlertDialog open={confirmDel} onOpenChange={setConfirmDel}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancelar este lançamento?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir este lançamento da Intranet?</AlertDialogTitle>
             <AlertDialogDescription>
-              O lançamento será marcado como <strong>cancelado</strong> (mantém histórico para auditoria).
+              O lançamento sai de todas as telas do financeiro e <strong>não volta</strong> nas próximas sincronizações.
               {deleting?.advbox_transaction_id && (
                 <span className="block mt-2 text-amber-600">
-                  ⚠️ Este lançamento já existe no ADVBox. Cancelá-lo aqui não remove de lá — exclua manualmente no ADVBox se necessário.
+                  Ele continua existindo no ADVBox — a exclusão vale só para a Intranet.
                 </span>
               )}
             </AlertDialogDescription>

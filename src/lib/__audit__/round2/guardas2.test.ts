@@ -99,7 +99,8 @@ const SNAP: Record<string, Snap> = {
   "src/hooks/useAsaasCharge.ts": 3,
   "src/hooks/useCustomerNameMaps.ts": 1,
   "src/hooks/useFinanceiroLocal.ts": 1,
-  "src/hooks/useLancamentoActions.ts": 1,
+  // Legítima: a exclusão confere no banco os números externos (ADVBox/Asaas) do lançamento antes de bloquear a volta.
+  "src/hooks/useLancamentoActions.ts": 2,
   "src/hooks/usePainelAdvboxData.ts": 2,
   "src/hooks/useUnifiedTransacoes.ts": 1,
   "src/lib/faturamentoCliente.ts": 1,
@@ -116,10 +117,15 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/TransacoesPage.tsx": 2
  },
  "SOMA_PROPRIA": {
+  // Legítimas: Acordos Judiciais é um controle à parte (fin_acordos_judiciais), fora dos totais do escritório;
+  // aqui só confere se a soma das parcelas digitadas fecha com o valor do acordo.
+  "src/components/financeiro/AcordoJudicialDialog.tsx": 1,
   "src/components/financeiro/CarnePendenteDialog.tsx": 1,
   "src/components/financeiro/FinanceiroDashboardCharts.tsx": 1,
   "src/components/financeiro/painel/InadimplenciaTab.tsx": 3,
   "src/components/financeiro/painel/dashboard/ComposicaoDonut.tsx": 1,
+  // Legítima: a Agenda só soma os vencimentos do dia clicado (acordos + lançamentos), não é um total do escritório.
+  "src/pages/financeiro/AgendaFinanceiro.tsx": 1,
   "src/pages/financeiro/ContratosFinanceiro.tsx": 1,
   "src/pages/financeiro/CustasDespesas.tsx": 1,
   "src/pages/financeiro/FinanceiroLegado.tsx": 1,
@@ -144,6 +150,8 @@ const SNAP: Record<string, Snap> = {
   "src/components/financeiro/painel/TransacoesTab.tsx": 1,
   "src/components/sentencas/CumprimentoSentenca.tsx": 1,
   "src/hooks/useAsaasCharge.ts": 1,
+  // Legítima: a Agenda lista só o que está em aberto (pendente/atrasado), já normalizado pela fonte única.
+  "src/lib/agendaFinanceira.ts": 2,
   "src/lib/mcp/tools/request-financial-operation.ts": 1,
   "src/pages/advbox/AdvboxTransacoes.tsx": 16,
   "src/pages/financeiro/CustasDespesas.tsx": 2,
@@ -170,7 +178,6 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/DespesasPessoais.tsx": 1,
   "src/pages/financeiro/FinanceiroLegado.tsx": 1,
   "src/pages/financeiro/FluxoCaixa.tsx": 1,
-  "src/pages/financeiro/Lancamentos.tsx": 1,
   "src/pages/financeiro/NotasFiscais.tsx": 1,
   "src/pages/financeiro/RelatorioPorCliente.tsx": 1
  }

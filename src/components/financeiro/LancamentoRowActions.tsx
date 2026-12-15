@@ -308,6 +308,12 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
                   ativa para o cliente.
                 </>
               ) : null}
+              {Array.isArray(row?.copias) && row.copias.length > 0 ? (
+                <>
+                  {" "}Este lançamento tem <strong>{row.copias.length} cópia(s) duplicada(s)</strong> escondida(s)
+                  (mesmo cliente, valor, vencimento e descrição) — elas serão excluídas junto.
+                </>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

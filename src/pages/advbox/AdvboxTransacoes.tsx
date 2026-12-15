@@ -27,6 +27,7 @@ import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 
 const fmt = (v: number) => `R$ ${(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
 const PAGE_SIZE = 50;
@@ -251,6 +252,7 @@ function dedupeTransacoes(rows: UnifiedTx[]): UnifiedTx[] {
 export default function AdvboxTransacoes() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { remove: removeLancamento } = useLancamentoActions();
   const { filters, setFilters } = usePersistedFilters("transacoes-unified-v1", {
     quick: "todas",
     busca: "",
@@ -514,13 +516,17 @@ export default function AdvboxTransacoes() {
   const handleDelete = async (tx: UnifiedTx) => {
     if (tx.source !== "internal") return;
     if (!confirm("Excluir este lançamento?")) return;
-    const { error } = await supabase.from("fin_lancamentos").delete().eq("id", tx.raw.id);
-    if (error) toast({ title: "Erro ao excluir", description: error.message, variant: "destructive" });
-    else {
-      toast({ title: "Lançamento excluído" });
-      qc.invalidateQueries({ queryKey: ["transacoes_internas"] });
-      setDetalheOpen(null);
-    }
+    // Mesma exclusão das demais telas: marca como excluído e bloqueia a volta pela sincronização.
+    const ok = await removeLancamento({
+      id: tx.raw.id,
+      asaas_charge_id: tx.raw.asaas_charge_id ?? null,
+      advbox_transaction_id: tx.raw.advbox_transaction_id ?? null,
+      cliente_nome: tx.raw.cliente_nome ?? null,
+      valor: tx.raw.valor ?? null,
+      data_vencimento: tx.raw.data_vencimento ?? null,
+      data_pagamento: tx.raw.data_pagamento ?? null,
+    });
+    if (ok) setDetalheOpen(null);
   };
 
   // Período rápido

@@ -30,7 +30,8 @@ import { cn } from "@/lib/utils";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import LancamentoRowActions from "@/components/financeiro/LancamentoRowActions";
-import { useLancamentoActions } from "@/hooks/useLancamentoActions";
+import { useLancamentoActions, copiasParaExcluir, type LancamentoLike } from "@/hooks/useLancamentoActions";
+import { copiasOcultas } from "@/lib/unified-transacoes";
 import HelpTip from "@/components/ui/HelpTip";
 import {
   aggregateByCliente, calcKPIs, exportPDF, fetchUnifiedAll, projetar6Meses,
@@ -62,6 +63,11 @@ type Mov = {
   origem: string | null;
   forma_pagamento: string | null;
   asaas_charge_id: string | null;
+  advbox_transaction_id: string | null;
+  /** linha que só existe como cobrança Asaas (sem lançamento local) */
+  asaas_only: boolean;
+  /** cópias do mesmo lançamento escondidas pela deduplicação — saem junto na exclusão */
+  copias: LancamentoLike[];
   created_at: string;
   fonte: string | null;
 };
@@ -139,6 +145,9 @@ export default function VisaoPorClientePage() {
         origem: t.raw?.origem ?? (t.source === "asaas" ? "asaas" : "manual"),
         forma_pagamento: t.raw?.forma_pagamento ?? t.raw?.billing_type ?? null,
         asaas_charge_id: t.asaas_charge_id,
+        advbox_transaction_id: t.raw?.advbox_transaction_id ? String(t.raw.advbox_transaction_id) : null,
+        asaas_only: t.source === "asaas",
+        copias: copiasParaExcluir(copiasOcultas(t)),
         created_at: t.raw?.created_at ?? t.data_lancamento ?? "",
         fonte: t.raw?.fonte ?? (t.source === "asaas" ? "cobranca_pagamento" : "lancamento"),
       })),
