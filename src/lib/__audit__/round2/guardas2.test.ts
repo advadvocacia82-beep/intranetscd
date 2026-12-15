@@ -99,7 +99,8 @@ const SNAP: Record<string, Snap> = {
   "src/hooks/useAsaasCharge.ts": 3,
   "src/hooks/useCustomerNameMaps.ts": 1,
   "src/hooks/useFinanceiroLocal.ts": 1,
-  "src/hooks/useLancamentoActions.ts": 1,
+  // Legítima: a exclusão confere no banco os números externos (ADVBox/Asaas) do lançamento antes de bloquear a volta.
+  "src/hooks/useLancamentoActions.ts": 2,
   "src/hooks/usePainelAdvboxData.ts": 2,
   "src/hooks/useUnifiedTransacoes.ts": 1,
   "src/lib/faturamentoCliente.ts": 1,
@@ -170,7 +171,6 @@ const SNAP: Record<string, Snap> = {
   "src/pages/financeiro/DespesasPessoais.tsx": 1,
   "src/pages/financeiro/FinanceiroLegado.tsx": 1,
   "src/pages/financeiro/FluxoCaixa.tsx": 1,
-  "src/pages/financeiro/Lancamentos.tsx": 1,
   "src/pages/financeiro/NotasFiscais.tsx": 1,
   "src/pages/financeiro/RelatorioPorCliente.tsx": 1
  }

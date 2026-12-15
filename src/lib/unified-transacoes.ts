@@ -312,6 +312,14 @@ function dataFortaleza(ts: unknown): string | null {
   return Number.isNaN(d.getTime()) ? str.slice(0, 10) : FMT_DIA_FORTALEZA.format(d);
 }
 
+// Cópias que a deduplicação escondeu atrás de cada linha exibida. Fica fora do objeto (WeakMap)
+// para não alterar o formato de UnifiedTx; serve para a exclusão levar o grupo inteiro — antes,
+// excluir a linha visível só revelava a cópia escondida e parecia que o lançamento "voltava".
+const COPIAS_OCULTAS = new WeakMap<UnifiedTx, UnifiedTx[]>();
+export function copiasOcultas(t: UnifiedTx | null | undefined): UnifiedTx[] {
+  return (t && COPIAS_OCULTAS.get(t)) || [];
+}
+
 export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   const prioritized = [...merged].sort((a, b) => {
     // 1º: o fato PAGO vence o "em aberto" (ex.: baixa feita só no ADVBox após Pix em outra conta).
@@ -334,6 +342,14 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
   const seen = new Set<string>();
   const identityOwner = new Map<string, string>();
   const out: UnifiedTx[] = [];
+  const exibida = new Map<string, UnifiedTx>();
+  const ocultar = (chave: string, t: UnifiedTx) => {
+    const dona = exibida.get(chave);
+    if (!dona) return;
+    const lista = COPIAS_OCULTAS.get(dona);
+    if (lista) lista.push(t);
+    else COPIAS_OCULTAS.set(dona, [t]);
+  };
   for (const t of prioritized) {
     // Lançamentos manuais internos NUNCA são deduplicados: cada um é um
     // registro independente identificado pelo seu próprio id (UUID).
@@ -361,7 +377,7 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
     // (vencimentos diferentes) são dois recebimentos, não um.
     const identityPago = "";
 
-    if (chargeKey && seen.has(chargeKey)) continue;
+    if (chargeKey && seen.has(chargeKey)) { ocultar(chargeKey, t); continue; }
     // Duas cobranças Asaas DIFERENTES (chg: distinto) nunca são a mesma linha:
     // reemissão/boleto duplicado/homônimo não pode sumir da lista. A identidade
     // só deduplica contra linha manual ou contra a mesma cobrança.
@@ -371,11 +387,14 @@ export function dedupeCrossSource(merged: UnifiedTx[]): UnifiedTx[] {
       const o = dona(k);
       return !(chargeKey && o && o !== chargeKey);
     };
-    if (mesmaIdentidade(identityVenc)) continue;
+    if (mesmaIdentidade(identityVenc)) { ocultar(identityVenc, t); continue; }
     if (identityPago && mesmaIdentidade(identityPago)) continue;
 
     if (chargeKey) seen.add(chargeKey);
     seen.add(identityVenc);
+    COPIAS_OCULTAS.delete(t);
+    if (chargeKey) exibida.set(chargeKey, t);
+    if (!exibida.has(identityVenc)) exibida.set(identityVenc, t);
     if (chargeKey && !identityOwner.has(identityVenc)) identityOwner.set(identityVenc, chargeKey);
     if (identityPago) {
       seen.add(identityPago);

@@ -161,9 +161,10 @@ const SECTIONS: Section[] = [
       ]},
       { q: "Passo a passo — APAGAR um lançamento (cuidado)", a: [
         "1. Ícone de lixeira vermelha na linha.",
-        "2. Diálogo de confirmação informa se o registro existe no ADVBox.",
-        "3. Confirmando: DELETA NA INTRANET E NO ADVBOX (via DELETE /transactions/<txid>).",
-        "4. Não tem desfazer. Cuidado dobrado.",
+        "2. O diálogo de confirmação mostra cliente, data e valor — e avisa se houver cópias duplicadas escondidas, que saem junto.",
+        "3. Confirmando: o lançamento sai de TODAS as telas da Intranet e não volta nas próximas sincronizações.",
+        "4. A exclusão vale só para a Intranet: o lançamento continua no ADVBox e a cobrança continua no Asaas. Se também precisar sair de lá, exclua direto no ADVBox/Asaas.",
+        "5. Não tem desfazer pela tela (só um administrador consegue reverter). Cuidado dobrado.",
       ]},
       { q: "Passo a passo — gerar cobrança Asaas", a: [
         "1. Com o cliente aberto → '+ Novo lançamento'.",

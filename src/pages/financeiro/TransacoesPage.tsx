@@ -79,7 +79,8 @@ import SyncStatusHeader from "@/components/financeiro/SyncStatusHeader";
 import { obterCobrancaParaImpressao, CobrancaInvalidaError } from "@/lib/asaas-cobranca";
 import EditarLancamentoDialog from "@/components/financeiro/EditarLancamentoDialog";
 import NovoLancamentoDialog from "@/components/financeiro/NovoLancamentoDialog";
-import { useLancamentoActions } from "@/hooks/useLancamentoActions";
+import { useLancamentoActions, copiasParaExcluir } from "@/hooks/useLancamentoActions";
+import { copiasOcultas } from "@/lib/unified-transacoes";
 
 
 const fmt = (v: number) =>
@@ -608,6 +609,7 @@ export default function TransacoesPage() {
       valor: (t as any).valor ?? raw.valor ?? null,
       data_vencimento: (t as any).data_vencimento ?? raw.data_vencimento ?? null,
       data_pagamento: (t as any).data_pagamento ?? raw.data_pagamento ?? null,
+      copias: copiasParaExcluir(copiasOcultas(t)),
     };
 
     // Linha vinda só do Asaas: se houver espelho local usamos o id dele,
@@ -1145,6 +1147,7 @@ function TxTable({
                           cliente_nome: t.cliente_nome,
                           valor: t.valor,
                           data_vencimento: t.data_vencimento,
+                          copias: copiasOcultas(t),
                         }}
                         onEdit={() => onEdit(t)}
                         onDelete={() => onDelete(t)}
@@ -1269,7 +1272,7 @@ function BoletosTable({
                         </Button>
                       )}
                       <LancamentoRowActions
-                        row={{ id: t.id.replace(/^[ia]_/, ""), asaas_charge_id: t.asaas_charge_id, tipo: "receita", cliente_nome: t.cliente_nome, valor: t.valor, data_vencimento: t.data_vencimento }}
+                        row={{ id: t.id.replace(/^[ia]_/, ""), asaas_charge_id: t.asaas_charge_id, tipo: "receita", cliente_nome: t.cliente_nome, valor: t.valor, data_vencimento: t.data_vencimento, copias: copiasOcultas(t) }}
                         onEdit={() => onEdit(t)}
                         onDelete={() => onDelete(t)}
                         deleting={deletingId === t.id.replace(/^[ia]_/, "")}

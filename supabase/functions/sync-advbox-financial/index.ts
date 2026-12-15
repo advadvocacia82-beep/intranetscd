@@ -80,6 +80,50 @@ function getValidTransactionId(tx: AdvboxTransaction): string | null {
   return `adv_${Math.abs(hash).toString(36)}_${identification.replace(/[^a-zA-Z0-9]/g, "").substring(0, 10)}`;
 }
 
+type ExclusaoAdvbox = { external_id: string; valor: number | null; data_referencia: string | null };
+
+async function carregarExclusoesAdvbox(supabase: any) {
+  const ids = new Set<string>();
+  const sinteticas: ExclusaoAdvbox[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("fin_sync_exclusions")
+      .select("external_id, valor, data_referencia")
+      .eq("source", "advbox")
+      .order("external_id")
+      .range(from, from + 999);
+    if (error) { console.error("[exclusoes] falha ao carregar:", error.message); break; }
+    for (const e of data ?? []) {
+      ids.add(String(e.external_id));
+      if (String(e.external_id).startsWith("adv_")) sinteticas.push(e as ExclusaoAdvbox);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return { ids, sinteticas };
+}
+
+/**
+ * Transação sem ID próprio no ADVBox recebe um ID calculado (adv_<hash>_<nome>), que muda se a
+ * descrição/categoria for editada lá. Para a exclusão continuar valendo, comparamos também
+ * nome + valor + data com as exclusões já registradas desse tipo.
+ */
+function estaExcluidaNaIntranet(
+  exclusoes: { ids: Set<string>; sinteticas: ExclusaoAdvbox[] },
+  advId: string,
+  tx: AdvboxTransaction,
+): boolean {
+  if (exclusoes.ids.has(advId)) return true;
+  if (!advId.startsWith("adv_") || exclusoes.sinteticas.length === 0) return false;
+  const sufixo = advId.slice(advId.lastIndexOf("_") + 1);
+  if (!sufixo) return false;
+  const valor = Math.abs(Number(tx.amount ?? 0));
+  const datas = [tx.date_due, tx.date_payment].map((d) => String(d || "").split("T")[0]).filter(Boolean);
+  return exclusoes.sinteticas.some((e) =>
+    String(e.external_id).slice(String(e.external_id).lastIndexOf("_") + 1) === sufixo
+    && e.valor != null && Math.abs(Math.abs(Number(e.valor)) - valor) < 0.005
+    && !!e.data_referencia && datas.includes(String(e.data_referencia).slice(0, 10)));
+}
+
 function isInternalTransfer(categoryName: string): boolean {
   const c = (categoryName || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const patterns = [
@@ -376,6 +420,9 @@ Deno.serve(async (req) => {
       await supabase.from("advbox_sync_status").update({ status: "running", last_run_at: new Date().toISOString() }).eq("id", status.id);
     }
 
+    // Exclusões feitas na intranet: transação excluída nunca é regravada, mesmo que continue no ADVBox.
+    const exclusoesAdvbox = await carregarExclusoesAdvbox(supabase);
+
     let offset = status.last_offset || 0;
     let created = status.total_created || 0;
     let updated = status.total_updated || 0;
@@ -391,6 +438,8 @@ Deno.serve(async (req) => {
       for (const tx of items) {
         const advId = getValidTransactionId(tx);
         if (!advId) { skipped++; continue; }
+
+        if (estaExcluidaNaIntranet(exclusoesAdvbox, advId, tx)) { skipped++; processed++; continue; }
 
         if (isInternalTransfer(tx.category || "")) {
           await supabase.from("advbox_financial_sync").upsert({

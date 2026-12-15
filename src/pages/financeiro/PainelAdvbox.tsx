@@ -48,6 +48,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useLancamentoActions } from "@/hooks/useLancamentoActions";
 
 const BRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -383,6 +384,7 @@ function LancamentosTable({
   const [editing, setEditing] = useState<any | null>(null);
   const [deleting, setDeleting] = useState<any | null>(null);
   const [removing, setRemoving] = useState(false);
+  const { remove: removeLancamento } = useLancamentoActions();
   const {
     asaasMap, asaasChargeMap, advboxMap, advboxLawsuitMap, processosLocaisMap,
     advboxTransactionMap, centroCustoMap, contaMap, isLoading: nomesLoading,
@@ -392,14 +394,17 @@ function LancamentosTable({
     if (!deleting?.id) return;
     setRemoving(true);
     try {
-      const { error } = await supabase.from("fin_lancamentos").delete().eq("id", deleting.id);
-      if (error) throw error;
-      toast.success("Lançamento excluído");
-      qc.invalidateQueries({ queryKey: ["fin_lancamentos"] });
-      qc.invalidateQueries({ queryKey: ["painel-advbox-unificado"] });
-      setDeleting(null);
-    } catch (e: any) {
-      toast.error(e.message || "Erro ao excluir");
+      // Mesma exclusão das demais telas: marca como excluído e bloqueia a volta pela sincronização.
+      const ok = await removeLancamento({
+        id: deleting.id,
+        asaas_charge_id: deleting.asaas_charge_id ?? null,
+        advbox_transaction_id: deleting.advbox_transaction_id ?? null,
+        cliente_nome: deleting.cliente_nome ?? null,
+        valor: deleting.valor ?? null,
+        data_vencimento: deleting.data_vencimento ?? null,
+        data_pagamento: deleting.data_pagamento ?? null,
+      });
+      if (ok) setDeleting(null);
     } finally {
       setRemoving(false);
     }
@@ -619,7 +624,7 @@ function LancamentosTable({
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir lançamento</AlertDialogTitle>
             <AlertDialogDescription>
-              Esta ação remove o lançamento local. Cobranças Asaas existentes não serão canceladas automaticamente.
+              O lançamento sai da Intranet e não volta nas próximas sincronizações. Ele continua no ADVBox, e cobranças Asaas existentes não são canceladas.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
