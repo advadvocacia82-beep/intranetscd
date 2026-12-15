@@ -52,3 +52,6 @@
 - [x] Notas Fiscais: com autorização da Sueli em 15/12, publicadas asaas-invoices, asaas-invoice-pdf (nova), asaas-webhook e whatsapp-queue-worker; função nova rejeita credencial inválida (401); publicação da interface solicitada, implantação não confirmada
 - [ ] Notas Fiscais: testar com dados reais impressão/download, envio ao cliente (número controlado), cancelamento e nota substituta — depende da Sueli; agente segue desligado
 - [ ] Notas Fiscais: interruptor "não enviar para este cliente" só existe no detalhe da nota (não há tela de cliente do Asaas); feriados não entram em "dias úteis" do envio; PrintNode sem credenciais
+
+- [x] Pix nas cobranças: botão "Gerar Pix" (lançamentos, Transações, Boletos & Cobranças, Inadimplência, Visão por Cliente), janela com QR/Copia e Cola/impressão/WhatsApp, função nova asaas-pix-cobranca (só leitura), QR também para boleto na criação, forma "Boleto + Pix"; migração 20261215140000 aplicada; 27 testes novos + guardas OK, sem chamadas reais
+- [ ] Pix nas cobranças: publicar asaas-pix-cobranca (nova), asaas-create-charge, asaas-validar-cobranca, whatsapp-queue-worker e a tela — aguarda autorização da Sueli; depois testar com cobrança real e número controlado

@@ -54,7 +54,7 @@ export function useAsaasCharge(asaasChargeId?: string | null) {
 
 interface GerarCobrancaInput {
   lancamento_id: string;
-  forma_pagamento: "pix" | "boleto" | "carne" | "credito" | "link";
+  forma_pagamento: "pix" | "boleto" | "boleto_pix" | "carne" | "credito" | "link";
   valor: number;
   valor_total?: number;
   vencimento: string; // YYYY-MM-DD
@@ -182,6 +182,8 @@ export function useGerarCobrancaParaLancamento() {
       const billingTypeMap: Record<string, string> = {
         pix: "PIX",
         boleto: "BOLETO",
+        // Boleto + Pix: o cliente escolhe na fatura do Asaas.
+        boleto_pix: "UNDEFINED",
         carne: "BOLETO",
         credito: "CREDIT_CARD",
         link: "UNDEFINED",

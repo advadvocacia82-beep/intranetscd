@@ -32,6 +32,7 @@ import { getMessageFromErrorPayload } from "@/lib/edge-function-error";
 import { useCustomerNameMaps } from "@/hooks/useCustomerNameMaps";
 import { resolveCustomerName } from "@/lib/customer-name";
 import { Sparkles } from "lucide-react";
+import PixCobrancaDialog from "@/components/financeiro/PixCobrancaDialog";
 
 // Mapeia ?preset= da URL para configuração inicial do dialog "Nova cobrança"
 type Preset = { billing_type: string; interest_percent?: string; fine_percent?: string; title?: string };
@@ -124,6 +125,7 @@ export default function CobrancasAsaas() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [openCreate, setOpenCreate] = useState(false);
   const [openDetail, setOpenDetail] = useState<Charge | null>(null);
+  const [openPix, setOpenPix] = useState<Charge | null>(null);
   const [openEdit, setOpenEdit] = useState<Charge | null>(null);
   const [openDelete, setOpenDelete] = useState<Charge | null>(null);
   const [openReceive, setOpenReceive] = useState<Charge | null>(null);
@@ -701,6 +703,13 @@ export default function CobrancasAsaas() {
                                 <DropdownMenuItem onClick={() => setOpenEdit(c)}>
                                   <Pencil className="w-4 h-4 mr-2" /> Editar
                                 </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => setOpenPix(c)}
+                                  disabled={!canReceive}
+                                  title={canReceive ? undefined : "Cobrança paga ou cancelada não gera Pix"}
+                                >
+                                  <QrCode className="w-4 h-4 mr-2" /> Gerar Pix
+                                </DropdownMenuItem>
                                 {canReceive && (
                                   <DropdownMenuItem onClick={() => setOpenReceive(c)} className="text-emerald-600">
                                     <CheckCircle2 className="w-4 h-4 mr-2" /> Marcar recebido
@@ -775,6 +784,14 @@ export default function CobrancasAsaas() {
         preset={preset}
       />
       <ChargeDetailDialog charge={openDetail} onOpenChange={() => setOpenDetail(null)} />
+      {openPix && (
+        <PixCobrancaDialog
+          open
+          onOpenChange={(v) => !v && setOpenPix(null)}
+          asaasId={openPix.asaas_id}
+          clienteNome={openPix.customer_name}
+        />
+      )}
       <EditChargeDialog
         charge={openEdit}
         onOpenChange={() => setOpenEdit(null)}
@@ -963,7 +980,7 @@ function NewChargeDialog({
               <Select value={form.billing_type} onValueChange={(v) => setForm({ ...form, billing_type: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="UNDEFINED">Cliente escolhe</SelectItem>
+                  <SelectItem value="UNDEFINED">Boleto + Pix (cliente escolhe)</SelectItem>
                   <SelectItem value="BOLETO">Boleto</SelectItem>
                   <SelectItem value="PIX">PIX</SelectItem>
                   <SelectItem value="CREDIT_CARD">Cartão</SelectItem>
@@ -1210,7 +1227,7 @@ function EditChargeDialog({
               <Select value={form.billing_type} onValueChange={(v) => setForm({ ...form, billing_type: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="UNDEFINED">Cliente escolhe</SelectItem>
+                  <SelectItem value="UNDEFINED">Boleto + Pix (cliente escolhe)</SelectItem>
                   <SelectItem value="BOLETO">Boleto</SelectItem>
                   <SelectItem value="PIX">PIX</SelectItem>
                   <SelectItem value="CREDIT_CARD">Cartão</SelectItem>

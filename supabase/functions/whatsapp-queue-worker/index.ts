@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { avaliarCobranca } from "../_shared/cobranca-parcela.ts";
 import { obterBoletoPdf } from "../_shared/cobranca-envio.ts";
 import { conferirAntesDeEnviar, registrarResultadoDoEnvio } from "../_shared/nfse-envio.ts";
+import { pixAindaPodeSerEnviado } from "../_shared/pix-cobranca.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -297,6 +298,19 @@ Deno.serve(async (req) => {
         scheduled_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
       }).eq("id", item.id);
       return json({ ok: false, adiado: item.id });
+    }
+  }
+
+  // ── Pix da cobrança: se o cliente já pagou (ou a cobrança foi cancelada), não envia ──
+  if (item.category === "pix_cobranca" && item.origin_table === "asaas_charges" && item.origin_id) {
+    try {
+      const pre = await pixAindaPodeSerEnviado(service, String(item.origin_id));
+      if (!pre.ok) {
+        await service.from("whatsapp_send_queue").update({ status: "cancelled", last_error: `PIX_COBRANCA: ${pre.motivo}` }).eq("id", item.id);
+        return json({ ok: true, cancelled: item.id, motivo: pre.motivo });
+      }
+    } catch (e) {
+      console.error("[queue-worker] pix conferência", String(e));
     }
   }
 

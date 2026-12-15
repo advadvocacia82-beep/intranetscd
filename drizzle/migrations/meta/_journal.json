@@ -330,6 +330,13 @@
       "when": 1797364476320,
       "tag": "0046_nfse_envio_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797366108444,
+      "tag": "0047_asaas_pix_cobranca",
+      "breakpoints": true
     }
   ]
 }

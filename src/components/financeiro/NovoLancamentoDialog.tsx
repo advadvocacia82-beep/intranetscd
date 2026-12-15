@@ -29,7 +29,7 @@ import { normalizarCliente } from "@/lib/faturamentoContratos";
 import { validateDoc, formatCpfCnpj, onlyDigits } from "@/lib/br-doc";
 
 type Tipo = "receita" | "despesa";
-type FormaPagamento = "pix" | "boleto" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
+type FormaPagamento = "pix" | "boleto" | "boleto_pix" | "carne" | "cartao_credito" | "dinheiro" | "transferencia";
 type Conta = "asaas" | "advbox" | "dinheiro" | "cartao";
 
 
@@ -492,7 +492,8 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
       conta_origem_id: contaOrigemId,
       descricao,
       observacoes: observacoes || null,
-      forma_pagamento: formaPagamento,
+      // "Boleto + Pix" é gravado como boleto no lançamento; a cobrança no Asaas sai com as duas opções.
+      forma_pagamento: formaPagamento === "boleto_pix" ? "boleto" : formaPagamento,
       origem: "manual" as const,
       pendente_sync_advbox: true,
       repetir_meses: totalParcelas,
@@ -633,7 +634,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
       // Gera 1 cobrança por lançamento (entrada e cada parcela), com o MESMO valor e
       // vencimento gravados no lançamento — nunca recalculados aqui.
-      const billingForma = formaPagamento === "pix" ? "pix" : "boleto";
+      const billingTypeAsaas = formaPagamento === "pix" ? "PIX" : formaPagamento === "boleto_pix" ? "UNDEFINED" : "BOLETO";
       const valorBase = parseBRL(valor);
       const itens = result.plano.length > 1 ? result.plano : null;
       const opened: string[] = [];
@@ -662,7 +663,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
             customer_cpf_cnpj: (selectedClient.document || "").replace(/\D/g, ""),
             customer_email: selectedClient.email || undefined,
             customer_phone: (selectedClient.phone || "").replace(/\D/g, "") || undefined,
-            billing_type: billingForma === "pix" ? "PIX" : "BOLETO",
+            billing_type: billingTypeAsaas,
             value: valorCobranca,
             due_date: vencStr,
             description: descCobranca,
@@ -1414,6 +1415,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
               <SelectContent>
                 <SelectItem value="pix">PIX</SelectItem>
                 <SelectItem value="boleto">Boleto</SelectItem>
+                {tipo === "receita" && <SelectItem value="boleto_pix">Boleto + Pix (cliente escolhe)</SelectItem>}
                 {tipo === "receita" && <SelectItem value="carne">Carnê (parcelado via Asaas)</SelectItem>}
                 <SelectItem value="cartao_credito">Cartão de Crédito</SelectItem>
                 <SelectItem value="dinheiro">Dinheiro</SelectItem>
@@ -1458,7 +1460,7 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
 
           {/* Bloco destacado: cobrança Asaas — somente Receita "a receber" */}
           {tipo === "receita" && aReceber && conta === "asaas" &&
-            (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "carne" || parcelar) && (
+            (formaPagamento === "pix" || formaPagamento === "boleto" || formaPagamento === "boleto_pix" || formaPagamento === "carne" || parcelar) && (
             <div className="md:col-span-2 rounded-xl border border-primary/30 bg-primary/5 p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
@@ -1473,14 +1475,14 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
                       <Badge variant="default" className="text-xs">
                         {parcelar || formaPagamento === "carne"
                           ? `CARNÊ ${numParcelas}x`
-                          : formaPagamento === "pix" ? "PIX" : "BOLETO"}
+                          : formaPagamento === "pix" ? "PIX" : formaPagamento === "boleto_pix" ? "BOLETO + PIX" : "BOLETO"}
                       </Badge>
                     </Label>
                     <p className="text-xs text-muted-foreground mt-1">
                       {parcelar || formaPagamento === "carne" ? (
                         <>Carnê de <span className="font-semibold text-foreground">{numParcelas}x de R$ {valorParcela.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span> · total R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.</>
                       ) : (
-                        <>Cobrança {formaPagamento === "pix" ? "PIX" : "Boleto"} no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>.</>
+                        <>Cobrança {formaPagamento === "pix" ? "PIX" : formaPagamento === "boleto_pix" ? "Boleto + Pix" : "Boleto"} no valor de <span className="font-semibold text-foreground">R$ {valorComJuros.total.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>.</>
                       )}
                     </p>
                   </div>
@@ -1646,10 +1648,10 @@ export default function NovoLancamentoDialog({ open, onOpenChange, defaultTipo =
           {/* Botão 2: salvar + gerar boleto/PIX no Asaas (receita não-carnê e sem parcelamento) */}
           {tipo === "receita"
             && (!parcelar || entradaAtiva)
-            && (formaPagamento === "boleto" || formaPagamento === "pix") && (
+            && (formaPagamento === "boleto" || formaPagamento === "boleto_pix" || formaPagamento === "pix") && (
             <Button onClick={handleSaveAndCharge} disabled={submitting} className="rounded-xl gap-2">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-              Salvar e gerar {formaPagamento === "pix" ? "PIX" : "boleto"}
+              Salvar e gerar {formaPagamento === "pix" ? "PIX" : formaPagamento === "boleto_pix" ? "boleto + Pix" : "boleto"}
             </Button>
           )}
 

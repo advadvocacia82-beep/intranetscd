@@ -5,6 +5,7 @@
 // Nunca logamos dados sensíveis completos (CPF, linha digitável, Pix).
 
 import { asaasLer } from "./asaas-leitura.ts";
+import { traduzirErroPix } from "./pix-regras.ts";
 
 export const PAID_GATEWAY = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
 export const DEAD_GATEWAY = ["DELETED", "REFUNDED", "CHARGEBACK", "REPROVED", "REFUND_REQUESTED"];
@@ -61,6 +62,23 @@ export async function buscarPix(asaasId: string) {
   } catch {
     return { payload: null, encodedImage: null };
   }
+}
+
+/**
+ * QR Code dinâmico da PRÓPRIA cobrança, com validade e o motivo quando o Asaas recusa.
+ * Nunca usa chave avulsa/estática: o Pix fica preso à cobrança e a baixa segue pelo webhook.
+ */
+export async function buscarPixDetalhado(asaasId: string) {
+  const res = await asaasLer(`/payments/${encodeURIComponent(asaasId)}/pixQrCode`);
+  if (!res.ok || !res.data?.payload || !res.data?.encodedImage) {
+    const t = traduzirErroPix(res.status, res.data);
+    return { ok: false, http: res.status, payload: null, encodedImage: null, expirationDate: null, corpo: res.data, codigo: t.codigo, mensagem: t.mensagem };
+  }
+  return {
+    ok: true, http: res.status,
+    payload: String(res.data.payload), encodedImage: String(res.data.encodedImage),
+    expirationDate: res.data.expirationDate ? String(res.data.expirationDate) : null,
+  };
 }
 
 export function estadoGeracao(statusGateway: string | null | undefined): string {
@@ -268,7 +286,8 @@ export async function validarCobranca(
   await persistirCobranca(service, p, {
     digitable_line: slip.identificationField,
     bank_slip_barcode: slip.barCode ?? p.identificationField ?? null,
-    pix_copia_cola: pix.payload,
+    // Boleto não consulta Pix aqui: mantém o Pix já gerado pelo botão "Gerar Pix".
+    pix_copia_cola: pix.payload ?? local?.pix_copia_cola ?? null,
     pix_qr_code: pix.payload ?? local?.pix_qr_code ?? null,
     pix_qr_image: pix.encodedImage ?? local?.pix_qr_image ?? null,
     paid_value: p.netValue ?? p.value ?? local?.paid_value ?? null,

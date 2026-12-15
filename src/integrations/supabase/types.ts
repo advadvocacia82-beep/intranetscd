@@ -2183,6 +2183,8 @@ export type Database = {
           pdf_fingerprint: string | null
           pdf_storage_path: string | null
           pix_copia_cola: string | null
+          pix_expiration_date: string | null
+          pix_gerado_em: string | null
           pix_payload: string | null
           pix_qr_code: string | null
           pix_qr_image: string | null
@@ -2237,6 +2239,8 @@ export type Database = {
           pdf_fingerprint?: string | null
           pdf_storage_path?: string | null
           pix_copia_cola?: string | null
+          pix_expiration_date?: string | null
+          pix_gerado_em?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null
@@ -2290,6 +2294,8 @@ export type Database = {
           pdf_fingerprint?: string | null
           pdf_storage_path?: string | null
           pix_copia_cola?: string | null
+          pix_expiration_date?: string | null
+          pix_gerado_em?: string | null
           pix_payload?: string | null
           pix_qr_code?: string | null
           pix_qr_image?: string | null

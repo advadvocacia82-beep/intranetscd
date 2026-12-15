@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import PixCobrancaDialog from "@/components/financeiro/PixCobrancaDialog";
+import { QrCode } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -770,6 +772,7 @@ function GrupoRows({
 
 function InadRow({ r, onView, onHist, filho = false }: { r: Row; onView: () => void; onHist: () => void; filho?: boolean }) {
   const link = r.bank_slip_url || r.invoice_url || "";
+  const [pixOpen, setPixOpen] = useState(false);
   const desc = r.descricao || "Sem descrição";
 
   function abrirCliente() {
@@ -824,10 +827,16 @@ function InadRow({ r, onView, onHist, filho = false }: { r: Row; onView: () => v
               <DropdownMenuItem onClick={abrirAsaas} disabled={!r.asaas_charge_id}>
                 <ExternalLink size={14} className="mr-2" /> Abrir boleto / cobrança
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setPixOpen(true)} disabled={!r.asaas_charge_id}>
+                <QrCode size={14} className="mr-2" /> Gerar Pix
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onHist}><History size={14} className="mr-2" /> Ver histórico</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {pixOpen && (
+            <PixCobrancaDialog open onOpenChange={setPixOpen} asaasId={r.asaas_charge_id} lancamentoId={r.id} clienteNome={r.cliente_nome} />
+          )}
         </div>
       </TableCell>
     </TableRow>

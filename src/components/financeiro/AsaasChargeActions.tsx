@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { openAsaasBankSlipPdf } from "@/lib/asaas-pdf";
 import SegundaViaDialog from "@/components/financeiro/SegundaViaDialog";
 import CarnePendenteDialog from "@/components/financeiro/CarnePendenteDialog";
+import GerarPixButton from "@/components/financeiro/GerarPixButton";
 import { selecionarParcelaDoMes } from "@/lib/asaas-parcela";
 import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { getEdgeFunctionErrorMessage } from "@/lib/edge-function-error";
@@ -57,7 +58,7 @@ function maskCpfCnpj(v: string) {
 }
 
 export default function AsaasChargeActions({ row }: Props) {
-  const [forma, setForma] = useState<"pix" | "boleto" | "carne" | "credito" | "link">("boleto");
+  const [forma, setForma] = useState<"pix" | "boleto" | "boleto_pix" | "carne" | "credito" | "link">("boleto");
   const [popOpen, setPopOpen] = useState(false);
   const [segundaViaOpen, setSegundaViaOpen] = useState(false);
   const [carnePendenteOpen, setCarnePendenteOpen] = useState(false);
@@ -160,7 +161,15 @@ export default function AsaasChargeActions({ row }: Props) {
       row.asaas_charge_id ?? parcelaDoMes?.asaas_charge_id ?? carneCharges[0]?.asaas_charge_id ?? null;
     const busy = printingSlip;
     return (
-      <>
+      <div className="flex items-center justify-end gap-1">
+        {parcelaDoMes?.asaas_charge_id && (
+          <GerarPixButton
+            asaasId={String(parcelaDoMes.asaas_charge_id)}
+            lancamentoId={parcelaDoMes.id ?? row.id}
+            clienteNome={row.cliente_nome}
+            className="h-8 rounded-xl"
+          />
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300" disabled={busy}>
@@ -239,7 +248,7 @@ export default function AsaasChargeActions({ row }: Props) {
           clienteNome={row.cliente_nome}
           modo="completo"
         />
-      </>
+      </div>
     );
 
   }
@@ -331,6 +340,14 @@ export default function AsaasChargeActions({ row }: Props) {
     };
 
     return (
+      <div className="flex items-center justify-end gap-1">
+      <GerarPixButton
+        asaasId={String(row.asaas_charge_id)}
+        status={charge.status}
+        lancamentoId={row.id}
+        clienteNome={row.cliente_nome}
+        className="h-8 rounded-xl"
+      />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 gap-1 rounded-xl border-border/70 bg-background/80 hover:bg-muted/60">
@@ -380,6 +397,7 @@ export default function AsaasChargeActions({ row }: Props) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
     );
   }
 
@@ -457,6 +475,7 @@ export default function AsaasChargeActions({ row }: Props) {
             <SelectContent>
               <SelectItem value="pix">PIX</SelectItem>
               <SelectItem value="boleto">Boleto</SelectItem>
+              <SelectItem value="boleto_pix">Boleto + Pix (cliente escolhe)</SelectItem>
               <SelectItem value="credito">Cartão de crédito</SelectItem>
               <SelectItem value="link">Link de pagamento</SelectItem>
               <SelectItem value="carne">Carnê</SelectItem>

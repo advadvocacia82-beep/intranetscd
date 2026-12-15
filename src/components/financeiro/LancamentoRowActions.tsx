@@ -18,6 +18,7 @@ import {
 } from "@/lib/asaas-cobranca";
 import ParcelasCobrancaDialog from "@/components/financeiro/ParcelasCobrancaDialog";
 import BaixaManualDialog from "@/components/financeiro/BaixaManualDialog";
+import GerarPixButton from "@/components/financeiro/GerarPixButton";
 import { useAsaasCharge } from "@/hooks/useAsaasCharge";
 import {
   AlertDialog,
@@ -194,6 +195,16 @@ export default function LancamentoRowActions({ row, onEdit, onDelete, deleting }
             clienteNome={cliente}
           />
         </>
+      )}
+
+      {hasAsaas && isReceita && (
+        <GerarPixButton
+          asaasId={String(row.asaas_charge_id)}
+          status={chargeLocal?.status ?? row?.asaas_status ?? row?.status}
+          lancamentoId={lancamentoId}
+          clienteNome={cliente}
+          rotulo="Pix"
+        />
       )}
 
       {podeBaixaManual && (

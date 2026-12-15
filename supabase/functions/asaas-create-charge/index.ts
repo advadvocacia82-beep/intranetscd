@@ -431,7 +431,8 @@ Deno.serve(async (req) => {
   // 3. Buscar QR PIX se aplicável
   let pixPayload: string | null = null;
   let pixEncodedImage: string | null = null;
-  if (billing_type === "PIX" || billing_type === "UNDEFINED") {
+  // Boleto também recebe o QR Pix da própria cobrança (o cliente pode pagar o boleto por Pix).
+  if (billing_type === "PIX" || billing_type === "UNDEFINED" || billing_type === "BOLETO") {
     try {
       const pix = await asaasFetch(`/payments/${p.id}/pixQrCode`);
       if (pix.ok) {

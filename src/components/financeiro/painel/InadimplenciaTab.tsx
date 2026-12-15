@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { obterCobrancaParaImpressao } from "@/lib/asaas-cobranca";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import GerarPixButton from "@/components/financeiro/GerarPixButton";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -435,6 +436,7 @@ function ChargeRow({
       </TableCell>
       <TableCell>
         <div className="flex items-center justify-end gap-1">
+          <GerarPixButton asaasId={c.asaas_id} status={c.status} clienteNome={c.cliente_nome_resolved ?? c.customer_name} formato="icone" />
           <Button size="icon" variant="ghost" className="h-8 w-8" title="Abrir boleto" onClick={openLink}>
             <ExternalLink size={14} />
           </Button>
