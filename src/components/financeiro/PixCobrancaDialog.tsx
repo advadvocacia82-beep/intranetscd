@@ -192,7 +192,7 @@ export default function PixCobrancaDialog({ open, onOpenChange, asaasId, lancame
             )}
             {enviadoPara && (
               <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
-                Pix na fila de envio para {enviadoPara}. A mensagem sai em instantes pelo WhatsApp do escritório.
+                Pix na fila de envio para {enviadoPara}. A mensagem sai pelo WhatsApp do escritório assim que a fila liberar (respeita o intervalo e o horário de envio).
               </p>
             )}
 

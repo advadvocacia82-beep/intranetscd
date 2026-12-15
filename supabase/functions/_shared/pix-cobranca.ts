@@ -86,14 +86,23 @@ export async function enfileirarPixWhatsApp(sb: any, deps: DepsPix, o: { asaasId
     return falha(400, "SEM_WHATSAPP", "Este número não tem WhatsApp. Confira o telefone do cliente.");
   }
   const mensagem = montarMensagemPix({ nome: pix.cliente_nome, descricao: pix.descricao, valor: pix.valor, vencimento: pix.vencimento, payload: pix.payload, validade: pix.validade });
-  const { error } = await sb.from("whatsapp_send_queue").insert({
+  const chave = chaveEnvioPix(o.asaasId, deps.hoje());
+  const item = {
     phone: telefone, message: mensagem, message_type: "image", sector: "atendimento",
     media_url: `data:image/png;base64,${pix.qr_image}`, caption: mensagem, category: "pix_cobranca",
-    origin_table: "asaas_charges", origin_id: o.asaasId, dedupe_key: chaveEnvioPix(o.asaasId, deps.hoje()),
+    origin_table: "asaas_charges", origin_id: o.asaasId, dedupe_key: chave,
     vary_text: false, scheduled_at: deps.agora().toISOString(), created_by: o.userId ?? null,
-  });
+  };
+  let { error } = await sb.from("whatsapp_send_queue").insert(item);
+  if (error?.code === "23505") {
+    // Envio de hoje que FALHOU não chegou ao cliente: libera uma nova tentativa.
+    const { data: liberados } = await sb.from("whatsapp_send_queue")
+      .update({ status: "cancelled", last_error: "Substituído por nova tentativa de envio do Pix" })
+      .eq("dedupe_key", chave).eq("status", "failed").select("id");
+    if (liberados?.length) ({ error } = await sb.from("whatsapp_send_queue").insert(item));
+  }
   if (error) {
-    if (error.code === "23505") return falha(409, "JA_ENVIADO_HOJE", "O Pix desta cobrança já foi enviado hoje pelo WhatsApp. Amanhã é possível enviar de novo.");
+    if (error.code === "23505") return falha(409, "JA_ENVIADO_HOJE", "O Pix desta cobrança já foi enviado hoje pelo WhatsApp (ou está na fila). Amanhã é possível enviar de novo.");
     return falha(500, "FILA_ERRO", "Não foi possível colocar a mensagem na fila do WhatsApp.");
   }
   return { ok: true, telefone, mensagem, pix };

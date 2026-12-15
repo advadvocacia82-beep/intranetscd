@@ -19,7 +19,17 @@ function bancoFalso(o: { charge?: any; cliente?: any; fila?: any[] } = {}) {
     const q: any = {
       select: () => q, eq: () => q,
       maybeSingle: async () => ({ data: nome === "asaas_charges" ? o.charge ?? null : nome === "asaas_customers" ? o.cliente ?? null : null }),
-      update: (v: any) => { updates.push({ nome, v }); return { eq: async () => ({ error: null }) }; },
+      update: (v: any) => {
+        if (nome === "whatsapp_send_queue") {
+          const f: Record<string, unknown> = {};
+          const u: any = { eq: (c: string, val: unknown) => { f[c] = val; return u; }, select: async () => {
+            const alvo = fila.filter((x) => Object.entries(f).every(([c, val]) => x[c] === val));
+            alvo.forEach((x) => Object.assign(x, v)); return { data: alvo.map((x) => ({ id: 1 })) };
+          } };
+          return u;
+        }
+        updates.push({ nome, v }); return { eq: async () => ({ error: null }) };
+      },
       insert: async (v: any) => {
         if (fila.some((f) => f.dedupe_key === v.dedupe_key && f.status !== "cancelled")) return { error: { code: "23505" } };
         fila.push({ status: "pending", ...v }); return { error: null };
@@ -158,6 +168,16 @@ describe("Pix — envio pelo WhatsApp", () => {
     const amanha = await enfileirarPixWhatsApp(sb, deps({ hoje: () => "2026-12-16" }), { asaasId: "pay_1" });
     expect(amanha.ok).toBe(true);
     expect(chaveEnvioPix("pay_1", "2026-12-16")).toBe("pix:pay_1:2026-12-16");
+  });
+  it("envio que falhou hoje pode ser tentado de novo; enviado ou na fila, não", async () => {
+    const sb = bancoFalso({ cliente });
+    await enfileirarPixWhatsApp(sb, deps(), { asaasId: "pay_1" });
+    sb.fila[0].status = "failed";
+    expect((await enfileirarPixWhatsApp(sb, deps(), { asaasId: "pay_1" })).ok).toBe(true);
+    expect(sb.fila.map((f) => f.status)).toEqual(["cancelled", "pending"]);
+    sb.fila[1].status = "sent";
+    expect(await enfileirarPixWhatsApp(sb, deps(), { asaasId: "pay_1" })).toMatchObject({ ok: false, codigo: "JA_ENVIADO_HOJE" });
+    expect(sb.fila).toHaveLength(2);
   });
   it("sem telefone válido ou sem WhatsApp não entra na fila", async () => {
     const sb = bancoFalso({ cliente: { name: "Maria", mobile_phone: null, phone: null } });
