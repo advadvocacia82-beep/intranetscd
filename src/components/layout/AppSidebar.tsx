@@ -191,6 +191,8 @@ const navSections: NavSection[] = [
           { label: "Alvarás", path: "/financeiro/precatorios-rpv/alvaras", icon: ScrollText },
         ],
       },
+      { label: "Acordos Judiciais", path: "/financeiro/acordos-judiciais", synonyms: ["acordo", "acordos", "acordo judicial", "parcelas do acordo", "controle de acordos"] },
+      { label: "Agenda do Financeiro", path: "/financeiro/agenda", synonyms: ["agenda", "calendario", "calendário", "vencimentos", "agenda financeira"] },
       { label: "Relatório Gerencial", path: "/financeiro/relatorio-gerencial" },
       { label: "Relatórios", path: "/financeiro/relatorios" },
       { label: "Faturamento por Cliente", path: "/financeiro/faturamento-cliente" },
