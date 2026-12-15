@@ -49,5 +49,6 @@
 - [ ] PR #3: acordo de teste 8e61be6b (Leonardo Ribeiro, R$ 1.000,00, 3 parcelas) mantido no banco para reteste — excluir após a correção
 
 - [x] Notas Fiscais: redesenho da lista/detalhe/emissão em 3 passos, impressão e download do PDF oficial, cancelamento com motivo e nota substituta, agente de envio (desligado); migração 20261215120000 aplicada e bucket privado notas-fiscais criado; 57 testes + guardas e build OK; lista, painel, emissão e agente conferidos no navegador sem emitir/cancelar/enviar
-- [ ] Notas Fiscais: publicar asaas-invoices, asaas-invoice-pdf (nova), asaas-webhook, whatsapp-queue-worker e a interface — aguarda autorização da Sueli; até lá imprimir/baixar, enviar ao cliente, liberar, motivo de cancelamento e agente não funcionam
+- [x] Notas Fiscais: com autorização da Sueli em 15/12, publicadas asaas-invoices, asaas-invoice-pdf (nova), asaas-webhook e whatsapp-queue-worker; função nova rejeita credencial inválida (401); publicação da interface solicitada, implantação não confirmada
+- [ ] Notas Fiscais: testar com dados reais impressão/download, envio ao cliente (número controlado), cancelamento e nota substituta — depende da Sueli; agente segue desligado
 - [ ] Notas Fiscais: interruptor "não enviar para este cliente" só existe no detalhe da nota (não há tela de cliente do Asaas); feriados não entram em "dias úteis" do envio; PrintNode sem credenciais
