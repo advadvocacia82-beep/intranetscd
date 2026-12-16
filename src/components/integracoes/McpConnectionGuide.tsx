@@ -23,6 +23,20 @@ const tools: [string, string][] = [
   ['mark_transaction_paid', 'Dar baixa em lançamento manual sem cobrança Asaas'],
   ['list_personal_expenses', 'Ver suas despesas pessoais (privadas)'],
   ['create_personal_expense', 'Lançar despesa pessoal (privada)'],
+  ['tasks_summary', 'Resumo das tarefas por colaborador (mesmo do Painel)'],
+  ['list_deadlines', 'Consultar prazos processuais'],
+  ['list_movements', 'Consultar andamentos dos processos'],
+  ['list_publications', 'Consultar publicações do DJEN'],
+  ['list_sentences', 'Consultar sentenças e decisões'],
+  ['list_inss', 'Consultar INSS administrativo e judicial'],
+  ['list_crm_leads', 'Consultar leads do CRM e etapas do funil'],
+  ['list_crm_followups', 'Consultar follow-ups do CRM'],
+  ['create_crm_followup', 'Agendar follow-up de lead (só lembrete; não envia mensagem)'],
+  ['list_potential_leads', 'Consultar potenciais leads'],
+  ['list_whatsapp_conversations', 'Consultar conversas do WhatsApp (somente leitura)'],
+  ['get_whatsapp_messages', 'Ler mensagens de uma conversa (somente leitura)'],
+  ['list_birthdays', 'Consultar aniversariantes'],
+  ['list_agenda', 'Consultar a agenda'],
 ];
 
 function CopyLine({ label, value }: { label: string; value: string }) {
