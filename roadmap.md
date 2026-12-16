@@ -54,4 +54,5 @@
 - [ ] Notas Fiscais: interruptor "não enviar para este cliente" só existe no detalhe da nota (não há tela de cliente do Asaas); feriados não entram em "dias úteis" do envio; PrintNode sem credenciais
 
 - [x] Pix nas cobranças: botão "Gerar Pix" (lançamentos, Transações, Boletos & Cobranças, Inadimplência, Visão por Cliente), janela com QR/Copia e Cola/impressão/WhatsApp, função nova asaas-pix-cobranca (só leitura), QR também para boleto na criação, forma "Boleto + Pix"; migração 20261215140000 aplicada; 27 testes novos + guardas OK, sem chamadas reais
-- [ ] Pix nas cobranças: publicar asaas-pix-cobranca (nova), asaas-create-charge, asaas-validar-cobranca, whatsapp-queue-worker e a tela — aguarda autorização da Sueli; depois testar com cobrança real e número controlado
+- [x] Pix nas cobranças: com autorização da Sueli em 16/12, publicadas asaas-pix-cobranca (nova), asaas-create-charge, asaas-validar-cobranca e whatsapp-queue-worker; publicação da tela solicitada; 22 testes simulados e typecheck passaram, sem geração nem envio real
+- [ ] Pix nas cobranças: confirmar implantação da tela e testar com cobrança real e número controlado — depende da validação da Sueli
