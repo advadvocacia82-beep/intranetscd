@@ -5,7 +5,7 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
-import { avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { avisoSerieDps, notaComErroDaCobranca, variaveisDesconhecidas, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
 import { cancelarEnviosAutomaticos, enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
 
 const cors = {
@@ -256,6 +256,8 @@ Deno.serve(async (req) => {
       const p = Agente.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
       const { action: _a, ...ag } = p.data;
+      const desconhecidas = variaveisDesconhecidas(ag.envio_mensagem_modelo);
+      if (desconhecidas.length) return json({ error: `Variável desconhecida na mensagem: ${desconhecidas.join(", ")}. Use só as variáveis da lista.` }, 400);
       const { data: antes } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico, envio_modo, impressao_automatica, envio_ia_personalizar").eq("id", 1).maybeSingle();
       const ligou = ag.envio_whatsapp_automatico && !antes?.envio_whatsapp_automatico;
       const desligou = !ag.envio_whatsapp_automatico && !!antes?.envio_whatsapp_automatico;
