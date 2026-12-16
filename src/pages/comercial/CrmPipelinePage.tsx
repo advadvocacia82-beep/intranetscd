@@ -11,6 +11,7 @@ import { AgendarFollowupDialog } from "@/components/crm/AgendarFollowupDialog";
 import { PotenciaisLeadsPainel } from "@/components/crm/PotenciaisLeadsPainel";
 import { RemarketingPainel } from "@/components/crm/RemarketingPainel";
 import { agruparFollowups } from "@/lib/crm/followups";
+import { PERIODOS_LEADS, isPeriodoLeads, leadNoPeriodo, type PeriodoLeads } from "@/lib/crm/periodoLeads";
 import { useSearchParams } from "react-router-dom";
 import {
   DndContext,
@@ -582,7 +583,16 @@ export default function CrmPipelinePage() {
   const [loading, setLoading] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const periodoParam = searchParams.get("periodo");
+  const periodo: PeriodoLeads = isPeriodoLeads(periodoParam) ? periodoParam : "dia";
+  const setPeriodo = (v: PeriodoLeads) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (v === "dia") next.delete("periodo");
+      else next.set("periodo", v);
+      return next;
+    }, { replace: true });
   const [tab, setTab] = useState<string>(
     ["followups", "potenciais", "remarketing"].includes(searchParams.get("aba") || "") ? (searchParams.get("aba") as string) : "funil",
   );
@@ -756,10 +766,23 @@ export default function CrmPipelinePage() {
 
   async function load() {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("crm_leads")
-      .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes, ai_suggestion, ai_moved_at, ai_last_reason, manual_override_at")
-      .order("updated_at", { ascending: false });
+    // Lê todas as páginas (a API devolve no máximo 1.000 linhas por vez)
+    const PAGE = 1000;
+    let data: Lead[] = [];
+    let error: unknown = null;
+    for (let from = 0; ; ) {
+      const res = await supabase
+        .from("crm_leads")
+        .select("id, nome, telefone, email, etapa, origem, profile_picture_url, last_message_at, last_message_preview, updated_at, created_at, observacoes, ai_suggestion, ai_moved_at, ai_last_reason, manual_override_at")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (res.error) { error = res.error; break; }
+      const rows = (res.data ?? []) as Lead[];
+      data = data.concat(rows);
+      if (rows.length === 0) break;
+      from += rows.length;
+    }
     if (error) {
       toast.error("Erro ao carregar leads");
       console.error(error);
@@ -787,15 +810,11 @@ export default function CrmPipelinePage() {
   }, []);
 
 
-  // Período fixo: a tela sempre mostra apenas os leads de hoje (Fortaleza)
+  // Filtro por data de entrada do lead (Fortaleza); padrão: Hoje
   const filteredLeads = useMemo(() => {
-    const fmt = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(d);
-    const today = fmt(new Date());
-    return leads.filter((l) => {
-      if (!l.created_at) return false;
-      return fmt(new Date(l.created_at)) === today;
-    });
-  }, [leads]);
+    const agora = new Date();
+    return leads.filter((l) => leadNoPeriodo(l.created_at, periodo, agora));
+  }, [leads, periodo]);
 
   const byStage = useMemo(() => {
     const map: Record<string, Lead[]> = Object.fromEntries(stages.map((s) => [s.id, [] as Lead[]]));
@@ -1051,12 +1070,23 @@ export default function CrmPipelinePage() {
         </div>
       </motion.div>
 
-      {/* Período fixo: sempre Hoje */}
+      {/* Filtro de período (data de entrada do lead) */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Leads de:</span>
-        <span className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm">
-          Hoje
-        </span>
+        <div className="inline-flex flex-wrap items-center rounded-xl border border-border/60 bg-card p-1 shadow-sm">
+          {PERIODOS_LEADS.map(([v, label]) => (
+            <Button
+              key={v}
+              variant="ghost"
+              size="sm"
+              aria-pressed={periodo === v}
+              onClick={() => setPeriodo(v)}
+              className={`h-8 px-3 rounded-lg ${periodo === v ? "bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Conteúdo */}
