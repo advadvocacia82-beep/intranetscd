@@ -13,7 +13,7 @@ async function advboxAoVivo(doc: string): Promise<any[]> {
   if (!token) return [];
   try {
     const r = await fetch(`${ADVBOX_BASE}/customers?identification=${encodeURIComponent(doc)}&limit=50`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: AbortSignal.timeout(8000),
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) { console.error("[nfse endereço] ADVBox", r.status); return []; }
     const j = await r.json().catch(() => null);

@@ -359,10 +359,15 @@ Deno.serve(async (req) => {
           descricao: String(n.descricao_servico ?? ""), observacoes: n.observacoes, municipal_service_code: n.municipal_service_code,
           municipal_service_id: n.municipal_service_id, municipal_service_name: n.municipal_service_name, impostos: n.impostos ?? {},
         }, "automatica", ctx.userId);
-        if ((r as any).nota_id) await vincularEnderecoANota(sb, customer, (r as any).nota_id);
+        const novaId = (r as any).nota_id as string | undefined;
+        if (novaId) {
+          await vincularEnderecoANota(sb, customer, novaId);
+          // O endereço foi confirmado na tentativa parada: o registro passa para o histórico da nota emitida.
+          if (novaId !== n.id) await sb.from("fin_notas_fiscais_eventos").update({ nota_id: novaId }).eq("nota_id", n.id).in("tipo", ["ENDERECO_DO_ADVBOX", "ENDERECO_DIGITADO"]);
+        }
         if (r.ok || (r as any).duplicada) {
           // A tentativa parada deixa de pedir atenção: a nota nova (ou a que já existia) responde pela cobrança.
-          await sb.from("fin_notas_fiscais").update({ erro: "Endereço completado; a nota foi emitida em uma nova tentativa.", updated_at: new Date().toISOString() }).eq("id", n.id).eq("status", "FALHA_ENVIO");
+          await sb.from("fin_notas_fiscais").update({ erro: "Cadastro do cliente completado; a nota foi emitida em uma nova tentativa.", updated_at: new Date().toISOString() }).eq("id", n.id).eq("status", "FALHA_ENVIO");
           await registrarEvento(sb, { nota_id: n.id, tipo: "NOVA_TENTATIVA", user_id: ctx.userId, detalhes: { nova_nota: (r as any).nota_id ?? null } });
         }
         return json(r.ok ? { ok: true, status: (r as any).status } : { ok: false, error: traduzirErroNota((r as any).erro) }, r.ok ? 200 : (r as any).duplicada ? 409 : 422);
