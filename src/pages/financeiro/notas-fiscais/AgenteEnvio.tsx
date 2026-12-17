@@ -28,6 +28,8 @@ export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAltera
     envio_ia_personalizar: !!cfg?.envio_ia_personalizar,
   };
   const set = (k: string, v: any) => setEdit({ ...a, [k]: v });
+  // Emissão automática ligada: o envio ao cliente vale como ligado e automático, sem aprovação.
+  const forcado = !!cfg?.emissao_automatica;
   const previa = montarMensagem(a.envio_mensagem_modelo, { nome: "Maria", numero: "80", valor: 1500, data: hojeISO(), descricao: cfg?.descricao_padrao ?? "Honorários advocatícios" });
   const salvar = async () => {
     setSalvando(true);
@@ -48,15 +50,21 @@ export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAltera
         <CardTitle className="text-base">Agente de envio automático</CardTitle>
         <p className="text-xs text-muted-foreground">
           Quando a prefeitura autoriza a nota, a intranet guarda o PDF e, se o agente estiver ligado, envia ao cliente pelo WhatsApp do escritório.
-          {cfg?.envio_whatsapp_automatico && cfg?.ativado_em ? ` Ligado em ${fmtDH(cfg.ativado_em)}.` : " Hoje está desligado: nada é enviado sozinho."}
+          {forcado ? "" : cfg?.envio_whatsapp_automatico && cfg?.ativado_em ? ` Ligado em ${fmtDH(cfg.ativado_em)}.` : " Hoje está desligado: nada é enviado sozinho."}
         </p>
+        {forcado && <p className="rounded-xl border border-primary/40 bg-primary/5 p-3 text-xs" data-testid="agente-forcado">
+          A emissão automática está ligada: toda nota autorizada é enviada ao cliente sozinha, sem aprovação, dentro do horário abaixo.
+          Sem celular no Asaas, o número é buscado no ADVBox pelo CPF/CNPJ e gravado no Asaas. Sem telefone ou com falha no envio, a nota vai para "Precisam de atenção".</p>}
         {!podeAlterar && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5" />Só o gestor financeiro liga, desliga ou altera o agente.</p>}
       </CardHeader>
       <CardContent className="space-y-5">
-        {linha("envio_whatsapp_automatico", "Enviar a nota ao cliente pelo WhatsApp", "Usa o número do cadastro do Asaas (celular; se vazio, telefone), conferido antes do envio.")}
+        {forcado
+          ? <div className="flex items-start gap-3"><Switch id="ag-envio_whatsapp_automatico" disabled checked className="mt-0.5" />
+            <div><Label htmlFor="ag-envio_whatsapp_automatico">Enviar a nota ao cliente pelo WhatsApp</Label><p className="text-xs text-muted-foreground">Ligado junto com a emissão automática.</p></div></div>
+          : linha("envio_whatsapp_automatico", "Enviar a nota ao cliente pelo WhatsApp", "Usa o celular do cadastro do Asaas; se estiver vazio, busca no ADVBox pelo CPF/CNPJ. O número é conferido antes do envio.")}
         <div>
           <Label>Como enviar</Label>
-          <RadioGroup disabled={!podeAlterar} value={a.envio_modo} onValueChange={(v) => set("envio_modo", v)} className="mt-2 grid gap-2 sm:grid-cols-2">
+          <RadioGroup disabled={!podeAlterar || forcado} value={forcado ? "automatico" : a.envio_modo} onValueChange={(v) => set("envio_modo", v)} className="mt-2 grid gap-2 sm:grid-cols-2">
             {[["aprovacao", "Com aprovação", "A nota fica em \"Aguardando liberação\" e o financeiro libera uma a uma ou em lote."],
               ["automatico", "Automático", "Envia sozinho, dentro do horário configurado."]].map(([v, t, d]) => (
               <label key={v} className="flex cursor-pointer gap-2 rounded-xl border p-3 text-sm">

@@ -5,12 +5,12 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
-import { baixasManuaisLigadas, NF_STATUS_INATIVOS, PAGAMENTO_PAGO, podeDarBaixaComNota, podeTentarDeNovo, traduzirErroNota, avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { agenteEfetivo, baixasManuaisLigadas, NF_STATUS_INATIVOS, PAGAMENTO_PAGO, podeDarBaixaComNota, podeTentarDeNovo, traduzirErroNota, avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
 import { cancelarEnviosAutomaticos, enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
-import { processarFila, processarNota, type Deps, type NotaNaFila } from "../_shared/nfse-baixa-manual.ts";
-import { buscarSugestao, completarAutomatico, previaLote, salvarEndereco } from "../_shared/nfse-endereco.ts";
+import { processarNota, type NotaNaFila } from "../_shared/nfse-baixa-manual.ts";
+import { CAMPOS_FILA, depsBaixa, hojeFortaleza, processarBaixasManuais } from "../_shared/nfse-baixa-manual-deps.ts";
+import { buscarSugestao, completarAutomatico, previaAutomatica, salvarEndereco } from "../_shared/nfse-endereco.ts";
 import { depsEndereco, vincularEnderecoANota } from "../_shared/nfse-endereco-deps.ts";
-import { enderecoDoAsaas, faltando } from "../_shared/nfse-endereco-regras.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -102,8 +102,18 @@ async function validar(v: z.infer<typeof Validar>) {
     if (!tomador.cpf_cnpj) pend.push("CPF/CNPJ da cliente ausente no cadastro.");
     for (const [k, rot] of [["endereco", "logradouro"], ["numero", "número"], ["bairro", "bairro"], ["cep", "CEP"], ["cidade", "cidade"]] as const)
       if (!tomador[k]) pendEndereco.push(`Endereço da cliente sem ${rot} no cadastro do Asaas.`);
-    pend.push(...pendEndereco);
   }
+  // Endereço incompleto: a intranet completa sozinha na emissão, com os dados do ADVBox (CPF/CNPJ igual). Aqui só confere se dá.
+  let enderecoAutomatico: { mudancas: unknown[] } | null = null;
+  if (pendEndereco.length && customerId) {
+    try {
+      const pv = await previaAutomatica(customerId, depsEndereco(sb, { aoVivo: true }));
+      if (pv.completo === false && pv.ok) { enderecoAutomatico = { mudancas: pv.mudancas }; pendEndereco.length = 0; }
+      else if (pv.completo === false && pv.ok === false) { pendEndereco.length = 0; pendEndereco.push(`Endereço do cliente incompleto no Asaas. ${pv.detalhe}`); }
+      else pendEndereco.length = 0;
+    } catch (e) { console.error("[asaas-invoices] prévia do endereço:", (e as Error).message); }
+  }
+  pend.push(...pendEndereco);
   const f = fiscal.ok ? fiscal.data : null;
   if (!f) pend.push("Configuração fiscal da empresa não cadastrada no Asaas (GET /fiscalInfo retornou vazio).");
   else {
@@ -137,7 +147,7 @@ async function validar(v: z.infer<typeof Validar>) {
   const mesmoValor = ativasAsaas.filter((i: any) => Math.round(i.value * 100) === Math.round(v.valor * 100));
   if (!v.payment && mesmoValor.length) avisos.push(`A cliente já tem ${mesmoValor.length} nota(s) ativa(s) com o mesmo valor. Confira antes de emitir.`);
   return {
-    ok: pend.length === 0, pendencias: pend, pendencias_endereco: pendEndereco, customer: customerId, avisos, tomador, pagamento: pagamento ? { id: pagamento.id, valor: pagamento.value, status: pagamento.status, descricao: pagamento.description, vencimento: pagamento.dueDate } : null,
+    ok: pend.length === 0, pendencias: pend, pendencias_endereco: pendEndereco, endereco_automatico: enderecoAutomatico, customer: customerId, avisos, tomador, pagamento: pagamento ? { id: pagamento.id, valor: pagamento.value, status: pagamento.status, descricao: pagamento.description, vencimento: pagamento.dueDate } : null,
     conta: conta_cidade, fiscal_configurado: !!f, autenticacao_prefeitura: auth,
     notas_existentes: { asaas: ativasAsaas.map((i: any) => ({ id: i.id, status: i.status, valor: i.value, numero: i.number, payment: i.payment })), locais: locais ?? [] },
   };
@@ -169,7 +179,7 @@ async function varrer() {
   return { verificadas: pend?.length ?? 0, atualizadas };
 }
 
-/* ───────────── Notas por baixa manual da intranet (fila de 30 minutos) ───────────── */
+/* ───────────── Endereço do cliente e notas por baixa manual da intranet ───────────── */
 const EnderecoZ = z.object({
   logradouro: z.string().trim().max(200), numero: z.string().trim().max(20), complemento: z.string().trim().max(120).optional().default(""),
   bairro: z.string().trim().max(120), cep: z.string().trim().max(12), cidade: z.string().trim().max(120).optional().default(""), uf: z.string().trim().max(2).optional().default(""),
@@ -182,52 +192,6 @@ const EnderecoSalvar = z.object({
 async function nomeDoUsuario(userId: string, email?: string | null) {
   const { data } = await sb.from("profiles").select("full_name").or(`id.eq.${userId},user_id.eq.${userId}`).limit(1);
   return String(data?.[0]?.full_name ?? "").trim() || email || null;
-}
-
-const CAMPOS_FILA = "id, status, lancamento_id, asaas_payment_id, asaas_customer_id, customer_name, valor, descricao_servico, observacoes, municipal_service_code, municipal_service_id, municipal_service_name, impostos, baixa_por, tentativas";
-const hojeFortaleza = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
-const depsBaixa: Deps = {
-  asaas: (path, init) => asaasFetch(path, init),
-  emitir: (input, notaId, userId) => emitirNota(sb, input, "baixa_manual", userId, { notaId }) as any,
-  hoje: hojeFortaleza,
-  endereco: async (customer, nota) => {
-    const r = await completarAutomatico(customer, { notaId: nota.id, userId: null }, depsEndereco(sb, { aoVivo: true }));
-    return r.ok === false ? { ok: false, motivo: r.motivo } : { ok: true };
-  },
-  repo: {
-    config: async () => (await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais").eq("id", 1).maybeSingle()).data,
-    lancamento: async (id) => (await sb.from("fin_lancamentos")
-      .select("id, tipo, status, deleted_at, valor, data_pagamento, cliente_nome, cliente_advbox_id, advbox_customer_id").eq("id", id).maybeSingle()).data,
-    clienteDoLancamento: async (advboxId) => {
-      const { data: c } = await sb.from("advbox_clients").select("name, cpf, cnpj, cpf_digits, document, email, phone").eq("advbox_id", advboxId).maybeSingle();
-      return c ? { nome: c.name, documento: c.cpf_digits || c.cpf || c.cnpj || c.document, email: c.email, telefone: c.phone } : null;
-    },
-    clienteAsaasPorDocumento: async (doc) => {
-      const formatado = doc.length === 11 ? doc.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : doc.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
-      const { data } = await sb.from("asaas_customers").select("asaas_id").in("cpf_cnpj", [doc, formatado]).order("updated_at", { ascending: false }).limit(1);
-      return data?.[0]?.asaas_id ?? null;
-    },
-    mudarSeNaFila: async (id, campos) => {
-      const { data } = await sb.from("fin_notas_fiscais").update({ ...campos, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "AGENDADA_BAIXA").select("id");
-      return (data ?? []).length > 0;
-    },
-    evento: async (e) => { await registrarEvento(sb, e); },
-  },
-};
-
-/** Reserva (uma de cada vez, sem repetir) as notas cujo prazo de 30 minutos já passou e processa. */
-async function processarBaixasManuais(limite = 5) {
-  const agora = new Date();
-  const travaVelha = new Date(agora.getTime() - 10 * 60_000).toISOString();
-  const { data: cand } = await sb.from("fin_notas_fiscais").select("id").eq("status", "AGENDADA_BAIXA")
-    .lte("enviar_apos", agora.toISOString()).or(`processando_em.is.null,processando_em.lt.${travaVelha}`).order("enviar_apos").limit(limite);
-  const reservadas: NotaNaFila[] = [];
-  for (const c of cand ?? []) {
-    const { data: r } = await sb.from("fin_notas_fiscais").update({ processando_em: agora.toISOString() }).eq("id", c.id).eq("status", "AGENDADA_BAIXA")
-      .or(`processando_em.is.null,processando_em.lt.${travaVelha}`).select(CAMPOS_FILA).maybeSingle();
-    if (r) reservadas.push(r as NotaNaFila);
-  }
-  return { na_fila: reservadas.length, ...(await processarFila(reservadas, depsBaixa)) };
 }
 
 /** Chave desligada: o que estava agendado e ainda não saiu deixa a fila. */
@@ -245,7 +209,7 @@ Deno.serve(async (req) => {
     // Chamada agendada (varredura diária)
     if (req.headers.get("authorization") && authenticateCronRequest(req) === null) {
       const corpo = await req.json().catch(() => null);
-      if (corpo?.action === "processar_baixas") return json({ ok: true, ...(await processarBaixasManuais()) });
+      if (corpo?.action === "processar_baixas") return json({ ok: true, ...(await processarBaixasManuais(sb)) });
       return json({ ok: true, ...(await varrer()) });
     }
     let ctx;
@@ -279,9 +243,18 @@ Deno.serve(async (req) => {
         if ((jaSubstituida ?? []).some((x: any) => !NF_STATUS_INATIVOS.includes(x.status)))
           return json({ ok: false, erro: "Esta nota já tem uma nota substituta." }, 422);
       }
+      // Cliente sem endereço no Asaas: completa sozinho com o ADVBox (CPF/CNPJ igual), sem conferência. Só para quando realmente não dá.
+      let clienteDaNota = input.customer ?? null;
+      try {
+        if (!clienteDaNota && input.payment) { const pg = await asaasFetch(`/payments/${input.payment}`); clienteDaNota = pg.ok ? (pg.data?.customer ?? null) : null; }
+        if (clienteDaNota) {
+          const e = await completarAutomatico(clienteDaNota, { userId: ctx.userId }, depsEndereco(sb, { aoVivo: true }));
+          if (e.ok === false) return json({ ok: false, erro: `Endereço do cliente incompleto no Asaas. ${e.detalhe}` }, 422);
+        }
+      } catch (e) { console.error("[asaas-invoices] endereço:", (e as Error).message); } // Asaas sem resposta: a emissão segue como antes
       const r = await emitirNota(sb, input, "manual", ctx.userId);
-      // Endereço confirmado na tela "Conferir": entra no histórico desta nota.
-      if ((r as any).nota_id) await vincularEnderecoANota(sb, input.customer, (r as any).nota_id);
+      // Endereço completado antes de a nota existir: entra no histórico desta nota.
+      if ((r as any).nota_id) await vincularEnderecoANota(sb, clienteDaNota, (r as any).nota_id);
       if (substitui_nota_id && r.ok && (r as any).nota_id && (r as any).nota_id !== substitui_nota_id) {
         await sb.from("fin_notas_fiscais").update({ substitui_nota_id }).eq("id", (r as any).nota_id);
         await registrarEvento(sb, { nota_id: (r as any).nota_id, tipo: "NOTA_SUBSTITUTA", user_id: ctx.userId, detalhes: { substitui_nota_id } });
@@ -324,7 +297,7 @@ Deno.serve(async (req) => {
       const p = Config.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
       const { action: _a, ...cfg } = p.data;
-      const { data: antes } = await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais").eq("id", 1).maybeSingle();
+      const { data: antes } = await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais, envio_whatsapp_automatico, envio_modo").eq("id", 1).maybeSingle();
       // A segunda chave só vale com a principal ligada; tela antiga (sem o campo) não muda o que está gravado.
       cfg.incluir_baixas_manuais = cfg.emissao_automatica && (cfg.incluir_baixas_manuais ?? !!antes?.incluir_baixas_manuais);
       if (cfg.emissao_automatica && (!cfg.descricao_padrao?.trim() || (!cfg.municipal_service_code && !cfg.municipal_service_id)))
@@ -332,11 +305,14 @@ Deno.serve(async (req) => {
       const { error } = await sb.from("fin_notas_config").update({ ...cfg, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", 1);
       if (error) return json({ error: error.message }, 500);
       if (baixasManuaisLigadas(antes) && !baixasManuaisLigadas(cfg)) await esvaziarFilaDeBaixas(ctx.userId);
+      // Emissão automática desligada com o agente também desligado: o que ia sair sozinho deixa a fila do WhatsApp.
+      if (agenteEfetivo(antes).ligado && !agenteEfetivo({ ...antes, emissao_automatica: cfg.emissao_automatica }).ligado)
+        await cancelarEnviosAutomaticos(sb, { motivo: "Emissão automática desligada antes do envio." });
       await registrarEvento(sb, { tipo: "CONFIG_ALTERADA", detalhes: { emissao_automatica: cfg.emissao_automatica, incluir_baixas_manuais: cfg.incluir_baixas_manuais }, user_id: ctx.userId });
       return json({ ok: true });
     }
     if (action === "tentar_novamente") {
-      // Nota de baixa manual que falhou: operador ou gestor financeiro tenta de novo (o prazo de 30 min já passou).
+      // Nota de baixa manual que falhou: operador ou gestor financeiro tenta de novo.
       if (!podeDarBaixaComNota(role)) return json({ error: "Só operador ou gestor financeiro pode tentar de novo." }, 403);
       const p = z.object({ nota_id: z.string().uuid() }).safeParse(raw);
       if (!p.success) return json({ error: "Nota inválida" }, 400);
@@ -351,9 +327,14 @@ Deno.serve(async (req) => {
         if (pg.data?.deleted || !PAGAMENTO_PAGO.includes(String(pg.data?.status)))
           return json({ ok: false, error: "A cobrança não está mais paga no Asaas; a nota não foi emitida." }, 422);
         const customer = pg.data.customer ?? n.asaas_customer_id;
-        const cli = await asaasFetch(`/customers/${customer}`);
-        const falta = cli.ok ? faltando(enderecoDoAsaas(cli.data)) : ["endereço"];
-        if (falta.length) return json({ ok: false, error: `O endereço do cliente no Asaas ainda está sem ${falta.join(", ")}. Use "Completar endereço".` }, 422);
+        // Busca de novo no ADVBox (o cadastro pode ter sido corrigido lá) e completa sozinho; só para se ainda não der.
+        try {
+          const e = await completarAutomatico(customer, { notaId: n.id, userId: ctx.userId }, depsEndereco(sb, { aoVivo: true }));
+          if (e.ok === false) {
+            await sb.from("fin_notas_fiscais").update({ erro: e.motivo, updated_at: new Date().toISOString() }).eq("id", n.id).eq("status", "FALHA_ENVIO");
+            return json({ ok: false, error: e.motivo }, 422);
+          }
+        } catch (e) { return json({ ok: false, error: traduzirErroNota((e as Error).message) }, 422); }
         const r = await emitirNota(sb, {
           payment: n.asaas_payment_id, customer, customer_name: n.customer_name, valor: Number(n.valor), data_efetiva: hojeFortaleza(),
           descricao: String(n.descricao_servico ?? ""), observacoes: n.observacoes, municipal_service_code: n.municipal_service_code,
@@ -393,7 +374,7 @@ Deno.serve(async (req) => {
       if (error) return json({ error: error.message }, 500);
       if (!volta) return json({ ok: false, error: "Esta nota já está sendo processada." }, 409);
       await registrarEvento(sb, { nota_id: n.id, tipo: "NOVA_TENTATIVA", status_anterior: "FALHA_ENVIO", status_novo: "AGENDADA_BAIXA", user_id: ctx.userId });
-      const d = await processarNota(volta as NotaNaFila, depsBaixa);
+      const d = await processarNota(volta as NotaNaFila, depsBaixa(sb));
       const ok = d.acao === "emitida";
       return json(ok ? { ok: true, resultado: d.acao } : { ok: false, resultado: d.acao, error: d.motivo }, ok ? 200 : 422);
     }
@@ -412,33 +393,20 @@ Deno.serve(async (req) => {
       }, depsEndereco(sb));
       return json(r.ok ? r : { ok: false, error: (r as any).erro }, r.ok ? 200 : 422);
     }
-    if (action === "enderecos_previa" || action === "enderecos_aplicar") {
-      if (role !== "manager") return json({ error: "Só o gestor financeiro atualiza endereços em lote." }, 403);
-      if (action === "enderecos_previa") {
-        const { data: clientes, error } = await sb.from("asaas_customers").select("asaas_id, name, cpf_cnpj, raw_payload").order("name").limit(2000);
-        if (error) return json({ error: error.message }, 500);
-        return json({ ok: true, itens: await previaLote(clientes ?? [], depsEndereco(sb)) });
-      }
-      const p = z.object({ customers: z.array(Cus).min(1).max(10) }).safeParse(raw);
-      if (!p.success) return json({ error: "Informe até 10 clientes por vez." }, 400);
-      const quem = await nomeDoUsuario(ctx.userId, (ctx as any).email);
-      const resultados: { customer: string; ok: boolean; motivo?: string; mudancas?: unknown }[] = [];
-      for (const customer of p.data.customers) {
-        try {
-          const r = await completarAutomatico(customer, { userId: ctx.userId, quem, emLote: true, automatico: false }, depsEndereco(sb));
-          resultados.push(r.ok === false ? { customer, ok: false, motivo: r.motivo } : { customer, ok: true, mudancas: r.mudancas });
-        } catch (e) { resultados.push({ customer, ok: false, motivo: (e as Error).message }); }
-      }
-      return json({ ok: true, resultados });
+    if (action === "processar_baixas_agora") {
+      // Baixa dada direto na tela (o lançamento virou pago): emite na hora o que acabou de entrar na fila.
+      if (!podeDarBaixaComNota(role)) return json({ error: "Só operador ou gestor financeiro dá baixa que gera nota." }, 403);
+      return json({ ok: true, ...(await processarBaixasManuais(sb)) });
     }
     if (action === "salvar_agente") {
       if (!podeConfigurarAgente(role)) return json({ error: "Só o gestor financeiro liga, desliga ou altera o agente de envio." }, 403);
       const p = Agente.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
       const { action: _a, ...ag } = p.data;
-      const { data: antes } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico, envio_modo, impressao_automatica, envio_ia_personalizar").eq("id", 1).maybeSingle();
+      const { data: antes } = await sb.from("fin_notas_config").select("emissao_automatica, envio_whatsapp_automatico, envio_modo, impressao_automatica, envio_ia_personalizar").eq("id", 1).maybeSingle();
       const ligou = ag.envio_whatsapp_automatico && !antes?.envio_whatsapp_automatico;
-      const desligou = !ag.envio_whatsapp_automatico && !!antes?.envio_whatsapp_automatico;
+      // Com a emissão automática ligada o envio continua valendo, mesmo com a chave do agente desligada.
+      const desligou = !ag.envio_whatsapp_automatico && !!antes?.envio_whatsapp_automatico && !antes?.emissao_automatica;
       const { error } = await sb.from("fin_notas_config").update({
         ...ag, updated_by: ctx.userId, updated_at: new Date().toISOString(),
         ...(ligou ? { ativado_por: ctx.userId, ativado_em: new Date().toISOString() } : {}),

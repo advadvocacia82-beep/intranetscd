@@ -106,7 +106,7 @@ export type EnvioStatus = (typeof ENVIO_STATUS)[number];
 export type CorStatus = "verde" | "amarelo" | "cinza" | "vermelho";
 const STATUS_INFO: Record<string, { rotulo: string; cor: CorStatus }> = {
   AUTHORIZED: { rotulo: "Autorizada", cor: "verde" },
-  AGENDADA_BAIXA: { rotulo: "Agendada", cor: "amarelo" },
+  AGENDADA_BAIXA: { rotulo: "Emitindo", cor: "amarelo" },
   REMOVIDA_DA_FILA: { rotulo: "Saiu da fila", cor: "cinza" },
   PENDENTE_ENVIO: { rotulo: "Enviando", cor: "amarelo" },
   SCHEDULED: { rotulo: "Agendada", cor: "amarelo" },
@@ -124,6 +124,7 @@ export function corDoStatus(s: string | null | undefined): CorStatus { return ST
 export interface NotaResumo {
   id: string; status: string; asaas_payment_id?: string | null; created_at?: string | null;
   envio_status?: string | null; impressa_em?: string | null; na_fila_impressao?: boolean | null;
+  baixa_desfeita_em?: string | null;
 }
 export interface GrupoNotas<T> { chave: string; principal: T; falhas: T[]; anteriores: T[] }
 
@@ -155,10 +156,15 @@ export function agruparPorCobranca<T extends NotaResumo>(notas: T[]): GrupoNotas
   return grupos.sort((a, b) => maisRecentePrimeiro(a.principal, b.principal));
 }
 
-/** Precisa de atenção: erro/falha SEM nota válida depois na mesma cobrança, cancelamento negado, sem telefone ou envio que falhou. */
+/** A baixa foi desfeita DEPOIS de a nota sair: a intranet só avisa (para alguém avaliar o cancelamento); nunca cancela sozinha. */
+export function baixaDesfeitaAposEmissao(n: { status?: string | null; baixa_desfeita_em?: string | null }): boolean {
+  return !!n.baixa_desfeita_em && !["CANCELED", "PROCESSING_CANCELLATION", "REMOVIDA_DA_FILA", "FALHA_ENVIO", "ERROR"].includes(String(n.status));
+}
+export const AVISO_BAIXA_DESFEITA = "A baixa deste recebimento foi desfeita depois da emissão. Avalie cancelar a nota — a intranet não cancela sozinha.";
+/** Precisa de atenção: erro/falha SEM nota válida depois na mesma cobrança, cancelamento negado, sem telefone, envio que falhou ou baixa desfeita depois da emissão. */
 export function precisaDeAtencao<T extends NotaResumo>(g: GrupoNotas<T>): boolean {
   const p = g.principal;
-  return NF_STATUS_ATENCAO.includes(p.status) || p.envio_status === "sem_telefone" || p.envio_status === "falhou";
+  return NF_STATUS_ATENCAO.includes(p.status) || p.envio_status === "sem_telefone" || p.envio_status === "falhou" || baixaDesfeitaAposEmissao(p);
 }
 export function paraImprimir(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && !!n.na_fila_impressao && !n.impressa_em; }
 export function aguardandoLiberacao(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && n.envio_status === "aguardando_liberacao"; }
@@ -200,6 +206,8 @@ const EVENTOS_PT: Record<string, string> = {
   BAIXA_RECEBIDA_NO_ASAAS: "Cobrança marcada como recebida em dinheiro no Asaas", CLIENTE_CRIADO_NO_ASAAS: "Cliente cadastrado no Asaas",
   ENDERECO_DO_ADVBOX: "Endereço do cliente completado com dados do ADVBox", ENDERECO_DIGITADO: "Endereço do cliente digitado na intranet",
   ENDERECO_PENDENTE: "Emissão parada: endereço do cliente incompleto",
+  BAIXA_DESFEITA_APOS_EMISSAO: "Baixa desfeita depois da emissão — avaliar o cancelamento da nota",
+  TELEFONE_DO_ADVBOX: "Telefone do cliente buscado no ADVBox e gravado no Asaas",
   NOVA_TENTATIVA: "Nova tentativa pedida", EMISSAO_NAO_CONCLUIDA: "Emissão não concluída",
 };
 export function traduzirEvento(tipo: string | null | undefined): string {
@@ -322,6 +330,14 @@ export interface EntradaEnvio {
   agenteLigado: boolean; modo: string | null | undefined; telefoneValido: boolean;
 }
 export type AcaoEnvio = "parar" | "nao_enviar" | "sem_telefone" | "aguardando_liberacao" | "enfileirar";
+/**
+ * Com a emissão automática ligada, o agente de envio vale como ligado e no modo "Automático" (sem aprovação).
+ * Com ela desligada, vale o que o gestor escolheu no cartão do agente.
+ */
+export function agenteEfetivo(cfg: { emissao_automatica?: boolean | null; envio_whatsapp_automatico?: boolean | null; envio_modo?: string | null } | null | undefined): { ligado: boolean; modo: "automatico" | "aprovacao" } {
+  if (cfg?.emissao_automatica) return { ligado: true, modo: "automatico" };
+  return { ligado: !!cfg?.envio_whatsapp_automatico, modo: cfg?.envio_modo === "automatico" ? "automatico" : "aprovacao" };
+}
 /** O que fazer com a nota recém-autorizada. Nunca envia nota cancelada, repetida ou com o agente desligado. */
 export function decidirEnvio(e: EntradaEnvio): { acao: AcaoEnvio; motivo: string } {
   if (e.status !== "AUTHORIZED") return { acao: "parar", motivo: "nota não está autorizada" };
@@ -376,8 +392,6 @@ export function caminhoDoPdf(numero: string | null | undefined, cliente: string 
 
 /* ═════════════ Nota por baixa manual da intranet (pagamento fora do Asaas) ═════════════ */
 
-/** Minutos entre a baixa manual e o envio da nota à prefeitura (o banco usa o mesmo prazo ao agendar). */
-export const JANELA_BAIXA_MANUAL_MIN = 30;
 export const LANCAMENTO_PAGO = ["pago", "recebido"];
 /** Cobrança cancelada, estornada ou em contestação no Asaas: não gera nota. */
 export const PAGAMENTO_SEM_NOTA = ["DELETED", "REFUNDED", "REFUND_REQUESTED", "REFUND_IN_PROGRESS", "CHARGEBACK", "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL", "REPROVED", "CANCELED", "CANCELLED"];

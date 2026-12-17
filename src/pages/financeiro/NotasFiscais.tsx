@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, Loader2, MapPin, Plus, Printer, RefreshCw, Search, Send, Settings2, X } from "lucide-react";
+import { Download, FileText, Loader2, Plus, Printer, RefreshCw, Search, Send, Settings2, X } from "lucide-react";
 import { toast } from "sonner";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,7 @@ import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   podeTentarDeNovo,
-  JANELA_BAIXA_MANUAL_MIN, NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
+  NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
   precisaDeAtencao, rotuloEnvio, rotuloStatus, serieDpsValida, type GrupoNotas,
 } from "../../../supabase/functions/_shared/nfse-regras";
 import { IMPOSTOS_ZERO, ImpostosForm, chamar, dataDaNota, fmtBRL, hojeISO, invalidarNotas, sbAny } from "./notas-fiscais/comum";
@@ -34,7 +34,6 @@ import EmitirDialog from "./notas-fiscais/EmitirDialog";
 import ListaNotas, { type AcoesLista } from "./notas-fiscais/ListaNotas";
 import { CancelarDialog, EnviarDialog } from "./notas-fiscais/Dialogos";
 import { CompletarEnderecoDialog } from "./notas-fiscais/EnderecoCliente";
-import EnderecosLoteDialog from "./notas-fiscais/EnderecosLoteDialog";
 
 /* ───────────── Configuração ───────────── */
 function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) {
@@ -205,7 +204,7 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
               <Label htmlFor="nf-baixas" className={cn(!a.emissao_automatica && "text-muted-foreground")}>Incluir baixas manuais da intranet (pagamento em outro banco)</Label></div>
             <p className="text-xs text-muted-foreground">
               {a.emissao_automatica
-                ? `Vale para pagamento recebido fora do Asaas (outro banco, Pix direto na conta, dinheiro) com baixa dada aqui por operador ou gestor financeiro. A nota é enviada à prefeitura ${JANELA_BAIXA_MANUAL_MIN} minutos depois da baixa; se a baixa for desfeita nesse prazo, a nota sai da fila.`
+                ? `Vale para pagamento recebido fora do Asaas (outro banco, Pix direto na conta, dinheiro) com baixa dada aqui por operador ou gestor financeiro. A nota é emitida na hora da baixa. Se a baixa for desfeita depois, a nota não é cancelada sozinha: ela aparece em "Precisam de atenção" para você decidir.`
                 : "Disponível só com a emissão automática ligada."}
             </p>
           </div>
@@ -269,7 +268,6 @@ export default function NotasFiscais() {
   const [cancelar, setCancelar] = useState<{ nota: any; modo: "cancelar" | "substituir" } | null>(null);
   const [enviar, setEnviar] = useState<any>(null);
   const [enderecoDe, setEnderecoDe] = useState<any>(null);
-  const [enderecosLote, setEnderecosLote] = useState(false);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -444,7 +442,7 @@ export default function NotasFiscais() {
             <div className="relative min-w-[200px] flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input className="pl-8" placeholder="Cliente, número ou serviço" aria-label="Buscar notas" value={f("q")} onChange={(e) => definir({ q: e.target.value })} /></div>
             <Select value={f("status")} onValueChange={(v) => definir({ status: v })}><SelectTrigger className="w-44" aria-label="Status"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(NF_STATUS_ROTULOS).map(([k, r]) => <SelectItem key={k} value={k}>{k === "AGENDADA_BAIXA" ? "Agendada (baixa manual)" : r}</SelectItem>)}</SelectContent></Select>
+              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(NF_STATUS_ROTULOS).map(([k, r]) => <SelectItem key={k} value={k}>{k === "AGENDADA_BAIXA" ? "Emitindo (baixa manual)" : r}</SelectItem>)}</SelectContent></Select>
             <Select value={f("envio")} onValueChange={(v) => definir({ envio: v })}><SelectTrigger className="w-48" aria-label="Situação do envio"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="__all__">Qualquer envio</SelectItem>
                 {["aguardando_liberacao", "na_fila", "enviada", "falhou", "sem_telefone"].map((k) => <SelectItem key={k} value={k}>{rotuloEnvio(k)}</SelectItem>)}</SelectContent></Select>
@@ -461,7 +459,6 @@ export default function NotasFiscais() {
             <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => void baixar(filtrados.map((g) => g.principal), `NFSe_${rotuloPeriodo}.zip`)}>
               <Download className="h-4 w-4 mr-1" />Baixar notas do período
             </Button>
-            {podeGerir && <Button variant="outline" size="sm" onClick={() => setEnderecosLote(true)}><MapPin className="h-4 w-4 mr-1" />Puxar endereços do ADVBox</Button>}
           </div>
 
           {selecionadas.size > 0 && (
@@ -495,7 +492,6 @@ export default function NotasFiscais() {
           const n = enderecoDe; setEnderecoDe(null); invalidarNotas(qc, n.id);
           if (podeTentarDeNovo(n)) toast.success("Endereço completo. Agora tente emitir a nota de novo.", { duration: 15000, action: { label: "Tentar de novo", onClick: () => void tentar(n) } });
         }} />}
-      {enderecosLote && <EnderecosLoteDialog onClose={() => setEnderecosLote(false)} />}
       {enviar && <EnviarDialog nota={enviar} nome={nomeDe(enviar)} cfg={cfg} onClose={() => setEnviar(null)} />}
     </ModulePage>
   );

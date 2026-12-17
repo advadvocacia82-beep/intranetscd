@@ -1,6 +1,7 @@
 // Atualiza uma cobrança no Asaas e sincroniza no banco local.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
+import { emitirNotaDaBaixaAgora } from "../_shared/nfse-baixa-manual-deps.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -83,6 +84,7 @@ Deno.serve(async (req) => {
 
   // Marca como recebido manualmente no Asaas (dinheiro/PIX externo etc.)
   let receivedInCash = false;
+  let notaParaEmitir: string | null = null;
   if (status === "RECEIVED" || status === "CONFIRMED") {
     // Garante que temos os dados atuais da cobrança (valor, status)
     if (!asaasData) {
@@ -106,12 +108,14 @@ Deno.serve(async (req) => {
       // para a confirmação dele nunca gerar uma segunda nota. Erro aqui não impede a baixa.
       const nfDb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
       let notaAgendada = false;
+      let notaIdAgendada: string | null = null;
       try {
         const { data: lancNf } = await nfDb.from("fin_lancamentos").select("id").eq("asaas_charge_id", asaas_id).is("deleted_at", null).limit(1);
         const { data: ag } = await nfDb.rpc("nfse_agendar_baixa_manual", {
           p_lancamento_id: lancNf?.[0]?.id ?? null, p_payment_id: asaas_id, p_user_id: userId, p_valor: pv, p_previa: true,
         });
         notaAgendada = (ag as any)?.agendada === true;
+        notaIdAgendada = notaAgendada ? ((ag as any)?.nota_id ?? null) : null;
       } catch (e) {
         console.error("[asaas-update-charge] nota não agendada", String(e));
       }
@@ -139,6 +143,7 @@ Deno.serve(async (req) => {
       }
       asaasData = rec.data;
       receivedInCash = true;
+      notaParaEmitir = notaIdAgendada;
     }
   }
 
@@ -195,5 +200,8 @@ Deno.serve(async (req) => {
     if (dbErr) return json({ error: dbErr.message }, 500);
   }
 
-  return json({ ok: true, received_in_cash: receivedInCash, asaas: asaasData });
+  // Nota fiscal da baixa: emitida na hora (sem espera). Falha aqui nunca desfaz a baixa; a nota fica em "Precisam de atenção".
+  const emissao = await emitirNotaDaBaixaAgora(service, notaParaEmitir, { confiarNoAsaas: true });
+
+  return json({ ok: true, received_in_cash: receivedInCash, asaas: asaasData, nota_fiscal: emissao ? { emissao: emissao.acao, aviso: emissao.acao !== "emitida" ? emissao.motivo : null } : null });
 });

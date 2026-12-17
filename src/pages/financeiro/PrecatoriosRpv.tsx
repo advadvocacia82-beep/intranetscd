@@ -1,6 +1,7 @@
 // Precatórios, RPVs e Alvarás — 3 abas independentes com dados isolados via tipo_recebimento.
 // Suporte a: cadastro, edição, exclusão lógica, restauração, histórico, filtros,
 // paginação, exportação (PDF/Excel/CSV) e permissões por perfil financeiro.
+import { emitirNotaDaBaixaAgora } from "@/lib/nfse-baixa-agora";
 import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -321,6 +322,7 @@ function TabPanel({ tab }: { tab: TabKey }) {
       if (!STATUS_RECEBIDOS.has(status)) patch.data_pagamento = null;
       const { error } = await supabase.from("fin_lancamentos").update(patch).eq("id", row.id);
       if (error) throw error;
+      void emitirNotaDaBaixaAgora(status);
     },
     onSuccess: () => { toast.success("Status atualizado"); qc.invalidateQueries({ queryKey: ["fin-precat-rpv-alvara"] }); },
     onError: (e: any) => toast.error(e.message || "Falha ao alterar status"),

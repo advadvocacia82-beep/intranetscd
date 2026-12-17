@@ -102,48 +102,45 @@ export function clienteDoAdvbox(l: any): ClienteAdvbox {
   };
 }
 
-export type Escolha =
-  | { tipo: "unico"; por: "documento" | "nome"; cliente: ClienteAdvbox }
-  | { tipo: "varios"; por: "documento" | "nome"; opcoes: ClienteAdvbox[] }
-  | { tipo: "nenhum" };
-const assinatura = (e: Endereco) => [e.logradouro, e.numero, e.bairro, e.cep, e.cidade].map(normalizarNome).join("|");
+const completude = (e: Endereco) => faltando(e).length;
 /**
- * Primeiro o CPF/CNPJ; só sem nenhum resultado, o nome completo. Mais de um cliente com o mesmo nome
- * nunca é escolhido sozinho. Cadastros repetidos do MESMO CPF com o mesmo endereço contam como um.
+ * Só pelo CPF/CNPJ (nunca pelo nome). Cadastros repetidos do MESMO documento: vale o mais completo e,
+ * em empate, o mais recente (maior número no ADVBox). Ninguém com o documento = null.
  */
-export function escolherClienteAdvbox(porDocumento: ClienteAdvbox[], porNome: ClienteAdvbox[]): Escolha {
-  if (porDocumento.length) {
-    const vistos = new Map<string, ClienteAdvbox>();
-    for (const c of porDocumento) if (!vistos.has(assinatura(c.endereco))) vistos.set(assinatura(c.endereco), c);
-    const unicos = [...vistos.values()];
-    return unicos.length === 1 ? { tipo: "unico", por: "documento", cliente: unicos[0] } : { tipo: "varios", por: "documento", opcoes: porDocumento };
-  }
-  if (porNome.length === 1) return { tipo: "unico", por: "nome", cliente: porNome[0] };
-  if (porNome.length > 1) return { tipo: "varios", por: "nome", opcoes: porNome };
-  return { tipo: "nenhum" };
+export function escolherClienteAdvbox(porDocumento: ClienteAdvbox[]): ClienteAdvbox | null {
+  if (!porDocumento.length) return null;
+  return [...porDocumento].sort((a, b) => completude(a.endereco) - completude(b.endereco) || (b.advbox_id || 0) - (a.advbox_id || 0))[0];
 }
 
 export const AVISO_ENDERECO = "Endereço do cliente incompleto no Asaas.";
 export const COMO_RESOLVER = "Abra a nota, use \"Completar endereço\" e depois \"Tentar de novo\".";
 const pendente = (detalhe: string) => `${AVISO_ENDERECO} ${detalhe} ${COMO_RESOLVER}`;
+export interface DoCep { logradouro?: string; bairro?: string; cidade?: string; uf?: string }
+export type Decisao =
+  | { ok: true; endereco: Endereco; cliente: ClienteAdvbox; semNumero: boolean }
+  | { ok: false; motivo: string; detalhe: string; cliente: ClienteAdvbox | null; parcial: Endereco };
 
 /**
- * Emissão automática: só completa o Asaas sozinha com CPF/CNPJ igual, um único cliente e endereço completo.
- * Em qualquer outro caso devolve o aviso em português e a nota vai para "Precisam de atenção".
+ * Completar sozinho: exige CPF/CNPJ igual no ADVBox e endereço que feche. Sem número vira "S/N";
+ * cidade (e bairro/logradouro, se o CEP for de rua) vêm do CEP. Só não dá quando o documento não está
+ * no ADVBox ou o ADVBox não tem o endereço — aí a nota vai para "Precisam de atenção".
  */
-export function decidirAutomatico(p: { documentoAsaas: unknown; atual: Endereco; escolha: Escolha; cidadeDoCep?: { cidade: string; uf: string } | null }):
-  { ok: true; endereco: Endereco; cliente: ClienteAdvbox } | { ok: false; motivo: string } {
-  if (!documentoValido(p.documentoAsaas)) return { ok: false, motivo: pendente("O cliente está sem CPF/CNPJ no Asaas, então não dá para confirmar quem ele é no ADVBox.") };
-  const e = p.escolha;
-  if (e.tipo === "nenhum") return { ok: false, motivo: pendente("O cliente não foi encontrado no ADVBox.") };
-  if (e.tipo === "varios") return { ok: false, motivo: pendente("O ADVBox tem mais de um cliente possível; é preciso escolher o certo.") };
-  if (e.por !== "documento" || e.cliente.documento !== digitos(p.documentoAsaas))
-    return { ok: false, motivo: pendente("O cliente foi encontrado no ADVBox só pelo nome, sem CPF/CNPJ igual.") };
-  const final = mesclar(p.atual, e.cliente.endereco);
-  if (!final.cidade && p.cidadeDoCep?.cidade) { final.cidade = p.cidadeDoCep.cidade; final.uf = final.uf || p.cidadeDoCep.uf; }
+export function decidirAutomatico(p: { documentoAsaas: unknown; atual: Endereco; cliente: ClienteAdvbox | null; doCep?: DoCep | null }): Decisao {
+  const nao = (detalhe: string, parcial: Endereco = p.atual): Decisao => ({ ok: false, motivo: pendente(detalhe), detalhe, cliente: p.cliente, parcial });
+  if (!documentoValido(p.documentoAsaas)) return nao("O cliente está sem CPF/CNPJ no Asaas, então não dá para achá-lo no ADVBox.");
+  const c = p.cliente;
+  if (!c || c.documento !== digitos(p.documentoAsaas)) return nao("O CPF/CNPJ do cliente não foi encontrado no ADVBox.");
+  const final = mesclar(p.atual, c.endereco);
+  if (cep8(final.cep) && p.doCep) {
+    if (!final.cidade && limpo(p.doCep.cidade)) { final.cidade = limpo(p.doCep.cidade); final.uf = final.uf || limpo(p.doCep.uf); }
+    if (!final.bairro) final.bairro = limpo(p.doCep.bairro);
+    if (!final.logradouro) final.logradouro = limpo(p.doCep.logradouro);
+  }
+  const semNumero = !final.numero && !!final.logradouro;
+  if (semNumero) final.numero = SEM_NUMERO;
   const erros = errosDoEndereco(final);
-  if (erros.length) return { ok: false, motivo: pendente(`O endereço no ADVBox está incompleto (${erros.join(", ")}).`) };
-  return { ok: true, endereco: final, cliente: e.cliente };
+  if (erros.length) return nao(`O ADVBox não tem o endereço completo deste cliente (${erros.join(", ")}).`, final);
+  return { ok: true, endereco: final, cliente: c, semNumero };
 }
 
 /** O erro da nota fala de endereço? (aviso da intranet ou recusa do Asaas/prefeitura) */

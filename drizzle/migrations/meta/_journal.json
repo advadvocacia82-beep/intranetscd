@@ -344,6 +344,13 @@
       "when": 1797540157892,
       "tag": "0048_nfse_baixa_manual",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797545195041,
+      "tag": "0049_nfse_emissao_imediata",
+      "breakpoints": true
     }
   ]
 }

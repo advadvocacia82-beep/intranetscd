@@ -1,6 +1,7 @@
 // Nota fiscal por baixa manual da intranet (pagamento recebido fora do Asaas).
-// A nota entra na fila pelo banco (função nfse_agendar_baixa_manual) e só é enviada à prefeitura
-// 30 minutos depois, por aqui. Tudo o que fala com o Asaas ou com o banco é injetado (`Deps`),
+// A nota é registrada pelo banco (função nfse_agendar_baixa_manual) e emitida NA HORA por aqui, sem espera;
+// a conferência agendada só repete o que ficou para trás. Baixa desfeita DEPOIS da emissão nunca cancela a
+// nota sozinha: só aparece em "Precisam de atenção". Tudo o que fala com o Asaas ou com o banco é injetado (`Deps`),
 // para os testes rodarem com dados simulados — nenhuma chamada real.
 import { PAGAMENTO_PAGO, PAGAMENTO_SEM_NOTA, baixasManuaisLigadas, conferirBaixa, traduzirErroNota } from "./nfse-regras.ts";
 
@@ -72,8 +73,12 @@ async function resolverCliente(nota: NotaNaFila, lanc: LancamentoFila | null, d:
   return { ok: true, customer: novo.data.id };
 }
 
-/** Processa UMA nota da fila cujo prazo de 30 minutos já passou. Nunca emite duas vezes a mesma nota. */
-export async function processarNota(nota: NotaNaFila, d: Deps): Promise<Desfecho> {
+/**
+ * Emite UMA nota de baixa manual. Nunca emite duas vezes a mesma nota.
+ * `confiarNoAsaas`: quem chama acabou de receber a cobrança em dinheiro no Asaas; o lançamento da intranet
+ * pode ainda não ter virado "pago" (isso chega pelo aviso do Asaas), então só lançamento excluído barra a nota.
+ */
+export async function processarNota(nota: NotaNaFila, d: Deps, opts: { confiarNoAsaas?: boolean } = {}): Promise<Desfecho> {
   const remover = async (motivo: string): Promise<Desfecho> => {
     if (await d.repo.mudarSeNaFila(nota.id, { status: "REMOVIDA_DA_FILA", erro: motivo, processando_em: null }))
       await d.repo.evento({ nota_id: nota.id, tipo: "BAIXA_DESFEITA", status_anterior: "AGENDADA_BAIXA", status_novo: "REMOVIDA_DA_FILA", mensagem: motivo });
@@ -99,7 +104,8 @@ export async function processarNota(nota: NotaNaFila, d: Deps): Promise<Desfecho
   if (nota.lancamento_id) {
     lanc = await d.repo.lancamento(nota.lancamento_id);
     const c = conferirBaixa(lanc);
-    if (!c.ok) return remover(c.motivo);
+    const aindaAberto = !!lanc && !lanc.deleted_at && lanc.tipo === "receita";
+    if (!c.ok && !(opts.confiarNoAsaas && aindaAberto)) return remover(c.motivo);
   }
 
   let customer = nota.asaas_customer_id;
