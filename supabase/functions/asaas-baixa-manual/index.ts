@@ -159,10 +159,21 @@ Deno.serve(async (req) => {
       }
     }
     if (!jaPagaGateway) {
-      const rec = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}/receiveInCash`, {
-        method: "POST",
-        body: JSON.stringify({ paymentDate: dataPagamento, value: valorCobranca, notifyCustomer: false }),
-      });
+      let rec;
+      try {
+        rec = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}/receiveInCash`, {
+          method: "POST",
+          body: JSON.stringify({ paymentDate: dataPagamento, value: valorCobranca, notifyCustomer: false }),
+        });
+      } catch (e) {
+        // Sem resposta do Asaas: a baixa não aconteceu, então a nota que ESTA chamada agendou sai da fila.
+        if (notaFiscal.agendada) {
+          await service.rpc("nfse_remover_da_fila", {
+            p_lancamento_id: null, p_payment_id: asaasId, p_user_id: userId, p_motivo: "A baixa não foi concluída no Asaas.",
+          });
+        }
+        throw e;
+      }
       if (!rec.ok) {
         if (notaFiscal.agendada) {
           await service.rpc("nfse_remover_da_fila", {

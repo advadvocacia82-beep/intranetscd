@@ -115,10 +115,19 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error("[asaas-update-charge] nota não agendada", String(e));
       }
-      const rec = await asaasFetch(`/payments/${asaas_id}/receiveInCash`, {
-        method: "POST",
-        body: JSON.stringify({ paymentDate: pd, value: pv, notifyCustomer: false }),
-      });
+      let rec;
+      try {
+        rec = await asaasFetch(`/payments/${asaas_id}/receiveInCash`, {
+          method: "POST",
+          body: JSON.stringify({ paymentDate: pd, value: pv, notifyCustomer: false }),
+        });
+      } catch (e) {
+        // Sem resposta do Asaas: a baixa não aconteceu, então a nota que ESTA chamada agendou sai da fila.
+        if (notaAgendada) {
+          await nfDb.rpc("nfse_remover_da_fila", { p_lancamento_id: null, p_payment_id: asaas_id, p_user_id: userId, p_motivo: "A baixa não foi concluída no Asaas." });
+        }
+        throw e;
+      }
       if (!rec.ok) {
         // Só desfaz o que ESTA chamada agendou (a nota agendada pela própria baixa do lançamento continua valendo).
         if (notaAgendada) {
