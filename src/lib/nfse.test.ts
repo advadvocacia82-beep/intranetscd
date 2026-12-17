@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../../supabase/functions/_shared/asaas-client.ts", () => ({ asaasFetch: vi.fn(async () => ({ ok: false, status: 500, data: null })) }));
 import {
   agruparPorCobranca, precisaDeAtencao, traduzirEvento, mensagemDoEvento, filtrarHistorico, nomeDoCliente, podeEmitirSubstituta,
-  decidirEnvio, proximoHorarioDeEnvio, montarMensagem, saudacaoSegura, podeConfigurarAgente, podeLiberarEnvio, podeEnviarAoCliente,
+  agenteEfetivo, decidirEnvio, proximoHorarioDeEnvio, montarMensagem, saudacaoSegura, podeConfigurarAgente, podeLiberarEnvio, podeEnviarAoCliente,
   MENSAGEM_PADRAO_NFSE, valorPorExtenso,
 } from "../../supabase/functions/_shared/nfse-regras";
 import { prepararEnvio, liberarEnvios, cancelarEnvioPendente, cancelarEnviosAutomaticos, conferirAntesDeEnviar, registrarResultadoDoEnvio } from "../../supabase/functions/_shared/nfse-envio";
@@ -262,7 +262,8 @@ function bancoFalso(inicial: Record<string, any[]>) {
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
 const deps = (o: any = {}) => ({
   baixarPdf: vi.fn(async () => ({ bytes: PDF })), validarTelefone: vi.fn(async () => true as boolean | null),
-  saudacaoIA: vi.fn(async () => null), agora: () => new Date("2026-12-15T17:00:00Z"), ...o,
+  saudacaoIA: vi.fn(async () => null), agora: () => new Date("2026-12-15T17:00:00Z"),
+  telefonesDoAdvbox: vi.fn(async () => [] as string[]), gravarCelularNoAsaas: vi.fn(async () => true), ...o,
 });
 const cenario = (cfg: any = {}, nota: any = {}, cliente: any = {}) => bancoFalso({
   fin_notas_fiscais: [{ id: "n1", status: "AUTHORIZED", numero: "80", valor: 1500, data_efetiva: "2026-12-15", descricao_servico: "Honorários",
@@ -270,7 +271,7 @@ const cenario = (cfg: any = {}, nota: any = {}, cliente: any = {}) => bancoFalso
     pdf_storage_path: null, envio_status: null, substitui_nota_id: null, impressa_em: null, ...nota }],
   fin_notas_config: [{ id: 1, envio_whatsapp_automatico: true, envio_modo: "automatico", envio_mensagem_modelo: MENSAGEM_PADRAO_NFSE,
     envio_horario_inicio: "08:00:00", envio_horario_fim: "18:00:00", envio_dias_uteis: true, impressao_automatica: false, envio_ia_personalizar: false, ...cfg }],
-  asaas_customers: [{ asaas_id: "cus_1", name: "Maria da Silva", phone: null, mobile_phone: "98991112222", nf_envio_bloqueado: false, ...cliente }],
+  asaas_customers: [{ asaas_id: "cus_1", name: "Maria da Silva", cpf_cnpj: "123.456.789-09", phone: null, mobile_phone: "98991112222", nf_envio_bloqueado: false, ...cliente }],
   whatsapp_send_queue: [], fin_notas_fiscais_eventos: [],
 });
 
@@ -330,6 +331,44 @@ describe("NFS-e — prepararEnvio (servidor simulado)", () => {
     await prepararEnvio(semWhats.sb, "n1", deps({ validarTelefone: vi.fn(async () => false) }));
     expect(semWhats.t.fin_notas_fiscais[0].envio_status).toBe("sem_telefone");
     expect(semWhats.t.whatsapp_send_queue).toHaveLength(0);
+  });
+  it("emissão automática ligada: envia sozinho, sem aprovação, mesmo com o agente desligado ou no modo com aprovação", async () => {
+    expect(agenteEfetivo({ emissao_automatica: true, envio_whatsapp_automatico: false, envio_modo: "aprovacao" })).toEqual({ ligado: true, modo: "automatico" });
+    expect(agenteEfetivo({ emissao_automatica: false, envio_whatsapp_automatico: false, envio_modo: "automatico" }).ligado).toBe(false);
+    expect(agenteEfetivo({ emissao_automatica: false, envio_whatsapp_automatico: true, envio_modo: "aprovacao" })).toEqual({ ligado: true, modo: "aprovacao" });
+    const { sb, t } = cenario({ emissao_automatica: true, envio_whatsapp_automatico: false, envio_modo: "aprovacao" });
+    expect((await prepararEnvio(sb, "n1", deps())).acao).toBe("enfileirar");
+    expect(t.whatsapp_send_queue).toHaveLength(1);
+    expect(t.whatsapp_send_queue[0]).toMatchObject({ dedupe_key: "nfse:n1", sector: "atendimento", phone: "5598991112222" });
+    expect(t.whatsapp_send_queue[0].caption).toContain("Maria"); expect(t.whatsapp_send_queue[0].caption).toContain("nº 80"); expect(t.whatsapp_send_queue[0].caption).toContain("R$ 1.500,00");
+    expect(t.fin_notas_fiscais[0].envio_status).toBe("na_fila");
+  });
+  it("sem celular no Asaas: busca no ADVBox pelo CPF/CNPJ, grava no Asaas e envia", async () => {
+    const { sb, t } = cenario({ emissao_automatica: true }, {}, { mobile_phone: null, phone: null });
+    const d = deps({ telefonesDoAdvbox: vi.fn(async () => ["(98) 98877-6655"]) });
+    expect((await prepararEnvio(sb, "n1", d)).acao).toBe("enfileirar");
+    expect(d.telefonesDoAdvbox).toHaveBeenCalledWith("12345678909");
+    expect(d.gravarCelularNoAsaas).toHaveBeenCalledWith("cus_1", "5598988776655");
+    expect(t.whatsapp_send_queue[0].phone).toBe("5598988776655");
+    expect(t.fin_notas_fiscais_eventos.some((e: any) => e.tipo === "TELEFONE_DO_ADVBOX")).toBe(true);
+  });
+  it("celular do Asaas válido: o ADVBox nem é consultado", async () => {
+    const { sb } = cenario({ emissao_automatica: true });
+    const d = deps(); await prepararEnvio(sb, "n1", d);
+    expect(d.telefonesDoAdvbox).not.toHaveBeenCalled(); expect(d.gravarCelularNoAsaas).not.toHaveBeenCalled();
+  });
+  it("sem telefone no Asaas nem no ADVBox: nada é enviado e a nota vai para Precisam de atenção", async () => {
+    const { sb, t } = cenario({ emissao_automatica: true }, {}, { mobile_phone: null, phone: null });
+    expect((await prepararEnvio(sb, "n1", deps())).acao).toBe("sem_telefone");
+    expect(t.whatsapp_send_queue).toHaveLength(0);
+    expect(precisaDeAtencao(agruparPorCobranca(t.fin_notas_fiscais as any)[0])).toBe(true);
+  });
+  it("envio que falha na fila do WhatsApp também vai para Precisam de atenção", async () => {
+    const { sb, t } = cenario({ emissao_automatica: true });
+    await prepararEnvio(sb, "n1", deps());
+    await registrarResultadoDoEnvio(sb, { origin_id: "n1" }, { ok: false, erro: "Número sem WhatsApp", definitivo: true });
+    expect(t.fin_notas_fiscais[0].envio_status).toBe("falhou");
+    expect(precisaDeAtencao(agruparPorCobranca(t.fin_notas_fiscais as any)[0])).toBe(true);
   });
   it("cliente marcado para não receber fica fora, mesmo com o agente ligado", async () => {
     const { sb, t } = cenario({}, {}, { nf_envio_bloqueado: true });

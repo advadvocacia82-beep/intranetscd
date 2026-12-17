@@ -5,7 +5,7 @@ import { asaasFetch } from "./asaas-client.ts";
 import { getZapiCredentials, phoneExists } from "./zapi-client.ts";
 import { imprimirNoPrintNode, printNodeLigado } from "./printnode.ts";
 import {
-  caminhoDoPdf, decidirEnvio, montarMensagem, nomeArquivoNota, normalizarTelefone, proximoHorarioDeEnvio, saudacaoSegura,
+  agenteEfetivo, caminhoDoPdf, decidirEnvio, montarMensagem, nomeArquivoNota, normalizarTelefone, proximoHorarioDeEnvio, saudacaoSegura,
 } from "./nfse-regras.ts";
 
 declare const Deno: any;
@@ -21,6 +21,10 @@ export interface DepsEnvio {
   /** Só a saudação (primeira frase). null = usa o modelo fixo. */
   saudacaoIA: (primeiroNome: string) => Promise<string | null>;
   agora: () => Date;
+  /** Telefones do cliente no ADVBox, pelo CPF/CNPJ (só dígitos). Usado quando o Asaas não tem número que sirva. */
+  telefonesDoAdvbox: (documento: string) => Promise<string[]>;
+  /** Grava o celular no cadastro do Asaas SÓ se lá estiver vazio. Devolve se gravou. */
+  gravarCelularNoAsaas: (customerId: string, telefone: string) => Promise<boolean>;
 }
 
 const ehPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
@@ -33,9 +37,24 @@ async function buscarBytes(url: string): Promise<Uint8Array | null> {
   } catch { return null; }
 }
 
-export function depsPadrao(): DepsEnvio {
+export function depsPadrao(sb?: any): DepsEnvio {
   return {
     agora: () => new Date(),
+    telefonesDoAdvbox: async (documento) => {
+      if (!sb) return [];
+      const { data } = await sb.from("advbox_clients").select("phone, raw").or(`cpf_digits.eq.${documento},document.eq.${documento},cnpj.eq.${documento}`).limit(10);
+      return (data ?? []).flatMap((c: any) => [c?.raw?.cellphone, c?.phone, c?.raw?.phone]).filter(Boolean).map(String);
+    },
+    gravarCelularNoAsaas: async (customerId, telefone) => {
+      try {
+        const atual = await asaasFetch(`/customers/${encodeURIComponent(customerId)}`);
+        if (!atual.ok || !atual.data?.id || atual.data.deleted || String(atual.data.mobilePhone ?? "").trim()) return false;
+        const r = await asaasFetch(`/customers/${encodeURIComponent(customerId)}`, { method: "PUT", body: JSON.stringify({ mobilePhone: telefone.replace(/^55/, "") }) });
+        if (!r.ok || !r.data?.id) return false;
+        if (sb) await sb.from("asaas_customers").update({ mobile_phone: r.data.mobilePhone ?? telefone.replace(/^55/, ""), raw_payload: r.data, updated_at: new Date().toISOString() }).eq("asaas_id", customerId);
+        return true;
+      } catch (e) { console.error("[nfse-envio] celular no Asaas:", (e as Error).message); return false; }
+    },
     baixarPdf: async (nota) => {
       if (nota.pdf_url) { const b = await buscarBytes(nota.pdf_url); if (b) return { bytes: b }; }
       if (!nota.asaas_invoice_id) return null;
@@ -120,7 +139,7 @@ export async function obterPdf(sb: any, notaId: string, deps: DepsEnvio = depsPa
 async function dadosDoCliente(sb: any, nota: any) {
   const id = nota.asaas_customer_id ?? nota.payload?.customer ?? null;
   if (!id) return null;
-  const { data } = await sb.from("asaas_customers").select("asaas_id, name, phone, mobile_phone, nf_envio_bloqueado").eq("asaas_id", id).maybeSingle();
+  const { data } = await sb.from("asaas_customers").select("asaas_id, name, cpf_cnpj, phone, mobile_phone, nf_envio_bloqueado").eq("asaas_id", id).maybeSingle();
   return data ?? null;
 }
 
@@ -164,10 +183,11 @@ export async function enfileirarEnvio(sb: any, nota: any, o: { telefone: string;
 
 /**
  * Chamada sempre que a nota passa para AUTORIZADA. Idempotente.
- * Guarda o PDF sempre; só prepara o WhatsApp se o agente estiver ligado pelo financeiro.
+ * Guarda o PDF sempre; prepara o WhatsApp se o agente estiver ligado — e, com a emissão automática ligada,
+ * o envio é sempre automático (sem aprovação). Sem telefone no Asaas, busca no ADVBox pelo CPF/CNPJ.
  */
 export async function prepararEnvio(sb: any, notaId: string, depsParciais: Partial<DepsEnvio> = {}) {
-  const deps = { ...depsPadrao(), ...depsParciais };
+  const deps = { ...depsPadrao(sb), ...depsParciais };
   const { data: nota } = await sb.from("fin_notas_fiscais").select(CAMPOS_NOTA).eq("id", notaId).maybeSingle();
   if (!nota || nota.status !== "AUTHORIZED") return { acao: "parar", motivo: "nota não está autorizada" };
   if (nota.envio_status) return { acao: "parar", motivo: "envio já tratado" };
@@ -188,22 +208,43 @@ export async function prepararEnvio(sb: any, notaId: string, depsParciais: Parti
   }
 
   const bloqueado = !!cliente?.nf_envio_bloqueado;
-  const ligado = !!cfg?.envio_whatsapp_automatico;
+  const agente = agenteEfetivo(cfg);
+  const ligado = agente.ligado;
   let telefone: string | null = null;
   if (ligado && !bloqueado) {
-    for (const bruto of [cliente?.mobile_phone, cliente?.phone]) {
-      const t = normalizarTelefone(bruto);
-      if (!t) continue;
+    const conferir = async (bruto: unknown): Promise<"ok" | "nao" | "indisponivel"> => {
+      const t = normalizarTelefone(bruto as string);
+      if (!t || vistos.has(t)) return "nao";
+      vistos.add(t);
       const existe = await deps.validarTelefone(t);
-      if (existe === true) { telefone = t; break; }
+      if (existe === true) { telefone = t; return "ok"; }
       if (existe === null) {
         await atualizar(sb, nota.id, { envio_status: "falhou", envio_telefone: t, envio_erro: "Não foi possível conferir o número no WhatsApp. Use \"Enviar ao cliente\" para tentar de novo." });
         await evento(sb, { nota_id: nota.id, tipo: "ENVIO_CLIENTE_FALHOU", mensagem: "WhatsApp do escritório não respondeu à conferência do número." });
-        return { acao: "falhou", motivo: "conferência do número indisponível" };
+        return "indisponivel";
+      }
+      return "nao";
+    };
+    const vistos = new Set<string>();
+    for (const bruto of [cliente?.mobile_phone, cliente?.phone]) {
+      const r = await conferir(bruto);
+      if (r === "ok") break;
+      if (r === "indisponivel") return { acao: "falhou", motivo: "conferência do número indisponível" };
+    }
+    // Asaas sem número que sirva: busca no ADVBox pelo CPF/CNPJ e grava o celular no Asaas (só se lá estiver vazio).
+    const documento = String(cliente?.cpf_cnpj ?? "").replace(/\D/g, "");
+    if (!telefone && cliente?.asaas_id && (documento.length === 11 || documento.length === 14)) {
+      for (const bruto of await deps.telefonesDoAdvbox(documento).catch(() => [] as string[])) {
+        const r = await conferir(bruto);
+        if (r === "indisponivel") return { acao: "falhou", motivo: "conferência do número indisponível" };
+        if (r !== "ok") continue;
+        const gravou = await deps.gravarCelularNoAsaas(cliente.asaas_id, telefone!).catch(() => false);
+        await evento(sb, { nota_id: nota.id, tipo: "TELEFONE_DO_ADVBOX", mensagem: gravou ? `${telefone} — gravado no cadastro do Asaas` : `${telefone} — usado só neste envio (o Asaas já tinha um celular)` });
+        break;
       }
     }
   }
-  const d = decidirEnvio({ status: nota.status, envioStatusAtual: nota.envio_status, clienteBloqueado: bloqueado, agenteLigado: ligado, modo: cfg?.envio_modo, telefoneValido: !!telefone });
+  const d = decidirEnvio({ status: nota.status, envioStatusAtual: nota.envio_status, clienteBloqueado: bloqueado, agenteLigado: ligado, modo: agente.modo, telefoneValido: !!telefone });
   if (d.acao === "nao_enviar") {
     await atualizar(sb, nota.id, { envio_status: "nao_enviar", envio_erro: bloqueado ? d.motivo : null });
     return d;
@@ -329,9 +370,9 @@ export async function conferirAntesDeEnviar(sb: any, item: { origin_id: string; 
   if (!nota) return { ok: false, motivo: "Nota fiscal não encontrada." };
   if (nota.status !== "AUTHORIZED") return { ok: false, motivo: "Nota fiscal não está mais autorizada (cancelada ou em cancelamento)." };
   if (!item.created_by) {
-    const { data: cfg } = await sb.from("fin_notas_config").select("envio_whatsapp_automatico").eq("id", 1).maybeSingle();
+    const { data: cfg } = await sb.from("fin_notas_config").select("emissao_automatica, envio_whatsapp_automatico, envio_modo").eq("id", 1).maybeSingle();
     const cliente = await dadosDoCliente(sb, nota);
-    const motivo = !cfg?.envio_whatsapp_automatico ? "Agente de envio desligado antes do envio." : cliente?.nf_envio_bloqueado ? "Cliente marcado para não receber notas automaticamente." : null;
+    const motivo = !agenteEfetivo(cfg).ligado ? "Agente de envio desligado antes do envio." : cliente?.nf_envio_bloqueado ? "Cliente marcado para não receber notas automaticamente." : null;
     if (motivo) {
       await atualizar(sb, nota.id, { envio_status: "nao_enviar", envio_erro: motivo });
       await evento(sb, { nota_id: nota.id, tipo: "ENVIO_CLIENTE_CANCELADO", mensagem: motivo });

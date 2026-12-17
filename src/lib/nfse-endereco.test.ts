@@ -5,7 +5,7 @@ import {
   cep8, corpoParaAsaas, decidirAutomatico, ehErroDeEndereco, enderecoDoAdvbox, enderecoDoAsaas, escolherClienteAdvbox, faltando, mesclar,
   separarCidadeUf, separarNumero, clienteDoAdvbox, ENDERECO_VAZIO,
 } from "../../supabase/functions/_shared/nfse-endereco-regras";
-import { buscarSugestao, completarAutomatico, previaLote, salvarEndereco, type DepsEndereco } from "../../supabase/functions/_shared/nfse-endereco";
+import { buscarSugestao, completarAutomatico, previaAutomatica, salvarEndereco, type DepsEndereco } from "../../supabase/functions/_shared/nfse-endereco";
 import { pendenciaDeEndereco, podeTentarDeNovo, traduzirEvento } from "../../supabase/functions/_shared/nfse-regras";
 import { processarNota, type Deps, type NotaNaFila } from "../../supabase/functions/_shared/nfse-baixa-manual";
 
@@ -16,7 +16,7 @@ const advbox = (extra: any = {}, raw: any = {}) => ({
   raw: { street: "RUA ONZE DE MAIO, Nº 669", region: "CENTRO", city: "CARUTAPERA", state: "MA", postalcode: "65295-000", ...raw }, ...extra,
 });
 
-function cenario(o: { cliente?: any; porDoc?: any[]; porNome?: any[]; cep?: any; put?: (body: any) => any } = {}) {
+function cenario(o: { cliente?: any; porDoc?: any[]; cep?: any; put?: (body: any) => any } = {}) {
   let cliente = { ...(o.cliente ?? asaasSemEndereco) };
   const chamadas: { path: string; method: string; body: any }[] = [];
   const eventos: any[] = [];
@@ -33,7 +33,6 @@ function cenario(o: { cliente?: any; porDoc?: any[]; porNome?: any[]; cep?: any;
       return { ok: true, status: 200, data: cliente };
     },
     advboxPorDocumento: vi.fn(async () => o.porDoc ?? [advbox()]),
-    advboxPorNome: vi.fn(async () => o.porNome ?? []),
     cep: vi.fn(async () => (o.cep === undefined ? { logradouro: "", bairro: "", cidade: "Carutapera", uf: "MA" } : o.cep)),
     evento: async (e) => { eventos.push(e); },
     guardarCliente: async () => undefined,
@@ -87,74 +86,83 @@ describe("Endereço — nunca apaga nem sobrescreve o Asaas", () => {
   });
 });
 
-describe("Endereço — quem é o cliente no ADVBox", () => {
+describe("Endereço — quem é o cliente no ADVBox (só pelo CPF/CNPJ)", () => {
   const a = clienteDoAdvbox(advbox());
-  const b = clienteDoAdvbox(advbox({ advbox_id: 78 }, { street: "RUA B, 2" }));
-  it("CPF/CNPJ primeiro; nome só se o documento não achar", () => {
-    expect(escolherClienteAdvbox([a], [b])).toMatchObject({ tipo: "unico", por: "documento", cliente: { advbox_id: 77 } });
-    expect(escolherClienteAdvbox([], [b])).toMatchObject({ tipo: "unico", por: "nome" });
+  const semRua = clienteDoAdvbox(advbox({ advbox_id: 78 }, { street: "", region: "" }));
+  it("um cadastro com o documento: é ele", () => expect(escolherClienteAdvbox([a])).toMatchObject({ advbox_id: 77 }));
+  it("cadastros repetidos do mesmo documento: vale o mais completo e, em empate, o mais recente", () => {
+    expect(escolherClienteAdvbox([semRua, a])).toMatchObject({ advbox_id: 77 });
+    expect(escolherClienteAdvbox([a, { ...a, advbox_id: 80 }])).toMatchObject({ advbox_id: 80 });
   });
-  it("mais de um com o mesmo nome: não escolhe sozinho", () => {
-    expect(escolherClienteAdvbox([], [a, { ...a, advbox_id: 79 }])).toMatchObject({ tipo: "varios", por: "nome" });
-  });
-  it("mesmo CPF com endereços diferentes: não escolhe sozinho; iguais contam como um", () => {
-    expect(escolherClienteAdvbox([a, b], []).tipo).toBe("varios");
-    expect(escolherClienteAdvbox([a, { ...a, advbox_id: 80 }], []).tipo).toBe("unico");
-  });
-  it("ninguém encontrado", () => expect(escolherClienteAdvbox([], []).tipo).toBe("nenhum"));
+  it("ninguém encontrado", () => expect(escolherClienteAdvbox([])).toBeNull());
 });
 
-describe("Endereço — emissão automática só completa com dados seguros", () => {
+describe("Endereço — completa sozinho; atenção só quando realmente não dá", () => {
   const atual = { ...ENDERECO_VAZIO };
-  const unico = (c: any, por: "documento" | "nome" = "documento") => ({ tipo: "unico" as const, por, cliente: clienteDoAdvbox(c) });
+  const cli = (extra: any = {}, raw: any = {}) => clienteDoAdvbox(advbox(extra, raw));
   it("CPF igual e endereço completo: completa", () => {
-    expect(decidirAutomatico({ documentoAsaas: "123.456.789-09", atual, escolha: unico(advbox()) })).toMatchObject({ ok: true, endereco: { numero: "669", cep: "65295000" } });
+    expect(decidirAutomatico({ documentoAsaas: "123.456.789-09", atual, cliente: cli() })).toMatchObject({ ok: true, semNumero: false, endereco: { numero: "669", cep: "65295000" } });
   });
-  it("encontrado só pelo nome: precisa de atenção", () => {
-    const r = decidirAutomatico({ documentoAsaas: CPF, atual, escolha: unico(advbox(), "nome") });
-    expect(r).toMatchObject({ ok: false }); expect((r as any).motivo).toMatch(/só pelo nome/);
+  it("CPF/CNPJ não achado no ADVBox: precisa de atenção", () => {
+    const r: any = decidirAutomatico({ documentoAsaas: CPF, atual, cliente: null });
+    expect(r.ok).toBe(false); expect(r.detalhe).toMatch(/não foi encontrado no ADVBox/);
   });
-  it("mais de um cliente: precisa de atenção", () => {
-    expect(decidirAutomatico({ documentoAsaas: CPF, atual, escolha: { tipo: "varios", por: "documento", opcoes: [] } })).toMatchObject({ ok: false });
+  it("cadastro com outro documento (achado por nome) nunca preenche sozinho", () => {
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({ cpf_digits: "99999999999", document: "99999999999" }) })).toMatchObject({ ok: false });
   });
   it("sem CPF no Asaas: precisa de atenção", () => {
-    expect(decidirAutomatico({ documentoAsaas: null, atual, escolha: unico(advbox()) })).toMatchObject({ ok: false });
+    expect(decidirAutomatico({ documentoAsaas: null, atual, cliente: cli() })).toMatchObject({ ok: false });
   });
-  it("ADVBox sem número: incompleto (o S/N só vale quando alguém confirma na tela)", () => {
-    const r = decidirAutomatico({ documentoAsaas: CPF, atual, escolha: unico(advbox({}, { street: "RUA LUIS DOMINGUES" })) });
-    expect(r).toMatchObject({ ok: false }); expect((r as any).motivo).toMatch(/falta número/);
+  it("falta só o número: usa S/N e completa", () => {
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({}, { street: "RUA LUIS DOMINGUES" }) })).toMatchObject({ ok: true, semNumero: true, endereco: { logradouro: "RUA LUIS DOMINGUES", numero: "S/N" } });
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({}, { street: "PRINCIPAL S/N" }) })).toMatchObject({ ok: true, semNumero: false, endereco: { numero: "S/N" } });
   });
-  it("ADVBox com S/N escrito: completo", () => {
-    expect(decidirAutomatico({ documentoAsaas: CPF, atual, escolha: unico(advbox({}, { street: "PRINCIPAL S/N" })) })).toMatchObject({ ok: true, endereco: { numero: "S/N" } });
+  it("número que já está no Asaas não vira S/N", () => {
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual: { ...atual, numero: "45" }, cliente: cli({}, { street: "RUA LUIS DOMINGUES" }) })).toMatchObject({ ok: true, semNumero: false, endereco: { numero: "45" } });
   });
-  it("sem cidade: deduz pelo CEP; sem CEP válido: incompleto", () => {
-    expect(decidirAutomatico({ documentoAsaas: CPF, atual, escolha: unico(advbox({}, { city: "", state: "" })), cidadeDoCep: { cidade: "Carutapera", uf: "MA" } })).toMatchObject({ ok: true, endereco: { cidade: "Carutapera", uf: "MA" } });
-    expect(decidirAutomatico({ documentoAsaas: CPF, atual, escolha: unico(advbox({}, { postalcode: "6529" })) })).toMatchObject({ ok: false });
+  it("falta a cidade: deduz pelo CEP (e o bairro/logradouro, se o CEP for de rua)", () => {
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({}, { city: "", state: "" }), doCep: { cidade: "Carutapera", uf: "MA" } })).toMatchObject({ ok: true, endereco: { cidade: "Carutapera", uf: "MA" } });
+    expect(decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({}, { region: "" }), doCep: { cidade: "Carutapera", uf: "MA", bairro: "Centro" } })).toMatchObject({ ok: true, endereco: { bairro: "Centro" } });
+  });
+  it("ADVBox sem endereço (sem rua, sem CEP válido ou sem bairro): precisa de atenção", () => {
+    for (const raw of [{ street: "", region: "", postalcode: "", city: "", state: "" }, { postalcode: "6529" }, { region: "" }, { street: "" }]) {
+      const r: any = decidirAutomatico({ documentoAsaas: CPF, atual, cliente: cli({}, raw), doCep: { cidade: "Carutapera", uf: "MA" } });
+      expect(r.ok).toBe(false); expect(r.detalhe).toMatch(/ADVBox não tem o endereço completo/);
+    }
   });
   it("o aviso é reconhecido como pendência de endereço", () => {
-    const r: any = decidirAutomatico({ documentoAsaas: CPF, atual, escolha: { tipo: "nenhum" } });
+    const r: any = decidirAutomatico({ documentoAsaas: CPF, atual, cliente: null });
     expect(ehErroDeEndereco(r.motivo)).toBe(true);
     expect(ehErroDeEndereco("Já existe nota fiscal para esta cobrança.")).toBe(false);
   });
 });
 
-describe("Endereço — tela Conferir (busca e confirmação)", () => {
-  it("encontra pelo CPF e sugere o endereço, sem alterar nada", async () => {
+describe("Endereço — tela Conferir (só leitura) e quadro de digitar", () => {
+  it("prévia: diz o que será completado sozinho, sem alterar nada no Asaas", async () => {
     const c = cenario();
-    const s = await buscarSugestao("cus_1", c.d);
-    expect(s).toMatchObject({ situacao: "encontrado", por: "documento", advbox: { id: 77 }, sugestao: { logradouro: "RUA ONZE DE MAIO", numero: "669" } });
-    expect(c.puts()).toHaveLength(0);
-    expect(c.d.advboxPorNome).not.toHaveBeenCalled();
+    const p: any = await previaAutomatica("cus_1", c.d);
+    expect(p).toMatchObject({ completo: false, ok: true });
+    expect(p.mudancas.map((m: any) => m.campo)).toEqual(["Logradouro", "Número", "Bairro", "CEP", "Cidade"]);
+    expect(c.puts()).toHaveLength(0); expect(c.eventos).toHaveLength(0);
   });
-  it("sem CPF igual, procura pelo nome completo; homônimos viram opções", async () => {
-    const c = cenario({ porDoc: [], porNome: [advbox({ cpf_digits: "99999999999", document: "99999999999" }), advbox({ advbox_id: 90, cpf_digits: null, document: null })] });
-    const s = await buscarSugestao("cus_1", c.d);
-    expect(s.situacao).toBe("varios"); expect(s.opcoes).toHaveLength(2); expect(s.sugestao).toBeUndefined();
+  it("prévia: endereço já completo não consulta o ADVBox; CPF fora do ADVBox devolve o motivo", async () => {
+    const completo = cenario({ cliente: { ...asaasSemEndereco, address: "Rua A", addressNumber: "1", province: "Centro", postalCode: "65295000", cityName: "Carutapera" } });
+    expect(await previaAutomatica("cus_1", completo.d)).toEqual({ completo: true });
+    expect(completo.d.advboxPorDocumento).not.toHaveBeenCalled();
+    const fora: any = await previaAutomatica("cus_1", cenario({ porDoc: [] }).d);
+    expect(fora).toMatchObject({ completo: false, ok: false }); expect(fora.detalhe).toMatch(/não foi encontrado no ADVBox/);
   });
-  it("ADVBox sem o cliente: pede para digitar", async () => {
-    expect((await buscarSugestao("cus_1", cenario({ porDoc: [], porNome: [] }).d)).situacao).toBe("nao_encontrado");
+  it("quadro de digitar: ADVBox sem o cliente; ou com parte do endereço já preenchida", async () => {
+    expect((await buscarSugestao("cus_1", cenario({ porDoc: [] }).d)).situacao).toBe("nao_encontrado");
+    const parcial = await buscarSugestao("cus_1", cenario({ porDoc: [advbox({}, { postalcode: "" })], cep: null }).d);
+    expect(parcial).toMatchObject({ situacao: "encontrado", advbox: { id: 77 }, sugestao: { logradouro: "RUA ONZE DE MAIO", numero: "669", cep: "" } });
+    expect(parcial.detalhe).toMatch(/falta CEP/);
   });
-  it("confirma: grava só o que falta e registra origem, quem e quando", async () => {
+  it("cadastro com outro CPF nunca aparece como sugestão", async () => {
+    const c = cenario({ porDoc: [advbox({ cpf_digits: "99999999999", document: "99999999999" })] });
+    expect((await buscarSugestao("cus_1", c.d)).situacao).toBe("nao_encontrado");
+  });
+  it("digitado: grava só o que falta e registra origem, quem e quando", async () => {
     const c = cenario({ cliente: { ...asaasSemEndereco, address: "Av. Brasil" } });
     const r = await salvarEndereco("cus_1", { logradouro: "OUTRA RUA", numero: "S/N", complemento: "", bairro: "Centro", cep: "65295-000", cidade: "", uf: "" },
       { origem: "advbox", advboxId: 77, userId: "u1", quem: "Sueli Dias", notaId: "n1" }, c.d);
@@ -184,38 +192,37 @@ describe("Endereço — tela Conferir (busca e confirmação)", () => {
   });
 });
 
-describe("Endereço — emissão automática e em lote", () => {
-  it("dados completos e CPF igual: completa o Asaas sozinha e registra", async () => {
+describe("Endereço — emissão (manual e automática) completa sozinha, sem conferência", () => {
+  it("CPF igual: completa o Asaas sozinha e registra no histórico que veio do ADVBox", async () => {
     const c = cenario();
     const r = await completarAutomatico("cus_1", { notaId: "n1" }, c.d);
     expect(r).toMatchObject({ ok: true, completou: true });
     expect(c.puts()[0].body).toEqual({ address: "RUA ONZE DE MAIO", addressNumber: "669", province: "CENTRO", postalCode: "65295000" });
-    expect(c.eventos[0]).toMatchObject({ tipo: "ENDERECO_DO_ADVBOX", nota_id: "n1", detalhes: { automatico: true } });
+    expect(c.eventos[0]).toMatchObject({ tipo: "ENDERECO_DO_ADVBOX", nota_id: "n1", detalhes: { automatico: true, advbox_id: 77 } });
+    expect(c.eventos[0].mensagem).toMatch(/completado automaticamente/);
+  });
+  it("sem número no ADVBox: grava S/N e deixa isso escrito no histórico", async () => {
+    const c = cenario({ porDoc: [advbox({}, { street: "RUA LUIS DOMINGUES" })] });
+    expect(await completarAutomatico("cus_1", {}, c.d)).toMatchObject({ ok: true, completou: true });
+    expect(c.puts()[0].body).toMatchObject({ address: "RUA LUIS DOMINGUES", addressNumber: "S/N" });
+    expect(c.eventos[0].mensagem).toMatch(/sem número no ADVBox, usado "S\/N"/);
+  });
+  it("só os campos vazios do Asaas são enviados; o que já está lá não muda", async () => {
+    const c = cenario({ cliente: { ...asaasSemEndereco, address: "Av. Brasil", addressNumber: "10" } });
+    await completarAutomatico("cus_1", {}, c.d);
+    expect(c.puts()[0].body).toEqual({ province: "CENTRO", postalCode: "65295000" });
   });
   it("endereço já completo: não consulta o ADVBox nem altera o Asaas", async () => {
     const c = cenario({ cliente: { ...asaasSemEndereco, address: "Rua A", addressNumber: "1", province: "Centro", postalCode: "65295000", cityName: "Carutapera" } });
     expect(await completarAutomatico("cus_1", {}, c.d)).toMatchObject({ ok: true, completou: false });
     expect(c.d.advboxPorDocumento).not.toHaveBeenCalled(); expect(c.puts()).toHaveLength(0);
   });
-  it("incompleto, só pelo nome ou mais de um: não altera o Asaas e devolve o aviso", async () => {
-    for (const o of [{ porDoc: [advbox({}, { street: "RUA SEM NUMERO" })] }, { porDoc: [], porNome: [advbox({ cpf_digits: null, document: null })] }, { porDoc: [advbox(), advbox({ advbox_id: 2 }, { street: "RUA B, 9" })] }, { porDoc: [], porNome: [] }]) {
+  it("CPF fora do ADVBox ou ADVBox sem endereço: não altera o Asaas e devolve o aviso", async () => {
+    for (const o of [{ porDoc: [] }, { porDoc: [advbox({ cpf_digits: "99999999999", document: "99999999999" })] }, { porDoc: [advbox({}, { street: "", region: "", postalcode: "" })], cep: null }]) {
       const c = cenario(o);
       const r: any = await completarAutomatico("cus_1", {}, c.d);
-      expect(r.ok).toBe(false); expect(ehErroDeEndereco(r.motivo)).toBe(true); expect(c.puts()).toHaveLength(0);
+      expect(r.ok).toBe(false); expect(ehErroDeEndereco(r.motivo)).toBe(true); expect(c.puts()).toHaveLength(0); expect(c.eventos).toHaveLength(0);
     }
-  });
-  it("prévia do lote só lê: mostra o que mudaria e separa os casos que não dão para completar", async () => {
-    const c = cenario();
-    (c.d.advboxPorDocumento as any).mockImplementation(async (doc: string) => doc === CPF ? [advbox()] : []);
-    const itens = await previaLote([
-      { asaas_id: "cus_1", name: "Maria", cpf_cnpj: "123.456.789-09", raw_payload: asaasSemEndereco },
-      { asaas_id: "cus_2", name: "João", cpf_cnpj: "111.222.333-44", raw_payload: { id: "cus_2" } },
-      { asaas_id: "cus_3", name: "Sem CPF", cpf_cnpj: null, raw_payload: { id: "cus_3" } },
-      { asaas_id: "cus_4", name: "Completo", cpf_cnpj: CPF, raw_payload: { address: "R", addressNumber: "1", province: "B", postalCode: "65295000", cityName: "C" } },
-    ], c.d);
-    expect(itens.map((i) => [i.customer, i.situacao])).toEqual([["cus_1", "pronto"], ["cus_2", "nao_encontrado"], ["cus_3", "sem_cpf"]]);
-    expect(itens[0].mudancas.map((m) => m.campo)).toEqual(["Logradouro", "Número", "Bairro", "CEP", "Cidade"]);
-    expect(c.chamadas).toHaveLength(0); // nenhuma chamada ao Asaas na prévia
   });
 });
 

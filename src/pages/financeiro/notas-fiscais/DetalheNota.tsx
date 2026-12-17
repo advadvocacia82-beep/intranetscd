@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { classificarCobrancaAsaas } from "@/lib/inadimplencia";
 import {
-  filtrarHistorico, mensagemDoEvento, pendenciaDeEndereco, podeTentarDeNovo, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
+  AVISO_BAIXA_DESFEITA, baixaDesfeitaAposEmissao, filtrarHistorico, mensagemDoEvento, pendenciaDeEndereco, podeTentarDeNovo, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
 } from "../../../../supabase/functions/_shared/nfse-regras";
 import { ROTULO_IMPOSTO, Selo, StatusBadge, chamar, dataDaNota, fmtBRL, fmtDH, fmtData, hojeISO, invalidarNotas, sbAny } from "./comum";
 
@@ -122,8 +122,14 @@ export default function DetalheNota({ nota, nome, todas, podeEditar, podeGerir, 
         {nota.origem === "baixa_manual" && nota.baixa_em && (
           <p className="flex items-start gap-1.5 rounded-2xl border p-3 text-sm">
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            <span>Baixa manual dada em {fmtDH(nota.baixa_em)}.{nota.status === "AGENDADA_BAIXA" && nota.enviar_apos ? ` A nota será enviada à prefeitura a partir de ${fmtDH(nota.enviar_apos)}; se a baixa for desfeita antes disso, ela sai da fila.` : ""}</span>
+            <span>Baixa manual dada em {fmtDH(nota.baixa_em)}.{nota.status === "AGENDADA_BAIXA" ? " A nota está sendo emitida agora." : ""}</span>
           </p>
+        )}
+        {baixaDesfeitaAposEmissao(nota) && (
+          <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm" data-testid="baixa-desfeita">
+            <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-4 w-4" />Baixa desfeita em {fmtDH(nota.baixa_desfeita_em)}</p>
+            <p>{AVISO_BAIXA_DESFEITA}</p>
+          </div>
         )}
         {podeEditar && (pendenciaDeEndereco(nota) || podeTentarDeNovo(nota)) && (
           <div className="flex flex-wrap gap-2">

@@ -22,7 +22,7 @@ async function advboxAoVivo(doc: string): Promise<any[]> {
   } catch (e) { console.error("[nfse endereço] ADVBox:", (e as Error).message); return []; }
 }
 
-/** `aoVivo`: sem resultado na cópia local, pergunta direto ao ADVBox (não usado na atualização em lote, para poupar o limite de consultas). */
+/** `aoVivo`: sem resultado na cópia local, pergunta direto ao ADVBox. */
 export function depsEndereco(sb: any, opts: { aoVivo?: boolean } = {}): DepsEndereco {
   return {
     asaas: (path, init) => asaasFetch(path, init),
@@ -30,12 +30,6 @@ export function depsEndereco(sb: any, opts: { aoVivo?: boolean } = {}): DepsEnde
       const { data } = await sb.from("advbox_clients").select(CAMPOS_ADVBOX).or(`cpf_digits.eq.${doc},document.eq.${doc},cnpj.eq.${doc}`).limit(20);
       if (data?.length || !opts.aoVivo) return data ?? [];
       return advboxAoVivo(doc);
-    },
-    advboxPorNome: async (nome) => {
-      const partes = String(nome).trim().replace(/[%_,()]/g, " ").split(/\s+/).filter(Boolean);
-      if (partes.length < 2) return [];
-      const { data } = await sb.from("advbox_clients").select(CAMPOS_ADVBOX).ilike("name", `${partes[0]}%${partes[partes.length - 1]}`).limit(50);
-      return data ?? [];
     },
     cep: async (cep) => {
       try {

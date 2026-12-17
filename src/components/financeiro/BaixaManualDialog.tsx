@@ -115,7 +115,10 @@ export default function BaixaManualDialog({
         { duration: 7000 },
       );
       if (data?.nota_fiscal?.agendada) {
-        toast.info("Nota fiscal agendada: será enviada à prefeitura em 30 minutos. Se a baixa for desfeita antes disso, a nota sai da fila.", { duration: 9000 });
+        if (data.nota_fiscal.emissao === "emitida") toast.success("Nota fiscal enviada à prefeitura agora. Ela aparece em Financeiro → Notas Fiscais.", { duration: 9000 });
+        else toast.warning(data.nota_fiscal.aviso
+          ? `A nota fiscal não saiu: ${data.nota_fiscal.aviso} Veja em Notas Fiscais → Precisam de atenção.`
+          : "A nota fiscal está sendo emitida. Acompanhe em Financeiro → Notas Fiscais.", { duration: 12000 });
       }
       qc.invalidateQueries({
         predicate: (q) => {

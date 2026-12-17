@@ -1,3 +1,4 @@
+import { emitirNotaDaBaixaAgora } from "@/lib/nfse-baixa-agora";
 import { hojeFortaleza } from "@/lib/inadimplencia";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -289,6 +290,9 @@ export default function EditarLancamentoDialog({ open, onOpenChange, lancamento 
           toast.warning(`ADVBox: ${err?.message || "erro ao sincronizar"}`);
         }
       }
+
+      // Baixa como pago: a nota fiscal (se a opção estiver ligada) é emitida na hora, sem segurar a tela.
+      void emitirNotaDaBaixaAgora(updates.status);
 
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["fin_lancamentos"] }),

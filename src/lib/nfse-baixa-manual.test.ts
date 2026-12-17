@@ -4,7 +4,7 @@ vi.mock("../../supabase/functions/_shared/asaas-client.ts", () => ({ asaasFetch:
 import { asaasFetch } from "../../supabase/functions/_shared/asaas-client.ts";
 import { emitirNota } from "../../supabase/functions/_shared/asaas-nfse";
 import {
-  JANELA_BAIXA_MANUAL_MIN, NF_STATUS_EM_ANDAMENTO, agruparPorCobranca, baixasManuaisLigadas, conferirBaixa, deveEmitirAutomatico, notaAtiva,
+  NF_STATUS_EM_ANDAMENTO, baixaDesfeitaAposEmissao, agruparPorCobranca, baixasManuaisLigadas, conferirBaixa, deveEmitirAutomatico, notaAtiva,
   podeDarBaixaComNota, podeEmitirParaCobranca, podeTentarDeNovo, precisaDeAtencao, rotuloOrigem, rotuloStatus, traduzirErroNota, traduzirEvento,
 } from "../../supabase/functions/_shared/nfse-regras";
 import { MAX_TENTATIVAS_BAIXA, processarFila, processarNota, type Deps, type NotaNaFila } from "../../supabase/functions/_shared/nfse-baixa-manual";
@@ -55,9 +55,8 @@ describe("Baixa manual — regras", () => {
     expect(podeDarBaixaComNota("viewer")).toBe(false);
     expect(podeDarBaixaComNota("none")).toBe(false);
   });
-  it("a nota espera 30 minutos e aparece como Agendada, com a origem Baixa manual", () => {
-    expect(JANELA_BAIXA_MANUAL_MIN).toBe(30);
-    expect(rotuloStatus("AGENDADA_BAIXA")).toBe("Agendada");
+  it("a nota sai na hora (sem espera): aparece como Emitindo, com a origem Baixa manual", () => {
+    expect(rotuloStatus("AGENDADA_BAIXA")).toBe("Emitindo");
     expect(NF_STATUS_EM_ANDAMENTO).toContain("AGENDADA_BAIXA");
     expect(rotuloOrigem("baixa_manual")).toBe("Baixa manual");
     expect(rotuloOrigem("automatica")).toBe("Asaas");
@@ -98,7 +97,7 @@ describe("Baixa manual — regras", () => {
   });
 });
 
-describe("Baixa manual — envio depois dos 30 minutos (Asaas simulado)", () => {
+describe("Baixa manual — emissão na hora (Asaas simulado)", () => {
   it("cobrança em aberto no Asaas: primeiro recebe em dinheiro, depois emite a nota ligada à cobrança, com o valor recebido", async () => {
     const c = cenario({ asaas: (p) => p.endsWith("/receiveInCash") ? { ok: true, status: 200, data: { status: "RECEIVED_IN_CASH" } } : { ok: true, status: 200, data: { id: "pay_1", status: "PENDING", value: 900, customer: "cus_9" } } });
     const r = await processarNota(nota({ asaas_payment_id: "pay_1" }), c.d);
@@ -142,7 +141,25 @@ describe("Baixa manual — envio depois dos 30 minutos (Asaas simulado)", () => 
     expect(c.emitir).not.toHaveBeenCalled();
     expect(c.chamadas).toHaveLength(0);
   });
-  it("baixa desfeita dentro do prazo: a nota sai da fila sem falar com o Asaas", async () => {
+  it("baixa desfeita DEPOIS da emissão: só avisa em Precisam de atenção, nunca cancela sozinha", () => {
+    const emitida = { id: "n1", status: "AUTHORIZED", asaas_payment_id: "pay_1", baixa_desfeita_em: "2026-12-18T12:00:00Z" };
+    expect(baixaDesfeitaAposEmissao(emitida)).toBe(true);
+    expect(precisaDeAtencao(agruparPorCobranca([emitida])[0])).toBe(true);
+    expect(precisaDeAtencao(agruparPorCobranca([{ ...emitida, baixa_desfeita_em: null }])[0])).toBe(false);
+    // Depois que a pessoa cancela a nota, o aviso some.
+    expect(baixaDesfeitaAposEmissao({ ...emitida, status: "CANCELED" })).toBe(false);
+    expect(baixaDesfeitaAposEmissao({ ...emitida, status: "PROCESSING_CANCELLATION" })).toBe(false);
+  });
+  it("baixa recém-recebida no Asaas: o lançamento ainda em aberto não derruba a nota; lançamento excluído, sim", async () => {
+    const pago = { ok: true, status: 200, data: { id: "pay_1", status: "RECEIVED_IN_CASH", customer: "cus_1" } };
+    const aberto = cenario({ lanc: { ...lancPago, status: "pendente" }, asaas: () => pago });
+    expect((await processarNota(nota({ asaas_payment_id: "pay_1" }), aberto.d, { confiarNoAsaas: true })).acao).toBe("emitida");
+    expect(aberto.emitir).toHaveBeenCalledTimes(1);
+    const excluido = cenario({ lanc: { ...lancPago, deleted_at: "2026-12-17T10:00:00Z" }, asaas: () => pago });
+    expect((await processarNota(nota({ asaas_payment_id: "pay_1" }), excluido.d, { confiarNoAsaas: true })).acao).toBe("removida");
+    expect(excluido.emitir).not.toHaveBeenCalled();
+  });
+  it("baixa desfeita antes de a nota sair: a nota sai da fila sem falar com o Asaas", async () => {
     const c = cenario({ lanc: { ...lancPago, status: "pendente" } });
     const r = await processarNota(nota({ asaas_payment_id: "pay_1" }), c.d);
     expect(r).toEqual({ acao: "removida", motivo: "A baixa foi desfeita antes do envio da nota." });

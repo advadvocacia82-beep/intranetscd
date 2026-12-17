@@ -8669,6 +8669,7 @@ export type Database = {
           asaas_customer_id: string | null
           asaas_invoice_id: string | null
           asaas_payment_id: string | null
+          baixa_desfeita_em: string | null
           baixa_em: string | null
           baixa_por: string | null
           cancelada_em: string | null
@@ -8714,6 +8715,7 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          baixa_desfeita_em?: string | null
           baixa_em?: string | null
           baixa_por?: string | null
           cancelada_em?: string | null
@@ -8758,6 +8760,7 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          baixa_desfeita_em?: string | null
           baixa_em?: string | null
           baixa_por?: string | null
           cancelada_em?: string | null

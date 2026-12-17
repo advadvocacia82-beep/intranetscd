@@ -15,6 +15,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch, AsaasRateLimitError } from "../_shared/asaas-client.ts";
 import { PAID_GATEWAY, DEAD_GATEWAY, registrarHistorico, mask } from "../_shared/asaas-cobranca.ts";
+import { emitirNotaDaBaixaAgora } from "../_shared/nfse-baixa-manual-deps.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,7 +147,7 @@ Deno.serve(async (req) => {
     let baixouNoAsaas = false;
     // Nota fiscal por baixa manual (se a opção estiver ligada): entra na fila ANTES de avisar o Asaas,
     // para a confirmação dele nunca gerar uma segunda nota. Erro aqui não impede a baixa.
-    let notaFiscal: { agendada: boolean; motivo?: string; enviar_apos?: string } = { agendada: false };
+    let notaFiscal: { agendada: boolean; motivo?: string; nota_id?: string; emissao?: string | null; aviso?: string | null } = { agendada: false };
     if (!jaPagaGateway) {
       try {
         const { data: ag, error: agErr } = await service.rpc("nfse_agendar_baixa_manual", {
@@ -238,6 +239,12 @@ Deno.serve(async (req) => {
         }, 500);
       }
       lancAtualizados += 1;
+    }
+
+    // 3b) Nota fiscal da baixa: emitida na hora (sem espera). Falha aqui nunca desfaz a baixa; a nota fica em "Precisam de atenção".
+    if (notaFiscal.agendada && notaFiscal.nota_id) {
+      const d = await emitirNotaDaBaixaAgora(service, notaFiscal.nota_id, { confiarNoAsaas: true });
+      notaFiscal = { ...notaFiscal, emissao: d?.acao ?? null, aviso: d && d.acao !== "emitida" ? d.motivo : null };
     }
 
     // 4) Trilha de auditoria.
