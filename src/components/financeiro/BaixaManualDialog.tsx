@@ -116,8 +116,9 @@ export default function BaixaManualDialog({
       );
       if (data?.nota_fiscal?.agendada) {
         if (data.nota_fiscal.emissao === "emitida") toast.success("Nota fiscal enviada à prefeitura agora. Ela aparece em Financeiro → Notas Fiscais.", { duration: 9000 });
+        else if (data.nota_fiscal.emissao === "adiada") toast.warning("O Asaas não respondeu agora; a nota fiscal será tentada de novo sozinha em alguns minutos. Acompanhe em Financeiro → Notas Fiscais.", { duration: 12000 });
         else toast.warning(data.nota_fiscal.aviso
-          ? `A nota fiscal não saiu: ${data.nota_fiscal.aviso} Veja em Notas Fiscais → Precisam de atenção.`
+          ? `A nota fiscal não saiu: ${data.nota_fiscal.aviso} Veja em Financeiro → Notas Fiscais.`
           : "A nota fiscal está sendo emitida. Acompanhe em Financeiro → Notas Fiscais.", { duration: 12000 });
       }
       qc.invalidateQueries({

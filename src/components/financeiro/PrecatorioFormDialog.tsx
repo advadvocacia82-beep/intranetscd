@@ -1,4 +1,5 @@
 // Formulário unificado para cadastrar/editar Precatórios, RPVs e Alvarás.
+import { emitirNotaDaBaixaAgora } from "@/lib/nfse-baixa-agora";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -172,6 +173,7 @@ export default function PrecatorioFormDialog({ open, onOpenChange, tipoDefault, 
       if (registro?.id) {
         const { error } = await supabase.from("fin_lancamentos").update(payload).eq("id", registro.id);
         if (error) throw error;
+        void emitirNotaDaBaixaAgora(payload.status); // baixa como pago: a nota (se a opção estiver ligada) sai na hora
       } else {
         payload.created_by = user?.id ?? null;
         const { error } = await supabase.from("fin_lancamentos").insert(payload);
