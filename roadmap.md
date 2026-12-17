@@ -63,4 +63,5 @@
 
 - [x] Notas por baixa manual: funções publicadas e conferência da fila a cada 5 min (`nfse-baixas-manuais-5min`) criada em 17/12/2026; opção segue desligada até a gestão ligar e testar.
 - [x] Notas Fiscais: endereço do cliente buscado no ADVBox (tela Conferir, emissão automática, histórico e "Puxar endereços do ADVBox") — pronto na prévia em 17/12/2026, testes simulados.
-- [ ] Notas Fiscais (endereço do ADVBox): publicar `asaas-invoices`, `asaas-webhook` e a tela — aguarda autorização da Sueli.
+- [x] Notas Fiscais (endereço do ADVBox): com autorização da Sueli em 17/12/2026, asaas-invoices e asaas-webhook publicadas; publicação da tela solicitada para intranetscd.lovable.app; 100 testes simulados e typecheck passaram, sem emitir notas nem alterar clientes reais durante a conferência.
+- [ ] Notas Fiscais (endereço do ADVBox): confirmar conclusão da publicação e validar gravação real de endereço no Asaas — depende de teste controlado autorizado pela Sueli.
