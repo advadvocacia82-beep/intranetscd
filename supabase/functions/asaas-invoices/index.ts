@@ -5,8 +5,9 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
-import { avisoSerieDps, notaComErroDaCobranca, variaveisDesconhecidas, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { variaveisDesconhecidas, baixasManuaisLigadas, NF_STATUS_INATIVOS, podeDarBaixaComNota, podeTentarDeNovo, traduzirErroNota, avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
 import { cancelarEnviosAutomaticos, enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
+import { processarFila, processarNota, type Deps, type NotaNaFila } from "../_shared/nfse-baixa-manual.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -54,6 +55,7 @@ const BloquearCliente = z.object({ action: z.literal("bloquear_cliente"), custom
 const Config = z.object({
   action: z.literal("salvar_config"),
   emissao_automatica: z.boolean(),
+  incluir_baixas_manuais: z.boolean().optional(),
   descricao_padrao: z.string().max(2000).nullable(),
   observacoes_padrao: z.string().max(2000).nullable(),
   municipal_service_code: z.string().max(30).nullable(),
@@ -122,7 +124,7 @@ async function validar(v: z.infer<typeof Validar>) {
   // Duplicidade: Asaas + registros locais
   const ativasAsaas = (notasAsaas.data?.data ?? []).filter((i: any) => !["CANCELED", "ERROR"].includes(i.status));
   const { data: locais } = customerId ? await sb.from("fin_notas_fiscais").select("id, status, valor, asaas_payment_id, numero")
-    .eq("asaas_customer_id", customerId).not("status", "in", "(CANCELED,ERROR,FALHA_ENVIO)") : { data: [] as any[] };
+    .eq("asaas_customer_id", customerId).not("status", "in", `(${NF_STATUS_INATIVOS.join(",")})`) : { data: [] as any[] };
   const dupPagamento = v.payment ? [...ativasAsaas.filter((i: any) => i.payment === v.payment), ...(locais ?? []).filter((n: any) => n.asaas_payment_id === v.payment)] : [];
   if (dupPagamento.length) pend.push("Já existe NFS-e ativa para esta cobrança.");
   const presa = v.payment ? notaComErroDaCobranca((notasAsaas.data?.data ?? []).filter((i: any) => i.payment === v.payment)) : null;
@@ -163,11 +165,65 @@ async function varrer() {
   return { verificadas: pend?.length ?? 0, atualizadas };
 }
 
+/* ───────────── Notas por baixa manual da intranet (fila de 30 minutos) ───────────── */
+const CAMPOS_FILA = "id, status, lancamento_id, asaas_payment_id, asaas_customer_id, customer_name, valor, descricao_servico, observacoes, municipal_service_code, municipal_service_id, municipal_service_name, impostos, baixa_por, tentativas";
+const hojeFortaleza = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
+const depsBaixa: Deps = {
+  asaas: (path, init) => asaasFetch(path, init),
+  emitir: (input, notaId, userId) => emitirNota(sb, input, "baixa_manual", userId, { notaId }) as any,
+  hoje: hojeFortaleza,
+  repo: {
+    config: async () => (await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais").eq("id", 1).maybeSingle()).data,
+    lancamento: async (id) => (await sb.from("fin_lancamentos")
+      .select("id, tipo, status, deleted_at, valor, data_pagamento, cliente_nome, cliente_advbox_id, advbox_customer_id").eq("id", id).maybeSingle()).data,
+    clienteDoLancamento: async (advboxId) => {
+      const { data: c } = await sb.from("advbox_clients").select("name, cpf, cnpj, cpf_digits, document, email, phone").eq("advbox_id", advboxId).maybeSingle();
+      return c ? { nome: c.name, documento: c.cpf_digits || c.cpf || c.cnpj || c.document, email: c.email, telefone: c.phone } : null;
+    },
+    clienteAsaasPorDocumento: async (doc) => {
+      const formatado = doc.length === 11 ? doc.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : doc.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
+      const { data } = await sb.from("asaas_customers").select("asaas_id").in("cpf_cnpj", [doc, formatado]).order("updated_at", { ascending: false }).limit(1);
+      return data?.[0]?.asaas_id ?? null;
+    },
+    mudarSeNaFila: async (id, campos) => {
+      const { data } = await sb.from("fin_notas_fiscais").update({ ...campos, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "AGENDADA_BAIXA").select("id");
+      return (data ?? []).length > 0;
+    },
+    evento: async (e) => { await registrarEvento(sb, e); },
+  },
+};
+
+/** Reserva (uma de cada vez, sem repetir) as notas cujo prazo de 30 minutos já passou e processa. */
+async function processarBaixasManuais(limite = 5) {
+  const agora = new Date();
+  const travaVelha = new Date(agora.getTime() - 10 * 60_000).toISOString();
+  const { data: cand } = await sb.from("fin_notas_fiscais").select("id").eq("status", "AGENDADA_BAIXA")
+    .lte("enviar_apos", agora.toISOString()).or(`processando_em.is.null,processando_em.lt.${travaVelha}`).order("enviar_apos").limit(limite);
+  const reservadas: NotaNaFila[] = [];
+  for (const c of cand ?? []) {
+    const { data: r } = await sb.from("fin_notas_fiscais").update({ processando_em: agora.toISOString() }).eq("id", c.id).eq("status", "AGENDADA_BAIXA")
+      .or(`processando_em.is.null,processando_em.lt.${travaVelha}`).select(CAMPOS_FILA).maybeSingle();
+    if (r) reservadas.push(r as NotaNaFila);
+  }
+  return { na_fila: reservadas.length, ...(await processarFila(reservadas, depsBaixa)) };
+}
+
+/** Chave desligada: o que estava agendado e ainda não saiu deixa a fila. */
+async function esvaziarFilaDeBaixas(userId: string) {
+  const motivo = "A emissão de nota por baixa manual foi desligada antes do envio.";
+  const { data } = await sb.from("fin_notas_fiscais").update({ status: "REMOVIDA_DA_FILA", erro: motivo, processando_em: null, updated_at: new Date().toISOString() })
+    .eq("status", "AGENDADA_BAIXA").select("id");
+  for (const n of data ?? [])
+    await registrarEvento(sb, { nota_id: n.id, tipo: "BAIXA_DESFEITA", status_anterior: "AGENDADA_BAIXA", status_novo: "REMOVIDA_DA_FILA", mensagem: motivo, user_id: userId });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     // Chamada agendada (varredura diária)
     if (req.headers.get("authorization") && authenticateCronRequest(req) === null) {
+      const corpo = await req.json().catch(() => null);
+      if (corpo?.action === "processar_baixas") return json({ ok: true, ...(await processarBaixasManuais()) });
       return json({ ok: true, ...(await varrer()) });
     }
     let ctx;
@@ -198,7 +254,7 @@ Deno.serve(async (req) => {
         const sub = podeEmitirSubstituta(antiga.status);
         if (!sub.pode) return json({ ok: false, erro: sub.motivo }, 422);
         const { data: jaSubstituida } = await sb.from("fin_notas_fiscais").select("id, status").eq("substitui_nota_id", substitui_nota_id);
-        if ((jaSubstituida ?? []).some((x: any) => !["CANCELED", "ERROR", "FALHA_ENVIO"].includes(x.status)))
+        if ((jaSubstituida ?? []).some((x: any) => !NF_STATUS_INATIVOS.includes(x.status)))
           return json({ ok: false, erro: "Esta nota já tem uma nota substituta." }, 422);
       }
       const r = await emitirNota(sb, input, "manual", ctx.userId);
@@ -244,12 +300,48 @@ Deno.serve(async (req) => {
       const p = Config.safeParse(raw);
       if (!p.success) return json({ error: p.error.issues.map((i) => i.message).join("; ") }, 400);
       const { action: _a, ...cfg } = p.data;
+      const { data: antes } = await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais").eq("id", 1).maybeSingle();
+      // A segunda chave só vale com a principal ligada; tela antiga (sem o campo) não muda o que está gravado.
+      cfg.incluir_baixas_manuais = cfg.emissao_automatica && (cfg.incluir_baixas_manuais ?? !!antes?.incluir_baixas_manuais);
       if (cfg.emissao_automatica && (!cfg.descricao_padrao?.trim() || (!cfg.municipal_service_code && !cfg.municipal_service_id)))
         return json({ error: "Para ligar a emissão automática informe a descrição e o código do serviço." }, 400);
       const { error } = await sb.from("fin_notas_config").update({ ...cfg, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", 1);
       if (error) return json({ error: error.message }, 500);
-      await registrarEvento(sb, { tipo: "CONFIG_ALTERADA", detalhes: { emissao_automatica: cfg.emissao_automatica }, user_id: ctx.userId });
+      if (baixasManuaisLigadas(antes) && !baixasManuaisLigadas(cfg)) await esvaziarFilaDeBaixas(ctx.userId);
+      await registrarEvento(sb, { tipo: "CONFIG_ALTERADA", detalhes: { emissao_automatica: cfg.emissao_automatica, incluir_baixas_manuais: cfg.incluir_baixas_manuais }, user_id: ctx.userId });
       return json({ ok: true });
+    }
+    if (action === "tentar_novamente") {
+      // Nota de baixa manual que falhou: operador ou gestor financeiro tenta de novo (o prazo de 30 min já passou).
+      if (!podeDarBaixaComNota(role)) return json({ error: "Só operador ou gestor financeiro pode tentar de novo." }, 403);
+      const p = z.object({ nota_id: z.string().uuid() }).safeParse(raw);
+      if (!p.success) return json({ error: "Nota inválida" }, 400);
+      const { data: n } = await sb.from("fin_notas_fiscais").select(`${CAMPOS_FILA}, origem, asaas_invoice_id`).eq("id", p.data.nota_id).maybeSingle();
+      if (!n || !podeTentarDeNovo(n)) return json({ ok: false, error: "Só notas de baixa manual com falha podem ser tentadas de novo." }, 422);
+      if (n.status === "ERROR") {
+        // A prefeitura recusou: reenvia a MESMA nota (nunca cria outra).
+        if (!n.asaas_invoice_id) return json({ ok: false, error: "Nota ainda não registrada no Asaas." }, 422);
+        const r = await asaasFetch(`/invoices/${n.asaas_invoice_id}/authorize`, { method: "POST", body: "{}" });
+        if (!r.ok) {
+          const msg = traduzirErroNota(JSON.stringify(r.data?.errors ?? r.data));
+          await registrarEvento(sb, { nota_id: n.id, asaas_invoice_id: n.asaas_invoice_id, tipo: "REENVIO_RECUSADO", mensagem: msg, user_id: ctx.userId });
+          return json({ ok: false, error: msg }, 422);
+        }
+        const ap = await aplicarInvoice(sb, r.data, "REENVIO_SOLICITADO", null, ctx.userId);
+        return json({ ok: true, status: ap.status });
+      }
+      // Falha antes de chegar à prefeitura: volta para a fila (o índice único impede segunda nota) e processa na hora.
+      const agora = new Date().toISOString();
+      const { data: volta, error } = await sb.from("fin_notas_fiscais")
+        .update({ status: "AGENDADA_BAIXA", erro: null, tentativas: 0, enviar_apos: agora, processando_em: agora, updated_at: agora })
+        .eq("id", n.id).eq("status", "FALHA_ENVIO").select(CAMPOS_FILA).maybeSingle();
+      if (error?.code === "23505") return json({ ok: false, error: "Já existe outra nota fiscal para este recebimento." }, 409);
+      if (error) return json({ error: error.message }, 500);
+      if (!volta) return json({ ok: false, error: "Esta nota já está sendo processada." }, 409);
+      await registrarEvento(sb, { nota_id: n.id, tipo: "NOVA_TENTATIVA", status_anterior: "FALHA_ENVIO", status_novo: "AGENDADA_BAIXA", user_id: ctx.userId });
+      const d = await processarNota(volta as NotaNaFila, depsBaixa);
+      const ok = d.acao === "emitida";
+      return json(ok ? { ok: true, resultado: d.acao } : { ok: false, resultado: d.acao, error: d.motivo }, ok ? 200 : 422);
     }
     if (action === "salvar_agente") {
       if (!podeConfigurarAgente(role)) return json({ error: "Só o gestor financeiro liga, desliga ou altera o agente de envio." }, 403);

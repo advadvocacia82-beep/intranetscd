@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Ban, Copy, Download, FileCode2, FileText, Printer, RefreshCw, Replace, Send } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Copy, RotateCw, Download, FileCode2, FileText, Printer, RefreshCw, Replace, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,13 +11,13 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { classificarCobrancaAsaas } from "@/lib/inadimplencia";
 import {
-  filtrarHistorico, mensagemDoEvento, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
+  filtrarHistorico, mensagemDoEvento, podeTentarDeNovo, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
 } from "../../../../supabase/functions/_shared/nfse-regras";
 import { ROTULO_IMPOSTO, Selo, StatusBadge, chamar, dataDaNota, fmtBRL, fmtDH, fmtData, hojeISO, invalidarNotas, sbAny } from "./comum";
 
 export interface AcoesNota {
   imprimir: (n: any) => void; baixar: (n: any) => void; enviar: (n: any) => void;
-  cancelar: (n: any, modo: "cancelar" | "substituir") => void; substituta: (n: any) => void; abrir: (n: any) => void;
+  cancelar: (n: any, modo: "cancelar" | "substituir") => void; substituta: (n: any) => void; abrir: (n: any) => void; tentar: (n: any) => void;
 }
 const CLASSE_COBRANCA: Record<string, string> = { paga: "Paga", atrasada: "Atrasada", pendente: "Em aberto", morta: "Cancelada ou estornada" };
 
@@ -93,6 +93,7 @@ export default function DetalheNota({ nota, nome, todas, podeEditar, podeGerir, 
             <StatusBadge s={nota.status} />
             {!nota.asaas_payment_id && <Selo cor="cinza">Avulsa</Selo>}
             {nota.origem === "automatica" && <Selo cor="cinza">Emitida automaticamente</Selo>}
+            {nota.origem === "baixa_manual" && <Selo cor="cinza">Baixa manual</Selo>}
           </div>
           <SheetDescription className="sr-only">Detalhes da nota fiscal</SheetDescription>
           <p className="text-3xl font-bold text-foreground">{fmtBRL(nota.valor)}</p>
@@ -109,7 +110,7 @@ export default function DetalheNota({ nota, nome, todas, podeEditar, podeGerir, 
         </div>
         <div className="flex flex-wrap gap-2">
           {podeEditar && nota.asaas_invoice_id && <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => acao("consultar")}><RefreshCw className="h-4 w-4 mr-1" />Atualizar status</Button>}
-          {podeGerir && nota.asaas_invoice_id && (nota.status === "SCHEDULED" || nota.status === "ERROR") &&
+          {podeGerir && nota.asaas_invoice_id && (nota.status === "SCHEDULED" || nota.status === "ERROR") && !podeTentarDeNovo(nota) &&
             <Button size="sm" disabled={ocupado} onClick={() => acao("emitir_agora")}><FileText className="h-4 w-4 mr-1" />{nota.status === "ERROR" ? "Reenviar à prefeitura" : "Emitir agora"}</Button>}
           {podeGerir && nota.asaas_invoice_id && cancelavel && <>
             <Button size="sm" variant="destructive" onClick={() => acoes.cancelar(nota, "cancelar")}><Ban className="h-4 w-4 mr-1" />Cancelar nota</Button>
@@ -118,6 +119,15 @@ export default function DetalheNota({ nota, nome, todas, podeEditar, podeGerir, 
           {podeEditar && substituivel && <Button size="sm" onClick={() => acoes.substituta(nota)}><Replace className="h-4 w-4 mr-1" />Emitir a nota substituta</Button>}
         </div>
 
+        {nota.origem === "baixa_manual" && nota.baixa_em && (
+          <p className="flex items-start gap-1.5 rounded-2xl border p-3 text-sm">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <span>Baixa manual dada em {fmtDH(nota.baixa_em)}.{nota.status === "AGENDADA_BAIXA" && nota.enviar_apos ? ` A nota será enviada à prefeitura a partir de ${fmtDH(nota.enviar_apos)}; se a baixa for desfeita antes disso, ela sai da fila.` : ""}</span>
+          </p>
+        )}
+        {podeEditar && podeTentarDeNovo(nota) && (
+          <Button size="sm" onClick={() => acoes.tentar(nota)}><RotateCw className="h-4 w-4 mr-1" />Tentar de novo</Button>
+        )}
         {(nota.erro || orientacao) && (
           <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-sm space-y-1">
             <p className="flex items-center gap-1.5 font-semibold text-destructive"><AlertTriangle className="h-4 w-4" />{rotuloStatus(nota.status)}</p>

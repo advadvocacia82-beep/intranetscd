@@ -71,7 +71,6 @@ const SNAP: Record<string, Snap> = {
   "src/lib/parcelas.ts": 1,
   "src/lib/unified-transacoes.ts": 1,
   "src/lib/whatsapp-signature.ts": 1,
-  "src/pages/comercial/CrmPipelinePage.tsx": 1,
   "src/pages/ia/CadastrosSemanais.tsx": 1
  },
  "HOJE_NEW_DATE": {

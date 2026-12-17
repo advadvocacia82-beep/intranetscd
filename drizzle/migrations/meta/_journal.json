@@ -341,8 +341,15 @@
     {
       "idx": 48,
       "version": "7",
-      "when": 1797386570782,
-      "tag": "0048_nfse_notas_antigas",
+      "when": 1797540157892,
+      "tag": "0048_nfse_baixa_manual",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797540217892,
+      "tag": "0049_nfse_notas_antigas",
       "breakpoints": true
     }
   ]

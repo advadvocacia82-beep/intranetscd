@@ -144,12 +144,31 @@ Deno.serve(async (req) => {
     let statusDepois = statusAntes;
     let respAsaas: any = p;
     let baixouNoAsaas = false;
+    // Nota fiscal por baixa manual (se a opção estiver ligada): entra na fila ANTES de avisar o Asaas,
+    // para a confirmação dele nunca gerar uma segunda nota. Erro aqui não impede a baixa.
+    let notaFiscal: { agendada: boolean; motivo?: string; enviar_apos?: string } = { agendada: false };
+    if (!jaPagaGateway) {
+      try {
+        const { data: ag, error: agErr } = await service.rpc("nfse_agendar_baixa_manual", {
+          p_lancamento_id: lista[0]?.id ?? null, p_payment_id: asaasId, p_user_id: userId, p_valor: valorCobranca, p_previa: true,
+        });
+        if (agErr) console.error("[asaas-baixa-manual] nota não agendada", agErr.message);
+        else if (ag) notaFiscal = ag as typeof notaFiscal;
+      } catch (e) {
+        console.error("[asaas-baixa-manual] nota não agendada", String(e));
+      }
+    }
     if (!jaPagaGateway) {
       const rec = await asaasFetch(`/payments/${encodeURIComponent(asaasId)}/receiveInCash`, {
         method: "POST",
         body: JSON.stringify({ paymentDate: dataPagamento, value: valorCobranca, notifyCustomer: false }),
       });
       if (!rec.ok) {
+        if (notaFiscal.agendada) {
+          await service.rpc("nfse_remover_da_fila", {
+            p_lancamento_id: null, p_payment_id: asaasId, p_user_id: userId, p_motivo: "A baixa não foi aceita pelo Asaas.",
+          });
+        }
         const msg = rec.data?.errors?.[0]?.description || "Falha ao marcar como recebida no Asaas";
         console.error("[asaas-baixa-manual] receiveInCash falhou", mask(asaasId), rec.status);
         return json({ error: msg, detail: rec.data }, 400);
@@ -237,6 +256,7 @@ Deno.serve(async (req) => {
       ja_estava_paga_no_asaas: jaPagaGateway,
       lancamentos_atualizados: lancAtualizados,
       status: statusDepois,
+      nota_fiscal: notaFiscal,
     });
   } catch (e) {
     if (e instanceof AsaasRateLimitError) return json({ error: e.message }, 429);

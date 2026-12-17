@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { aguardandoLiberacao, type GrupoNotas } from "../../../../supabase/functions/_shared/nfse-regras";
+import { aguardandoLiberacao, podeTentarDeNovo, rotuloOrigem, type GrupoNotas } from "../../../../supabase/functions/_shared/nfse-regras";
 import { EnvioInfo, Selo, StatusBadge, dataDaNota, fmtBRL, fmtData } from "./comum";
 import type { AcoesNota } from "./DetalheNota";
 
@@ -44,6 +44,7 @@ function Acoes({ n, podeEditar, podeGerir, acoes, substituida }: { n: any; podeE
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Mais ações"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => acoes.abrir(n)}>Ver detalhes</DropdownMenuItem>
+          {podeEditar && podeTentarDeNovo(n) && <DropdownMenuItem onSelect={() => acoes.tentar(n)}>Tentar de novo</DropdownMenuItem>}
           {podeEditar && <DropdownMenuItem disabled={!n.asaas_invoice_id} onSelect={() => acoes.atualizar(n)}>Atualizar status</DropdownMenuItem>}
           {podeEditar && <DropdownMenuItem disabled={!ok} onSelect={() => acoes.enviar(n)}>{n.envio_status === "enviada" ? "Reenviar ao cliente" : "Enviar ao cliente"}</DropdownMenuItem>}
           {podeGerir && aguardandoLiberacao(n) && <DropdownMenuItem onSelect={() => acoes.liberar(n)}>Liberar envio</DropdownMenuItem>}
@@ -93,7 +94,7 @@ export default function ListaNotas(p: Props) {
                 <p className="text-base font-bold">{fmtBRL(n.valor)}</p>
               </div>
               <p className="text-sm font-medium"><Cliente n={n} /></p>
-              <p className="text-xs text-muted-foreground">{n.numero ? `Nº ${n.numero}` : "Sem número"} · {fmtData(dataDaNota(n))}</p>
+              <p className="text-xs text-muted-foreground">{n.numero ? `Nº ${n.numero}` : "Sem número"} · {fmtData(dataDaNota(n))} · Origem: {rotuloOrigem(n.origem)}</p>
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs"><EnvioInfo nota={n} /></div>
                 <Acoes n={n} podeEditar={p.podeEditar} podeGerir={p.podeGerir} acoes={acoes} substituida={substituidas.has(n.id)} />
@@ -123,7 +124,7 @@ export default function ListaNotas(p: Props) {
         <TableHeader><TableRow>
           <TableHead className="w-10"><Checkbox aria-label="Selecionar todas" checked={todasMarcadas} onCheckedChange={p.alternarTodas} /></TableHead>
           <TableHead className="w-[150px]">Status</TableHead><TableHead className="w-[72px]">Nº da nota</TableHead><TableHead className="w-[96px]">Data</TableHead>
-          <TableHead>Cliente</TableHead><TableHead className="w-[120px] text-right">Valor</TableHead><TableHead className="w-[150px]">Envio</TableHead>
+          <TableHead>Cliente</TableHead><TableHead className="w-[110px]">Origem</TableHead><TableHead className="w-[120px] text-right">Valor</TableHead><TableHead className="w-[150px]">Envio</TableHead>
           <TableHead className="w-[160px] text-right">Ações</TableHead>
         </TableRow></TableHeader>
         <TableBody>
@@ -137,6 +138,7 @@ export default function ListaNotas(p: Props) {
                   <TableCell>{n.numero ?? "—"}</TableCell>
                   <TableCell className="whitespace-nowrap">{fmtData(dataDaNota(n))}</TableCell>
                   <TableCell className="whitespace-normal"><Cliente n={n} /></TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{rotuloOrigem(n.origem)}</TableCell>
                   <TableCell className="whitespace-nowrap text-right font-medium">{fmtBRL(n.valor)}</TableCell>
                   <TableCell><EnvioInfo nota={n} /></TableCell>
                   <TableCell><Acoes n={n} podeEditar={p.podeEditar} podeGerir={p.podeGerir} acoes={acoes} substituida={substituidas.has(n.id)} /></TableCell>
@@ -144,7 +146,7 @@ export default function ListaNotas(p: Props) {
                 {(g.falhas.length > 0 || g.anteriores.length > 0) && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell />
-                    <TableCell colSpan={7} className="py-1.5">
+                    <TableCell colSpan={8} className="py-1.5">
                       <button type="button" aria-expanded={aberto(g)} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => p.alternarGrupo(g.chave)}>
                         {aberto(g) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}{rotuloTentativas(g)}
                       </button>
@@ -158,6 +160,7 @@ export default function ListaNotas(p: Props) {
                     <TableCell>{t.numero ?? "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{fmtData(dataDaNota(t))}</TableCell>
                     <TableCell className="whitespace-normal break-words text-xs">{t.erro ? String(t.erro).slice(0, 160) : "Tentativa anterior"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs">{rotuloOrigem(t.origem)}</TableCell>
                     <TableCell className="whitespace-nowrap text-right">{fmtBRL(t.valor)}</TableCell>
                     <TableCell /><TableCell />
                   </TableRow>
