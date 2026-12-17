@@ -164,7 +164,9 @@ export const AVISO_BAIXA_DESFEITA = "A baixa deste recebimento foi desfeita depo
 /** Precisa de atenção: erro/falha SEM nota válida depois na mesma cobrança, cancelamento negado, sem telefone, envio que falhou ou baixa desfeita depois da emissão. */
 export function precisaDeAtencao<T extends NotaResumo>(g: GrupoNotas<T>): boolean {
   const p = g.principal;
-  return NF_STATUS_ATENCAO.includes(p.status) || p.envio_status === "sem_telefone" || p.envio_status === "falhou" || baixaDesfeitaAposEmissao(p);
+  if (NF_STATUS_ATENCAO.includes(p.status) || baixaDesfeitaAposEmissao(p)) return true;
+  // Problema de envio só importa enquanto a nota vale: nota cancelada não é enviada nem cobra atenção.
+  return p.status === "AUTHORIZED" && (p.envio_status === "sem_telefone" || p.envio_status === "falhou");
 }
 export function paraImprimir(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && !!n.na_fila_impressao && !n.impressa_em; }
 export function aguardandoLiberacao(n: NotaResumo): boolean { return n.status === "AUTHORIZED" && n.envio_status === "aguardando_liberacao"; }
@@ -306,6 +308,12 @@ export function saudacaoSegura(texto: string | null | undefined): string | null 
   return t;
 }
 
+/** Variáveis escritas no modelo que não existem (a tela e o servidor recusam salvar o modelo com elas). */
+export function variaveisDesconhecidas(modelo: string | null | undefined): string[] {
+  const achadas = String(modelo ?? "").match(/\{[^{}\n]*\}/g) ?? [];
+  return [...new Set(achadas.filter((v) => !VARIAVEIS_MENSAGEM.includes(v)))];
+}
+
 /** Monta o texto com os dados do banco. A saudação da IA (se válida) troca apenas a primeira frase. */
 export function montarMensagem(modelo: string | null | undefined, d: DadosMensagem, opc: { saudacaoIA?: string | null; substituiNumero?: string | null } = {}): string {
   const primeiro = String(d.nome ?? "").trim() || "cliente";
@@ -320,6 +328,8 @@ export function montarMensagem(modelo: string | null | undefined, d: DadosMensag
     ["{nome}", primeiro], ["{numero_nota}", String(d.numero ?? "").trim() || "—"], ["{valor_extenso}", valorPorExtenso(d.valor)],
     ["{valor}", moedaBR(d.valor)], ["{data}", dataBR(d.data)], ["{descricao}", String(d.descricao ?? "").trim()],
   ] as [string, string][]) txt = troca(txt, de, para);
+  // Variável que não existe (ex.: "{desconto}") nunca vai crua ao cliente: é removida.
+  txt = txt.replace(/\{[^{}\n]*\}/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +([,.!;:])/g, "$1").trim();
   if (opc.substituiNumero) txt += `\n\nEsta nota substitui a NFS-e nº ${opc.substituiNumero}, que foi cancelada.`;
   return txt;
 }
@@ -352,8 +362,11 @@ export function decidirEnvio(e: EntradaEnvio): { acao: AcaoEnvio; motivo: string
 export function normalizarTelefone(raw: string | null | undefined): string | null {
   let p = String(raw ?? "").replace(/\D/g, "");
   if (!p) return null;
-  if (!p.startsWith("55") || p.length <= 11) p = "55" + p;
-  return p.length === 12 || p.length === 13 ? p : null;
+  if (p.startsWith("55") && p.length >= 12) p = p.slice(2);
+  p = p.replace(/^0+/, ""); // "085 3222-1234" → DDD 85 (o zero de discagem não faz parte do número)
+  if (p.length !== 10 && p.length !== 11) return null;
+  if (Number(p.slice(0, 2)) < 11) return null; // não existe DDD abaixo de 11
+  return "55" + p;
 }
 
 const FUSO_FORTALEZA_MS = 3 * 3600_000; // UTC-3, sem horário de verão

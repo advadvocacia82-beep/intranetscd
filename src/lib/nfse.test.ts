@@ -417,3 +417,34 @@ describe("NFS-e — prepararEnvio (servidor simulado)", () => {
     expect(t.whatsapp_send_queue[0].caption).toContain("Esta nota substitui a NFS-e nº 79, que foi cancelada.");
   });
 });
+
+describe("NFS-e — ajustes na mensagem, no telefone e na atenção", () => {
+  it("variável que não existe nunca vai crua ao cliente e é apontada antes de salvar", async () => {
+    const { montarMensagem, variaveisDesconhecidas } = await import("../../supabase/functions/_shared/nfse-regras");
+    const d = { nome: "Maria", numero: "80", valor: 1500, data: "2026-12-15", descricao: "Honorários" };
+    expect(montarMensagem("Olá, {nome}! Nota {numero_nota} {desconto}. Veja {link} aqui.", d as any)).toBe("Olá, Maria! Nota 80. Veja aqui.");
+    expect(variaveisDesconhecidas("Olá, {nome}! {desconto} {link} {desconto} {valor}")).toEqual(["{desconto}", "{link}"]);
+    expect(variaveisDesconhecidas("Olá, {nome}! Nota {numero_nota} de {valor} ({valor_extenso}) em {data}: {descricao}")).toEqual([]);
+    expect(variaveisDesconhecidas(null)).toEqual([]);
+  });
+  it("telefone: tira o zero de discagem, exige DDD válido e 8 ou 9 dígitos", async () => {
+    const { normalizarTelefone } = await import("../../supabase/functions/_shared/nfse-regras");
+    expect(normalizarTelefone("085 3222-1234")).toBe("558532221234");
+    expect(normalizarTelefone("(85) 99999-1234")).toBe("5585999991234");
+    expect(normalizarTelefone("5585999991234")).toBe("5585999991234");
+    expect(normalizarTelefone("+55 (85) 3222-1234")).toBe("558532221234");
+    expect(normalizarTelefone("(55) 99999-1234")).toBe("5555999991234"); // DDD 55 (RS) não é confundido com o DDI
+    expect(normalizarTelefone("99999-1234")).toBeNull();
+    expect(normalizarTelefone("(10) 99999-1234")).toBeNull(); // não existe DDD 10
+    expect(normalizarTelefone("")).toBeNull();
+  });
+  it("nota cancelada com envio que falhou não entra em 'Precisam de atenção'", async () => {
+    const { precisaDeAtencao } = await import("../../supabase/functions/_shared/nfse-regras");
+    const g = (principal: any) => ({ chave: "x", principal: { id: "a", ...principal }, falhas: [], anteriores: [] }) as any;
+    expect(precisaDeAtencao(g({ status: "CANCELED", envio_status: "falhou" }))).toBe(false);
+    expect(precisaDeAtencao(g({ status: "PROCESSING_CANCELLATION", envio_status: "sem_telefone" }))).toBe(false);
+    expect(precisaDeAtencao(g({ status: "AUTHORIZED", envio_status: "falhou" }))).toBe(true);
+    expect(precisaDeAtencao(g({ status: "AUTHORIZED", envio_status: "sem_telefone" }))).toBe(true);
+    expect(precisaDeAtencao(g({ status: "ERROR", envio_status: null }))).toBe(true);
+  });
+});

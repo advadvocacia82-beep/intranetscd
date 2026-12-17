@@ -351,6 +351,13 @@
       "when": 1797545195041,
       "tag": "0049_nfse_emissao_imediata",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797545255041,
+      "tag": "0050_nfse_notas_antigas",
+      "breakpoints": true
     }
   ]
 }

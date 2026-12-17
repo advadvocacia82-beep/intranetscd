@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { MENSAGEM_PADRAO_NFSE, VARIAVEIS_MENSAGEM, montarMensagem } from "../../../../supabase/functions/_shared/nfse-regras";
+import { MENSAGEM_PADRAO_NFSE, VARIAVEIS_MENSAGEM, montarMensagem, variaveisDesconhecidas } from "../../../../supabase/functions/_shared/nfse-regras";
 import { chamar, fmtDH, hojeISO } from "./comum";
 
 export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) {
@@ -28,6 +28,7 @@ export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAltera
     envio_ia_personalizar: !!cfg?.envio_ia_personalizar,
   };
   const set = (k: string, v: any) => setEdit({ ...a, [k]: v });
+  const desconhecidas = variaveisDesconhecidas(a.envio_mensagem_modelo);
   // Emissão automática ligada: o envio ao cliente vale como ligado e automático, sem aprovação.
   const forcado = !!cfg?.emissao_automatica;
   const previa = montarMensagem(a.envio_mensagem_modelo, { nome: "Maria", numero: "80", valor: 1500, data: hojeISO(), descricao: cfg?.descricao_padrao ?? "Honorários advocatícios" });
@@ -88,6 +89,9 @@ export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAltera
                   className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted disabled:opacity-50">{v}</button>
               ))}
             </div>
+            {desconhecidas.length > 0 && (
+              <p role="alert" className="mt-1.5 text-xs text-destructive">Variável desconhecida: {desconhecidas.join(", ")}. Use só as variáveis acima — o texto entre chaves não seria preenchido.</p>
+            )}
           </div>
           <div>
             <Label>Prévia (exemplo)</Label>
@@ -97,7 +101,7 @@ export default function AgenteEnvio({ cfg, podeAlterar }: { cfg: any; podeAltera
         {linha("envio_ia_personalizar", "Personalizar a saudação com IA (Claude)", "A IA escreve só a saudação. Número, valor, datas e dados da nota vêm sempre do banco; se a IA falhar, vale a mensagem padrão.")}
         {linha("impressao_automatica", "Colocar cada nota autorizada na fila \"Para imprimir\"", "O navegador não imprime sem um clique: as notas ficam prontas e você usa \"Imprimir todas\" na lista.")}
         <p className="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">Impressão direta numa impressora do escritório (PrintNode): preparada, mas desligada e sem credenciais.</p>
-        {podeAlterar && <Button onClick={salvar} disabled={salvando || !edit}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar agente</Button>}
+        {podeAlterar && <Button onClick={salvar} disabled={salvando || !edit || desconhecidas.length > 0}>{salvando && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar agente</Button>}
       </CardContent>
     </Card>
   );
