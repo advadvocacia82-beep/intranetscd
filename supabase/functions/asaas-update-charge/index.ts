@@ -36,7 +36,8 @@ async function asaasFetch(path: string, init: RequestInit = {}) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
-  try { await requireApprovedUser(req); }
+  let userId: string;
+  try { userId = (await requireApprovedUser(req)).userId; }
   catch (resp) { if (resp instanceof Response) return resp; throw resp; }
 
   if (!ASAAS_API_KEY) return json({ error: "ASAAS_API_KEY não configurada" }, 500);
@@ -101,11 +102,28 @@ Deno.serve(async (req) => {
       if (!pv || pv < 1) {
         return json({ error: "Valor inválido para baixa manual (mínimo R$ 1,00).", detail: { value: pv } }, 400);
       }
+      // Nota fiscal por baixa manual (se a opção estiver ligada): entra na fila ANTES de avisar o Asaas,
+      // para a confirmação dele nunca gerar uma segunda nota. Erro aqui não impede a baixa.
+      const nfDb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+      let notaAgendada = false;
+      try {
+        const { data: lancNf } = await nfDb.from("fin_lancamentos").select("id").eq("asaas_charge_id", asaas_id).is("deleted_at", null).limit(1);
+        const { data: ag } = await nfDb.rpc("nfse_agendar_baixa_manual", {
+          p_lancamento_id: lancNf?.[0]?.id ?? null, p_payment_id: asaas_id, p_user_id: userId, p_valor: pv, p_previa: true,
+        });
+        notaAgendada = (ag as any)?.agendada === true;
+      } catch (e) {
+        console.error("[asaas-update-charge] nota não agendada", String(e));
+      }
       const rec = await asaasFetch(`/payments/${asaas_id}/receiveInCash`, {
         method: "POST",
         body: JSON.stringify({ paymentDate: pd, value: pv, notifyCustomer: false }),
       });
       if (!rec.ok) {
+        // Só desfaz o que ESTA chamada agendou (a nota agendada pela própria baixa do lançamento continua valendo).
+        if (notaAgendada) {
+          await nfDb.rpc("nfse_remover_da_fila", { p_lancamento_id: null, p_payment_id: asaas_id, p_user_id: userId, p_motivo: "A baixa não foi aceita pelo Asaas." });
+        }
         console.error("[asaas-update-charge] receiveInCash failed", rec);
         const msg = rec.data?.errors?.[0]?.description || "Falha ao marcar como recebida no Asaas";
         return json({ error: msg, detail: rec.data }, 400);

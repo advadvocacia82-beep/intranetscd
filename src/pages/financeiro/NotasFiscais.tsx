@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
-  NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
+  JANELA_BAIXA_MANUAL_MIN, NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
   precisaDeAtencao, rotuloEnvio, rotuloStatus, serieDpsValida, type GrupoNotas,
 } from "../../../supabase/functions/_shared/nfse-regras";
 import { IMPOSTOS_ZERO, ImpostosForm, chamar, dataDaNota, fmtBRL, hojeISO, invalidarNotas, sbAny } from "./notas-fiscais/comum";
@@ -53,7 +53,7 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
   const [salvando, setSalvando] = useState(false);
 
   const [auto, setAuto] = useState<any>(null);
-  const a = auto ?? { emissao_automatica: !!cfg?.emissao_automatica, descricao_padrao: cfg?.descricao_padrao ?? "", observacoes_padrao: cfg?.observacoes_padrao ?? "",
+  const a = auto ?? { emissao_automatica: !!cfg?.emissao_automatica, incluir_baixas_manuais: !!cfg?.emissao_automatica && !!cfg?.incluir_baixas_manuais, descricao_padrao: cfg?.descricao_padrao ?? "", observacoes_padrao: cfg?.observacoes_padrao ?? "",
     municipal_service_code: cfg?.municipal_service_code ?? "", municipal_service_id: cfg?.municipal_service_id ?? "", municipal_service_name: cfg?.municipal_service_name ?? "",
     impostos: { ...IMPOSTOS_ZERO, ...(cfg?.impostos ?? {}) } };
   const setA = (k: string, v: any) => setAuto({ ...a, [k]: v });
@@ -193,8 +193,19 @@ function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) 
       <Card className="rounded-2xl">
         <CardHeader><CardTitle className="text-base">Modelo padrão e emissão automática</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center gap-2"><Switch disabled={!podeAlterar} checked={a.emissao_automatica} onCheckedChange={(c) => setA("emissao_automatica", c)} />
-            <Label>Emitir nota automaticamente quando o pagamento for confirmado</Label></div>
+          <div className="flex items-center gap-2"><Switch id="nf-auto" disabled={!podeAlterar} checked={a.emissao_automatica}
+            onCheckedChange={(c) => setAuto({ ...a, emissao_automatica: c, incluir_baixas_manuais: c ? a.incluir_baixas_manuais : false })} />
+            <Label htmlFor="nf-auto">Emitir nota automaticamente quando o pagamento for confirmado</Label></div>
+          <div className="ml-6 space-y-1 border-l pl-4">
+            <div className="flex items-center gap-2"><Switch id="nf-baixas" disabled={!podeAlterar || !a.emissao_automatica} checked={a.emissao_automatica && a.incluir_baixas_manuais}
+              onCheckedChange={(c) => setA("incluir_baixas_manuais", c)} />
+              <Label htmlFor="nf-baixas" className={cn(!a.emissao_automatica && "text-muted-foreground")}>Incluir baixas manuais da intranet (pagamento em outro banco)</Label></div>
+            <p className="text-xs text-muted-foreground">
+              {a.emissao_automatica
+                ? `Vale para pagamento recebido fora do Asaas (outro banco, Pix direto na conta, dinheiro) com baixa dada aqui por operador ou gestor financeiro. A nota é enviada à prefeitura ${JANELA_BAIXA_MANUAL_MIN} minutos depois da baixa; se a baixa for desfeita nesse prazo, a nota sai da fila.`
+                : "Disponível só com a emissão automática ligada."}
+            </p>
+          </div>
           <div><Label>Descrição padrão do serviço</Label><Textarea disabled={!podeAlterar} rows={3} value={a.descricao_padrao} onChange={(e) => setA("descricao_padrao", e.target.value)} /></div>
           <div><Label>Observações padrão</Label><Textarea disabled={!podeAlterar} rows={2} value={a.observacoes_padrao} onChange={(e) => setA("observacoes_padrao", e.target.value)} /></div>
           {servicos.length > 0 && (
@@ -362,7 +373,16 @@ export default function NotasFiscais() {
       toast.success(`Status: ${rotuloStatus(r.status)}`); invalidarNotas(qc, n.id);
     } catch (e: any) { toast.error(e.message); }
   };
+  const tentar = async (n: any) => {
+    setOcupado("tentar");
+    const t = toast.loading("Tentando emitir a nota de novo…");
+    try {
+      const r = await chamar("asaas-invoices", { action: "tentar_novamente", nota_id: n.id });
+      toast.success(r?.status ? `Nota reenviada. Status: ${rotuloStatus(r.status)}` : "Nota enviada à prefeitura.", { id: t });
+    } catch (e: any) { toast.error(e.message, { id: t, duration: 9000 }); } finally { invalidarNotas(qc, n.id); setOcupado(null); }
+  };
   const acoes: AcoesLista = {
+    tentar: (n) => void tentar(n),
     imprimir: (n) => void imprimir([n]), baixar: (n) => void baixar([n], "nota.zip"), enviar: (n) => setEnviar(n),
     cancelar: (n, modo) => setCancelar({ nota: n, modo }), substituta: (n) => { setDetalheId(null); setEmitir({ substitui: n }); },
     abrir: (n) => setDetalheId(n.id), atualizar: (n) => void atualizar(n), liberar: (n) => void liberar([n]),
@@ -419,7 +439,7 @@ export default function NotasFiscais() {
             <div className="relative min-w-[200px] flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input className="pl-8" placeholder="Cliente, número ou serviço" aria-label="Buscar notas" value={f("q")} onChange={(e) => definir({ q: e.target.value })} /></div>
             <Select value={f("status")} onValueChange={(v) => definir({ status: v })}><SelectTrigger className="w-44" aria-label="Status"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(NF_STATUS_ROTULOS).map(([k, r]) => <SelectItem key={k} value={k}>{r}</SelectItem>)}</SelectContent></Select>
+              <SelectContent><SelectItem value="__all__">Todos os status</SelectItem>{Object.entries(NF_STATUS_ROTULOS).map(([k, r]) => <SelectItem key={k} value={k}>{k === "AGENDADA_BAIXA" ? "Agendada (baixa manual)" : r}</SelectItem>)}</SelectContent></Select>
             <Select value={f("envio")} onValueChange={(v) => definir({ envio: v })}><SelectTrigger className="w-48" aria-label="Situação do envio"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="__all__">Qualquer envio</SelectItem>
                 {["aguardando_liberacao", "na_fila", "enviada", "falhou", "sem_telefone"].map((k) => <SelectItem key={k} value={k}>{rotuloEnvio(k)}</SelectItem>)}</SelectContent></Select>

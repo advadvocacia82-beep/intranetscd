@@ -277,6 +277,18 @@ Deno.serve(async (req) => {
           }
         }
 
+        // Baixa em dinheiro desfeita no Asaas: a nota de baixa manual que ainda estava na fila sai dela.
+        if (eventType === "PAYMENT_RECEIVED_IN_CASH_UNDONE" || MORTOS.includes(newStatus)) {
+          try {
+            await supabase.rpc("nfse_remover_da_fila", {
+              p_lancamento_id: null, p_payment_id: asaasPaymentId, p_user_id: null,
+              p_motivo: MORTOS.includes(newStatus) ? "A cobrança foi cancelada ou estornada no Asaas antes do envio da nota." : "A baixa foi desfeita no Asaas antes do envio da nota.",
+            });
+          } catch (e) {
+            console.error("[asaas-webhook] nfse fila error", e);
+          }
+        }
+
         // Emissão automática de NFS-e (desligada por padrão; nunca bloqueia a baixa)
         if (PAGOS.includes(newStatus) && antes?.status !== newStatus) {
           try {

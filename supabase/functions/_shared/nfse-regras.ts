@@ -1,8 +1,10 @@
 // Regras puras do módulo NFS-e (sem dependências: testadas no Vitest).
 
 /** Status em que a nota ainda "ocupa" a cobrança (não pode emitir outra). */
-export const NF_STATUS_INATIVOS = ["CANCELED", "ERROR", "FALHA_ENVIO"];
-export const NF_STATUS_EM_ANDAMENTO = ["PENDENTE_ENVIO", "SCHEDULED", "SYNCHRONIZED", "PROCESSING_CANCELLATION"];
+/** "REMOVIDA_DA_FILA": nota de baixa manual que saiu da fila antes do envio (baixa desfeita). Mesma lista do índice único do banco. */
+export const NF_STATUS_INATIVOS = ["CANCELED", "ERROR", "FALHA_ENVIO", "REMOVIDA_DA_FILA"];
+/** Em andamento na tela. A varredura do servidor NÃO usa esta lista: "AGENDADA_BAIXA" ainda não foi ao Asaas e não pode ser conferida lá. */
+export const NF_STATUS_EM_ANDAMENTO = ["AGENDADA_BAIXA", "PENDENTE_ENVIO", "SCHEDULED", "SYNCHRONIZED", "PROCESSING_CANCELLATION"];
 export const PAGAMENTO_PAGO = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
 
 export function notaAtiva(status: string | null | undefined): boolean {
@@ -59,6 +61,7 @@ export function erroDeNotaJaVinculada(msg: string | null | undefined): boolean {
 
 export interface ConfigAuto {
   emissao_automatica: boolean;
+  incluir_baixas_manuais?: boolean | null;
   descricao_padrao: string | null;
   municipal_service_code: string | null;
   municipal_service_id: string | null;
@@ -102,6 +105,8 @@ export type EnvioStatus = (typeof ENVIO_STATUS)[number];
 export type CorStatus = "verde" | "amarelo" | "cinza" | "vermelho";
 const STATUS_INFO: Record<string, { rotulo: string; cor: CorStatus }> = {
   AUTHORIZED: { rotulo: "Autorizada", cor: "verde" },
+  AGENDADA_BAIXA: { rotulo: "Agendada", cor: "amarelo" },
+  REMOVIDA_DA_FILA: { rotulo: "Saiu da fila", cor: "cinza" },
   PENDENTE_ENVIO: { rotulo: "Enviando", cor: "amarelo" },
   SCHEDULED: { rotulo: "Agendada", cor: "amarelo" },
   SYNCHRONIZED: { rotulo: "Na prefeitura", cor: "amarelo" },
@@ -190,6 +195,9 @@ const EVENTOS_PT: Record<string, string> = {
   ENVIO_LIBERADO: "Envio liberado", ENVIO_CLIENTE_CANCELADO: "Envio ao cliente cancelado", ENVIO_SEM_TELEFONE: "Cliente sem telefone válido",
   ENVIO_AGUARDANDO_LIBERACAO: "Aguardando liberação do envio", IMPRESSA: "Impressa", CLIENTE_ENVIO_BLOQUEADO: "Envio automático bloqueado para o cliente",
   CLIENTE_ENVIO_LIBERADO: "Envio automático liberado para o cliente",
+  BAIXA_MANUAL_REGISTRADA: "Baixa manual registrada", BAIXA_DESFEITA: "Saiu da fila de emissão",
+  BAIXA_RECEBIDA_NO_ASAAS: "Cobrança marcada como recebida em dinheiro no Asaas", CLIENTE_CRIADO_NO_ASAAS: "Cliente cadastrado no Asaas",
+  NOVA_TENTATIVA: "Nova tentativa pedida", EMISSAO_NAO_CONCLUIDA: "Emissão não concluída",
 };
 export function traduzirEvento(tipo: string | null | undefined): string {
   const t = String(tipo ?? "");
@@ -218,6 +226,7 @@ export function filtrarHistorico<T extends { tipo: string; status_anterior?: str
 
 /** Orientação em linguagem simples para a nota com problema. */
 export function orientacaoDoErro(status: string): string | null {
+  if (status === "REMOVIDA_DA_FILA") return "Esta nota saiu da fila e não foi enviada à prefeitura.";
   if (status === "FALHA_ENVIO") return "A nota não chegou ao Asaas, então nada foi emitido. Confira os dados e emita novamente.";
   if (status === "ERROR") return "A prefeitura recusou esta nota. Corrija o que ela aponta abaixo e use \"Reenviar à prefeitura\".";
   if (status === "CANCELLATION_DENIED") return "Fale com a contabilidade; pode ser necessário fazer a substituição direto no Portal Nacional da NFS-e";
@@ -360,4 +369,47 @@ export function caminhoDoPdf(numero: string | null | undefined, cliente: string 
   const [ano, mes] = /^\d{4}-\d{2}/.test(d) ? [d.slice(0, 4), d.slice(5, 7)] : ["sem_data", "00"];
   // o início do id evita que duas notas sem número (ou de homônimos) caiam no mesmo arquivo
   return `${ano}/${mes}/${nomeArquivoNota(numero, cliente).replace(/\.pdf$/, "")}_${id.slice(0, 8)}.pdf`;
+}
+
+/* ═════════════ Nota por baixa manual da intranet (pagamento fora do Asaas) ═════════════ */
+
+/** Minutos entre a baixa manual e o envio da nota à prefeitura (o banco usa o mesmo prazo ao agendar). */
+export const JANELA_BAIXA_MANUAL_MIN = 30;
+export const LANCAMENTO_PAGO = ["pago", "recebido"];
+/** Cobrança cancelada, estornada ou em contestação no Asaas: não gera nota. */
+export const PAGAMENTO_SEM_NOTA = ["DELETED", "REFUNDED", "REFUND_REQUESTED", "REFUND_IN_PROGRESS", "CHARGEBACK", "CHARGEBACK_REQUESTED", "CHARGEBACK_DISPUTE", "AWAITING_CHARGEBACK_REVERSAL", "REPROVED", "CANCELED", "CANCELLED"];
+
+/** Só operador ou gestor financeiro dá baixa que gera nota. */
+export const podeDarBaixaComNota = (papel: string) => papel === "operator" || papel === "manager";
+/** A segunda chave só vale com a principal ligada. */
+export function baixasManuaisLigadas(cfg: { emissao_automatica?: boolean | null; incluir_baixas_manuais?: boolean | null } | null | undefined): boolean {
+  return !!cfg?.emissao_automatica && !!cfg?.incluir_baixas_manuais;
+}
+export function rotuloOrigem(origem: string | null | undefined): "Baixa manual" | "Asaas" {
+  return origem === "baixa_manual" ? "Baixa manual" : "Asaas";
+}
+/** "Tentar de novo" vale para nota de baixa manual que falhou no Asaas ou foi recusada pela prefeitura. */
+export function podeTentarDeNovo(n: { origem?: string | null; status?: string | null }): boolean {
+  return n.origem === "baixa_manual" && (n.status === "FALHA_ENVIO" || n.status === "ERROR");
+}
+
+export interface LancamentoDaBaixa { tipo?: string | null; status?: string | null; deleted_at?: string | null }
+/** Conferência feita na hora do envio: a baixa ainda vale? Cancelado, estornado ou reaberto não gera nota. */
+export function conferirBaixa(l: LancamentoDaBaixa | null | undefined): { ok: boolean; motivo: string } {
+  if (!l || l.deleted_at) return { ok: false, motivo: "O lançamento foi excluído antes do envio da nota." };
+  if (l.tipo !== "receita") return { ok: false, motivo: "O lançamento deixou de ser um recebimento." };
+  if (!LANCAMENTO_PAGO.includes(String(l.status))) return { ok: false, motivo: "A baixa foi desfeita antes do envio da nota." };
+  return { ok: true, motivo: "ok" };
+}
+
+/** Mensagens técnicas viram texto em português; as recusas do Asaas/prefeitura já vêm em português e são mantidas. */
+export function traduzirErroNota(msg: string | null | undefined): string {
+  const m = (mensagemDoEvento(msg) ?? "").trim();
+  if (!m) return "O Asaas não informou o motivo. Tente de novo em alguns minutos.";
+  if (/failed to fetch|fetch failed|network|timed? ?out|ECONN|socket|aborted|sending request/i.test(m)) return "O Asaas não respondeu. Tente de novo em alguns minutos.";
+  if (/429|rate.?limit|too many requests|limite tempor/i.test(m)) return "O Asaas está limitando as consultas neste momento. Tente de novo em alguns minutos.";
+  if (/unauthorized|invalid.?access.?token|access_token|\b401\b/i.test(m)) return "O Asaas recusou o acesso da intranet. Avise o administrador.";
+  if (/not.?found|\b404\b/i.test(m)) return "O registro não foi encontrado no Asaas.";
+  if (/internal server error|\b50\d\b|bad gateway|service unavailable/i.test(m)) return "O Asaas está fora do ar neste momento. Tente de novo em alguns minutos.";
+  return m;
 }

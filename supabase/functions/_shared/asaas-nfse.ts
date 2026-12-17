@@ -158,9 +158,14 @@ async function reenviarNotaComErro(sb: any, presa: any, input: EmissaoInput, use
 }
 
 /** Emite nota com proteção contra duplicidade. Nunca reenvia sem antes consultar o Asaas. */
-export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" | "automatica", userId: string | null) {
+/**
+ * `opts.notaId`: nota de baixa manual que já está na fila ("AGENDADA_BAIXA"). Em vez de criar outro
+ * registro, a emissão assume essa mesma linha (uma única vez); o resto do caminho é idêntico.
+ */
+export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" | "automatica" | "baixa_manual", userId: string | null, opts: { notaId?: string | null } = {}) {
   if (input.payment) {
-    const { data: existentes } = await sb.from("fin_notas_fiscais").select("id, status").eq("asaas_payment_id", input.payment);
+    const { data: todas } = await sb.from("fin_notas_fiscais").select("id, status").eq("asaas_payment_id", input.payment);
+    const existentes = (todas ?? []).filter((n: any) => n.id !== opts.notaId);
     if (!podeEmitirParaCobranca(existentes ?? [])) {
       return { ok: false, duplicada: true, erro: "Esta cobrança já possui nota fiscal ativa." };
     }
@@ -181,13 +186,19 @@ export async function emitirNota(sb: any, input: EmissaoInput, origem: "manual" 
   }
 
   // 1) Registro pendente antes de chamar o Asaas (o índice único bloqueia corrida).
-  const { data: nota, error: insErr } = await sb.from("fin_notas_fiscais").insert({
+  const campos = {
     asaas_payment_id: input.payment ?? null, asaas_customer_id: input.customer ?? null, customer_name: input.customer_name ?? null,
     origem, status: "PENDENTE_ENVIO", valor: input.valor, data_efetiva: input.data_efetiva, descricao_servico: input.descricao,
     observacoes: input.observacoes ?? null, municipal_service_code: input.municipal_service_code || null,
     municipal_service_id: input.municipal_service_id || null, municipal_service_name: input.municipal_service_name || null,
-    impostos: input.impostos, criado_por: userId,
-  }).select("id").single();
+    impostos: input.impostos,
+  };
+  const { data: nota, error: insErr } = opts.notaId
+    // Nota que estava na fila: só quem a encontrar ainda "AGENDADA_BAIXA" segue (nunca dois envios da mesma nota).
+    ? await sb.from("fin_notas_fiscais").update({ ...campos, processando_em: null, updated_at: new Date().toISOString() })
+      .eq("id", opts.notaId).eq("status", "AGENDADA_BAIXA").select("id").maybeSingle()
+    : await sb.from("fin_notas_fiscais").insert({ ...campos, criado_por: userId }).select("id").single();
+  if (!insErr && !nota) return { ok: false, ja_processada: true, erro: "Esta nota já saiu da fila ou já foi enviada." };
   if (insErr) {
     if (insErr.code === "23505") return { ok: false, duplicada: true, erro: "Esta cobrança já possui nota fiscal ativa." };
     throw new Error(insErr.message);

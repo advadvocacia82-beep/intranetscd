@@ -56,3 +56,7 @@
 - [x] Pix nas cobranças: botão "Gerar Pix" (lançamentos, Transações, Boletos & Cobranças, Inadimplência, Visão por Cliente), janela com QR/Copia e Cola/impressão/WhatsApp, função nova asaas-pix-cobranca (só leitura), QR também para boleto na criação, forma "Boleto + Pix"; migração 20261215140000 aplicada; 27 testes novos + guardas OK, sem chamadas reais
 - [x] Pix nas cobranças: com autorização da Sueli em 16/12, publicadas asaas-pix-cobranca (nova), asaas-create-charge, asaas-validar-cobranca e whatsapp-queue-worker; publicação da tela solicitada; 22 testes simulados e typecheck passaram, sem geração nem envio real
 - [ ] Pix nas cobranças: confirmar implantação da tela e testar com cobrança real e número controlado — depende da validação da Sueli
+
+- [x] Notas por baixa manual: opção nova (desligada), fila "Agendada" de 30 min, origem na lista, quem deu a baixa no histórico, "Tentar de novo"; alteração de banco 20261217100000 aplicada; 24 testes simulados + guardas OK; banco conferido em operação desfeita; tela conferida sem salvar
+- [ ] Notas por baixa manual: publicar asaas-invoices, asaas-webhook, asaas-baixa-manual, asaas-update-charge e a tela, e criar o agendamento de 5 min (288 execuções/dia) — aguarda autorização da Sueli; sem isso a opção não aparece no site e nada é enviado
+- [ ] Teste antigo do Portal do Cliente (PortalProcessoDetalhes, "documentos.map") falha — fora deste pedido, não alterado

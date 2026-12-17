@@ -337,6 +337,13 @@
       "when": 1797366108444,
       "tag": "0047_asaas_pix_cobranca",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797540157892,
+      "tag": "0048_nfse_baixa_manual",
+      "breakpoints": true
     }
   ]
 }

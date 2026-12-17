@@ -8607,6 +8607,7 @@ export type Database = {
           id: number
           impostos: NonNullable<Json>
           impressao_automatica: boolean
+          incluir_baixas_manuais: boolean
           municipal_service_code: string | null
           municipal_service_id: string | null
           municipal_service_name: string | null
@@ -8630,6 +8631,7 @@ export type Database = {
           id?: number
           impostos?: NonNullable<Json>
           impressao_automatica?: boolean
+          incluir_baixas_manuais?: boolean
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
@@ -8652,6 +8654,7 @@ export type Database = {
           id?: number
           impostos?: NonNullable<Json>
           impressao_automatica?: boolean
+          incluir_baixas_manuais?: boolean
           municipal_service_code?: string | null
           municipal_service_id?: string | null
           municipal_service_name?: string | null
@@ -8666,6 +8669,8 @@ export type Database = {
           asaas_customer_id: string | null
           asaas_invoice_id: string | null
           asaas_payment_id: string | null
+          baixa_em: string | null
+          baixa_por: string | null
           cancelada_em: string | null
           codigo_verificacao: string | null
           created_at: string
@@ -8674,6 +8679,7 @@ export type Database = {
           data_efetiva: string | null
           descricao_servico: string | null
           enviada_em: string | null
+          enviar_apos: string | null
           envio_erro: string | null
           envio_mensagem: string | null
           envio_status: string | null
@@ -8682,6 +8688,7 @@ export type Database = {
           id: string
           impostos: Json | null
           impressa_em: string | null
+          lancamento_id: string | null
           liberada_por: string | null
           motivo_cancelamento: string | null
           municipal_service_code: string | null
@@ -8694,8 +8701,10 @@ export type Database = {
           payload: Json | null
           pdf_storage_path: string | null
           pdf_url: string | null
+          processando_em: string | null
           status: string
           substitui_nota_id: string | null
+          tentativas: number
           updated_at: string
           valor: number
           xml_url: string | null
@@ -8705,6 +8714,8 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          baixa_em?: string | null
+          baixa_por?: string | null
           cancelada_em?: string | null
           codigo_verificacao?: string | null
           created_at?: string
@@ -8713,6 +8724,7 @@ export type Database = {
           data_efetiva?: string | null
           descricao_servico?: string | null
           enviada_em?: string | null
+          enviar_apos?: string | null
           envio_erro?: string | null
           envio_mensagem?: string | null
           envio_status?: string | null
@@ -8721,6 +8733,7 @@ export type Database = {
           id?: string
           impostos?: Json | null
           impressa_em?: string | null
+          lancamento_id?: string | null
           liberada_por?: string | null
           motivo_cancelamento?: string | null
           municipal_service_code?: string | null
@@ -8733,8 +8746,10 @@ export type Database = {
           payload?: Json | null
           pdf_storage_path?: string | null
           pdf_url?: string | null
+          processando_em?: string | null
           status?: string
           substitui_nota_id?: string | null
+          tentativas?: number
           updated_at?: string
           valor: number
           xml_url?: string | null
@@ -8743,6 +8758,8 @@ export type Database = {
           asaas_customer_id?: string | null
           asaas_invoice_id?: string | null
           asaas_payment_id?: string | null
+          baixa_em?: string | null
+          baixa_por?: string | null
           cancelada_em?: string | null
           codigo_verificacao?: string | null
           created_at?: string
@@ -8751,6 +8768,7 @@ export type Database = {
           data_efetiva?: string | null
           descricao_servico?: string | null
           enviada_em?: string | null
+          enviar_apos?: string | null
           envio_erro?: string | null
           envio_mensagem?: string | null
           envio_status?: string | null
@@ -8759,6 +8777,7 @@ export type Database = {
           id?: string
           impostos?: Json | null
           impressa_em?: string | null
+          lancamento_id?: string | null
           liberada_por?: string | null
           motivo_cancelamento?: string | null
           municipal_service_code?: string | null
@@ -8771,8 +8790,10 @@ export type Database = {
           payload?: Json | null
           pdf_storage_path?: string | null
           pdf_url?: string | null
+          processando_em?: string | null
           status?: string
           substitui_nota_id?: string | null
+          tentativas?: number
           updated_at?: string
           valor?: number
           xml_url?: string | null
@@ -20917,6 +20938,25 @@ export type Database = {
           deleted_rows: number
           merged_groups: number
         }[]
+      }
+      nfse_agendar_baixa_manual: {
+        Args: {
+          p_lancamento_id: string
+          p_payment_id: string
+          p_previa?: boolean
+          p_user_id: string
+          p_valor?: number
+        }
+        Returns: Json
+      }
+      nfse_remover_da_fila: {
+        Args: {
+          p_lancamento_id: string
+          p_motivo: string
+          p_payment_id: string
+          p_user_id: string
+        }
+        Returns: number
       }
       notify_whatsapp_note_mentions: {
         Args: {

@@ -114,6 +114,9 @@ export default function BaixaManualDialog({
           : "Baixa registrada: o boleto foi encerrado no Asaas e a parcela foi marcada como recebida.",
         { duration: 7000 },
       );
+      if (data?.nota_fiscal?.agendada) {
+        toast.info("Nota fiscal agendada: será enviada à prefeitura em 30 minutos. Se a baixa for desfeita antes disso, a nota sai da fila.", { duration: 9000 });
+      }
       qc.invalidateQueries({
         predicate: (q) => {
           const k = String(q.queryKey?.[0] ?? "");
