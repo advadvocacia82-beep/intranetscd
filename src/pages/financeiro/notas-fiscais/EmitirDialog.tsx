@@ -13,6 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { cn } from "@/lib/utils";
 import { ASAAS_PAGOS } from "@/lib/inadimplencia";
 import { notaAtiva, podeEmitirSubstituta } from "../../../../supabase/functions/_shared/nfse-regras";
+import { EnderecoPendente } from "./EnderecoCliente";
 import { AliquotasForm, IMPOSTOS_ZERO, NbsSelect, Selo, chamar, fmtBRL, fmtData, hojeISO, invalidarNotas, num, sbAny, type Impostos } from "./comum";
 
 const PASSOS = ["Escolher", "Conferir", "Confirmar e emitir"];
@@ -130,6 +131,9 @@ export default function EmitirDialog({ open, onClose, cfg, notas, substitui }: {
     ? [sel.customer_name ?? "Cliente", fmtBRL(sel.value), sel.due_date ? `venc. ${fmtData(sel.due_date)}` : null].filter(Boolean).join(" · ")
     : [sel.name ?? "Cliente", sel.cpf_cnpj].filter(Boolean).join(" · "));
   const t = validacao?.tomador;
+  // Pendências de endereço viram o quadro "buscar no ADVBox"; as demais continuam na caixa vermelha.
+  const pendEndereco: string[] = validacao?.pendencias_endereco ?? [];
+  const outrasPendencias: string[] = (validacao?.pendencias ?? []).filter((x: string) => !pendEndereco.includes(x));
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -231,7 +235,8 @@ export default function EmitirDialog({ open, onClose, cfg, notas, substitui }: {
                   <p>{[t.endereco, t.numero, t.bairro, t.cidade, t.uf, t.cep].filter(Boolean).join(", ") || "Endereço não cadastrado"}</p></div>}
                 <div><p className="text-xs text-muted-foreground">Valor e serviço</p><p>{fmtBRL(num(valor))} · {codigo || "—"} {nomeServ}</p></div>
                 {validacao.conta && <p className="text-muted-foreground">Emissor no Asaas: {validacao.conta.razao ?? "—"} · {validacao.conta.cidade ?? "—"}/{validacao.conta.uf ?? "—"}</p>}
-                {validacao.pendencias?.length > 0 && <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-2.5"><p className="font-medium text-destructive">Pendências que impedem a emissão:</p><ul className="list-disc pl-5">{validacao.pendencias.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
+                {pendEndereco.length > 0 && validacao.customer && <EnderecoPendente customer={validacao.customer} onSalvo={validar} />}
+                {outrasPendencias.length > 0 && <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-2.5"><p className="font-medium text-destructive">Pendências que impedem a emissão:</p><ul className="list-disc pl-5">{outrasPendencias.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
                 {validacao.avisos?.length > 0 && <div className="rounded-lg border border-warning/40 bg-warning/10 p-2.5"><p className="font-medium">Avisos:</p><ul className="list-disc pl-5">{validacao.avisos.map((x: string) => <li key={x}>{x}</li>)}</ul></div>}
                 {validacao.ok && !validacao.avisos?.length && <p className="flex items-center gap-1.5 text-success"><Check className="h-4 w-4" />Tudo certo para emitir.</p>}
                 <p className="text-muted-foreground">Notas ativas desta cliente no Asaas: {validacao.notas_existentes?.asaas?.length ?? 0}</p>

@@ -60,3 +60,7 @@
 - [x] Notas por baixa manual: opção nova (desligada), fila "Agendada" de 30 min, origem na lista, quem deu a baixa no histórico, "Tentar de novo"; alteração de banco 20261217100000 aplicada; 24 testes simulados + guardas OK; banco conferido em operação desfeita; tela conferida sem salvar
 - [ ] Notas por baixa manual: publicar asaas-invoices, asaas-webhook, asaas-baixa-manual, asaas-update-charge e a tela, e criar o agendamento de 5 min (288 execuções/dia) — aguarda autorização da Sueli; sem isso a opção não aparece no site e nada é enviado
 - [ ] Teste antigo do Portal do Cliente (PortalProcessoDetalhes, "documentos.map") falha — fora deste pedido, não alterado
+
+- [x] Notas por baixa manual: funções publicadas e conferência da fila a cada 5 min (`nfse-baixas-manuais-5min`) criada em 17/12/2026; opção segue desligada até a gestão ligar e testar.
+- [x] Notas Fiscais: endereço do cliente buscado no ADVBox (tela Conferir, emissão automática, histórico e "Puxar endereços do ADVBox") — pronto na prévia em 17/12/2026, testes simulados.
+- [ ] Notas Fiscais (endereço do ADVBox): publicar `asaas-invoices`, `asaas-webhook` e a tela — aguarda autorização da Sueli.
