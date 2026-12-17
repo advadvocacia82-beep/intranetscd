@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { aguardandoLiberacao, podeTentarDeNovo, rotuloOrigem, type GrupoNotas } from "../../../../supabase/functions/_shared/nfse-regras";
+import { aguardandoLiberacao, pendenciaDeEndereco, podeTentarDeNovo, rotuloOrigem, type GrupoNotas } from "../../../../supabase/functions/_shared/nfse-regras";
 import { EnvioInfo, Selo, StatusBadge, dataDaNota, fmtBRL, fmtData } from "./comum";
 import type { AcoesNota } from "./DetalheNota";
 
@@ -44,6 +44,7 @@ function Acoes({ n, podeEditar, podeGerir, acoes, substituida }: { n: any; podeE
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Mais ações"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => acoes.abrir(n)}>Ver detalhes</DropdownMenuItem>
+          {podeEditar && pendenciaDeEndereco(n) && (n.asaas_customer_id ?? n.payload?.customer) && <DropdownMenuItem onSelect={() => acoes.endereco(n)}>Completar endereço</DropdownMenuItem>}
           {podeEditar && podeTentarDeNovo(n) && <DropdownMenuItem onSelect={() => acoes.tentar(n)}>Tentar de novo</DropdownMenuItem>}
           {podeEditar && <DropdownMenuItem disabled={!n.asaas_invoice_id} onSelect={() => acoes.atualizar(n)}>Atualizar status</DropdownMenuItem>}
           {podeEditar && <DropdownMenuItem disabled={!ok} onSelect={() => acoes.enviar(n)}>{n.envio_status === "enviada" ? "Reenviar ao cliente" : "Enviar ao cliente"}</DropdownMenuItem>}

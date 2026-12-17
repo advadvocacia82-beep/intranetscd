@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, Loader2, Plus, Printer, RefreshCw, Search, Send, Settings2, X } from "lucide-react";
+import { Download, FileText, Loader2, MapPin, Plus, Printer, RefreshCw, Search, Send, Settings2, X } from "lucide-react";
 import { toast } from "sonner";
 import ModulePage from "@/components/layout/ModulePage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useFinancialAccess } from "@/hooks/useFinancialAccess";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
+  podeTentarDeNovo,
   JANELA_BAIXA_MANUAL_MIN, NF_STATUS_EM_ANDAMENTO, NF_STATUS_ROTULOS, agruparPorCobranca, aguardandoLiberacao, avisoSerieDps, nomeDoCliente, paraImprimir,
   precisaDeAtencao, rotuloEnvio, rotuloStatus, serieDpsValida, type GrupoNotas,
 } from "../../../supabase/functions/_shared/nfse-regras";
@@ -32,6 +33,8 @@ import DetalheNota from "./notas-fiscais/DetalheNota";
 import EmitirDialog from "./notas-fiscais/EmitirDialog";
 import ListaNotas, { type AcoesLista } from "./notas-fiscais/ListaNotas";
 import { CancelarDialog, EnviarDialog } from "./notas-fiscais/Dialogos";
+import { CompletarEnderecoDialog } from "./notas-fiscais/EnderecoCliente";
+import EnderecosLoteDialog from "./notas-fiscais/EnderecosLoteDialog";
 
 /* ───────────── Configuração ───────────── */
 function Configuracao({ cfg, podeAlterar }: { cfg: any; podeAlterar: boolean }) {
@@ -265,6 +268,8 @@ export default function NotasFiscais() {
   const [detalheId, setDetalheId] = useState<string | null>(null);
   const [cancelar, setCancelar] = useState<{ nota: any; modo: "cancelar" | "substituir" } | null>(null);
   const [enviar, setEnviar] = useState<any>(null);
+  const [enderecoDe, setEnderecoDe] = useState<any>(null);
+  const [enderecosLote, setEnderecosLote] = useState(false);
   const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -382,7 +387,7 @@ export default function NotasFiscais() {
     } catch (e: any) { toast.error(e.message, { id: t, duration: 9000 }); } finally { invalidarNotas(qc, n.id); setOcupado(null); }
   };
   const acoes: AcoesLista = {
-    tentar: (n) => void tentar(n),
+    tentar: (n) => void tentar(n), endereco: (n) => setEnderecoDe(n),
     imprimir: (n) => void imprimir([n]), baixar: (n) => void baixar([n], "nota.zip"), enviar: (n) => setEnviar(n),
     cancelar: (n, modo) => setCancelar({ nota: n, modo }), substituta: (n) => { setDetalheId(null); setEmitir({ substitui: n }); },
     abrir: (n) => setDetalheId(n.id), atualizar: (n) => void atualizar(n), liberar: (n) => void liberar([n]),
@@ -456,6 +461,7 @@ export default function NotasFiscais() {
             <Button variant="outline" size="sm" disabled={!!ocupado} onClick={() => void baixar(filtrados.map((g) => g.principal), `NFSe_${rotuloPeriodo}.zip`)}>
               <Download className="h-4 w-4 mr-1" />Baixar notas do período
             </Button>
+            {podeGerir && <Button variant="outline" size="sm" onClick={() => setEnderecosLote(true)}><MapPin className="h-4 w-4 mr-1" />Puxar endereços do ADVBox</Button>}
           </div>
 
           {selecionadas.size > 0 && (
@@ -483,6 +489,13 @@ export default function NotasFiscais() {
           const { nota, modo } = cancelar; setCancelar(null);
           if (modo === "substituir" && status !== "CANCELLATION_DENIED") { setDetalheId(null); setEmitir({ substitui: { ...nota, status, customer_name: nomeDe(nota) } }); }
         }} />}
+      {enderecoDe && <CompletarEnderecoDialog customer={enderecoDe.asaas_customer_id ?? enderecoDe.payload?.customer} notaId={enderecoDe.id} nome={nomeDe(enderecoDe)}
+        onClose={() => setEnderecoDe(null)}
+        onSalvo={() => {
+          const n = enderecoDe; setEnderecoDe(null); invalidarNotas(qc, n.id);
+          if (podeTentarDeNovo(n)) toast.success("Endereço completo. Agora tente emitir a nota de novo.", { duration: 15000, action: { label: "Tentar de novo", onClick: () => void tentar(n) } });
+        }} />}
+      {enderecosLote && <EnderecosLoteDialog onClose={() => setEnderecosLote(false)} />}
       {enviar && <EnviarDialog nota={enviar} nome={nomeDe(enviar)} cfg={cfg} onClose={() => setEnviar(null)} />}
     </ModulePage>
   );

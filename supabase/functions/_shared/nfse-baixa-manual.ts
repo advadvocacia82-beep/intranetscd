@@ -37,6 +37,8 @@ export interface Deps {
     evento(e: { nota_id: string; tipo: string; status_anterior?: string | null; status_novo?: string | null; mensagem?: string | null; detalhes?: unknown; user_id?: string | null }): Promise<void>;
   };
   hoje(): string; // YYYY-MM-DD em Fortaleza
+  /** Endereço do cliente no Asaas: completa com o ADVBox quando dá; senão devolve o aviso. Opcional (sem ele, nada muda). */
+  endereco?(customer: string, nota: NotaNaFila): Promise<{ ok: true } | { ok: false; motivo: string }>;
 }
 export type Desfecho = { acao: "emitida" | "removida" | "falhou" | "adiada" | "ignorada"; motivo: string };
 
@@ -77,8 +79,8 @@ export async function processarNota(nota: NotaNaFila, d: Deps): Promise<Desfecho
       await d.repo.evento({ nota_id: nota.id, tipo: "BAIXA_DESFEITA", status_anterior: "AGENDADA_BAIXA", status_novo: "REMOVIDA_DA_FILA", mensagem: motivo });
     return { acao: "removida", motivo };
   };
-  const falhar = async (motivo: string): Promise<Desfecho> => {
-    if (await d.repo.mudarSeNaFila(nota.id, { status: "FALHA_ENVIO", erro: motivo, processando_em: null }))
+  const falhar = async (motivo: string, extra: Record<string, unknown> = {}): Promise<Desfecho> => {
+    if (await d.repo.mudarSeNaFila(nota.id, { status: "FALHA_ENVIO", erro: motivo, processando_em: null, ...extra }))
       await d.repo.evento({ nota_id: nota.id, tipo: "EMISSAO_NAO_CONCLUIDA", status_anterior: "AGENDADA_BAIXA", status_novo: "FALHA_ENVIO", mensagem: motivo });
     return { acao: "falhou", motivo };
   };
@@ -125,6 +127,14 @@ export async function processarNota(nota: NotaNaFila, d: Deps): Promise<Desfecho
     }
   } catch (e) {
     return adiar((e as Error).message);
+  }
+
+  // Cliente sem endereço no Asaas: busca no ADVBox. Sem dados seguros, a nota vai para "Precisam de atenção".
+  if (customer && d.endereco) {
+    let e: { ok: true } | { ok: false; motivo: string } = { ok: true };
+    try { e = await d.endereco(customer, nota); }
+    catch (err) { console.error("[nfse baixa manual] endereço:", (err as Error).message); } // Asaas sem resposta: segue como antes
+    if (e.ok === false) return falhar(e.motivo, { asaas_customer_id: customer });
   }
 
   let r: ResultadoEmissao;

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Ban, Clock, Copy, RotateCw, Download, FileCode2, FileText, Printer, RefreshCw, Replace, Send } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Copy, RotateCw, Download, FileCode2, FileText, Printer, RefreshCw, Replace, Send, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,13 +11,13 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { classificarCobrancaAsaas } from "@/lib/inadimplencia";
 import {
-  filtrarHistorico, mensagemDoEvento, podeTentarDeNovo, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
+  filtrarHistorico, mensagemDoEvento, pendenciaDeEndereco, podeTentarDeNovo, orientacaoDoErro, rotuloEnvio, rotuloStatus, traduzirEvento,
 } from "../../../../supabase/functions/_shared/nfse-regras";
 import { ROTULO_IMPOSTO, Selo, StatusBadge, chamar, dataDaNota, fmtBRL, fmtDH, fmtData, hojeISO, invalidarNotas, sbAny } from "./comum";
 
 export interface AcoesNota {
   imprimir: (n: any) => void; baixar: (n: any) => void; enviar: (n: any) => void;
-  cancelar: (n: any, modo: "cancelar" | "substituir") => void; substituta: (n: any) => void; abrir: (n: any) => void; tentar: (n: any) => void;
+  cancelar: (n: any, modo: "cancelar" | "substituir") => void; substituta: (n: any) => void; abrir: (n: any) => void; tentar: (n: any) => void; endereco: (n: any) => void;
 }
 const CLASSE_COBRANCA: Record<string, string> = { paga: "Paga", atrasada: "Atrasada", pendente: "Em aberto", morta: "Cancelada ou estornada" };
 
@@ -125,8 +125,11 @@ export default function DetalheNota({ nota, nome, todas, podeEditar, podeGerir, 
             <span>Baixa manual dada em {fmtDH(nota.baixa_em)}.{nota.status === "AGENDADA_BAIXA" && nota.enviar_apos ? ` A nota será enviada à prefeitura a partir de ${fmtDH(nota.enviar_apos)}; se a baixa for desfeita antes disso, ela sai da fila.` : ""}</span>
           </p>
         )}
-        {podeEditar && podeTentarDeNovo(nota) && (
-          <Button size="sm" onClick={() => acoes.tentar(nota)}><RotateCw className="h-4 w-4 mr-1" />Tentar de novo</Button>
+        {podeEditar && (pendenciaDeEndereco(nota) || podeTentarDeNovo(nota)) && (
+          <div className="flex flex-wrap gap-2">
+            {pendenciaDeEndereco(nota) && clienteId && <Button size="sm" variant="outline" onClick={() => acoes.endereco(nota)}><MapPin className="h-4 w-4 mr-1" />Completar endereço</Button>}
+            {podeTentarDeNovo(nota) && <Button size="sm" onClick={() => acoes.tentar(nota)}><RotateCw className="h-4 w-4 mr-1" />Tentar de novo</Button>}
+          </div>
         )}
         {(nota.erro || orientacao) && (
           <div className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-sm space-y-1">

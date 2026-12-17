@@ -1,4 +1,5 @@
 // Regras puras do módulo NFS-e (sem dependências: testadas no Vitest).
+import { ehErroDeEndereco } from "./nfse-endereco-regras.ts";
 
 /** Status em que a nota ainda "ocupa" a cobrança (não pode emitir outra). */
 /** "REMOVIDA_DA_FILA": nota de baixa manual que saiu da fila antes do envio (baixa desfeita). Mesma lista do índice único do banco. */
@@ -197,6 +198,8 @@ const EVENTOS_PT: Record<string, string> = {
   CLIENTE_ENVIO_LIBERADO: "Envio automático liberado para o cliente",
   BAIXA_MANUAL_REGISTRADA: "Baixa manual registrada", BAIXA_DESFEITA: "Saiu da fila de emissão",
   BAIXA_RECEBIDA_NO_ASAAS: "Cobrança marcada como recebida em dinheiro no Asaas", CLIENTE_CRIADO_NO_ASAAS: "Cliente cadastrado no Asaas",
+  ENDERECO_DO_ADVBOX: "Endereço do cliente completado com dados do ADVBox", ENDERECO_DIGITADO: "Endereço do cliente digitado na intranet",
+  ENDERECO_PENDENTE: "Emissão parada: endereço do cliente incompleto",
   NOVA_TENTATIVA: "Nova tentativa pedida", EMISSAO_NAO_CONCLUIDA: "Emissão não concluída",
 };
 export function traduzirEvento(tipo: string | null | undefined): string {
@@ -389,8 +392,14 @@ export function rotuloOrigem(origem: string | null | undefined): "Baixa manual" 
   return origem === "baixa_manual" ? "Baixa manual" : "Asaas";
 }
 /** "Tentar de novo" vale para nota de baixa manual que falhou no Asaas ou foi recusada pela prefeitura. */
-export function podeTentarDeNovo(n: { origem?: string | null; status?: string | null }): boolean {
-  return n.origem === "baixa_manual" && (n.status === "FALHA_ENVIO" || n.status === "ERROR");
+export function podeTentarDeNovo(n: { origem?: string | null; status?: string | null; erro?: string | null; asaas_invoice_id?: string | null; asaas_payment_id?: string | null }): boolean {
+  if (n.origem === "baixa_manual") return n.status === "FALHA_ENVIO" || n.status === "ERROR";
+  // Nota automática que parou por falta de endereço do cliente: depois de completar o endereço, dá para tentar de novo.
+  return n.origem === "automatica" && n.status === "FALHA_ENVIO" && !n.asaas_invoice_id && !!n.asaas_payment_id && ehErroDeEndereco(n.erro);
+}
+/** A nota parou por causa do endereço do cliente? Mostra o botão "Completar endereço". */
+export function pendenciaDeEndereco(n: { status?: string | null; erro?: string | null }): boolean {
+  return (n.status === "FALHA_ENVIO" || n.status === "ERROR") && ehErroDeEndereco(n.erro);
 }
 
 export interface LancamentoDaBaixa { tipo?: string | null; status?: string | null; deleted_at?: string | null }

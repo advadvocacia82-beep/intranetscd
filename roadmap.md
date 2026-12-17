@@ -62,3 +62,5 @@
 - [ ] Teste antigo do Portal do Cliente (PortalProcessoDetalhes, "documentos.map") falha — fora deste pedido, não alterado
 
 - [x] Notas por baixa manual: funções publicadas e conferência da fila a cada 5 min (`nfse-baixas-manuais-5min`) criada em 17/12/2026; opção segue desligada até a gestão ligar e testar.
+- [x] Notas Fiscais: endereço do cliente buscado no ADVBox (tela Conferir, emissão automática, histórico e "Puxar endereços do ADVBox") — pronto na prévia em 17/12/2026, testes simulados.
+- [ ] Notas Fiscais (endereço do ADVBox): publicar `asaas-invoices`, `asaas-webhook` e a tela — aguarda autorização da Sueli.

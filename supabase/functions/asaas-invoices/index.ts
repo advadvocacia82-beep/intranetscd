@@ -5,9 +5,12 @@ import { requireApprovedUser } from "../_shared/auth.ts";
 import { asaasFetch } from "../_shared/asaas-client.ts";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { aplicarInvoice, emitirNota, registrarEvento } from "../_shared/asaas-nfse.ts";
-import { baixasManuaisLigadas, NF_STATUS_INATIVOS, podeDarBaixaComNota, podeTentarDeNovo, traduzirErroNota, avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
+import { baixasManuaisLigadas, NF_STATUS_INATIVOS, PAGAMENTO_PAGO, podeDarBaixaComNota, podeTentarDeNovo, traduzirErroNota, avisoSerieDps, notaComErroDaCobranca, podeConfigurarAgente, podeEmitirSubstituta, podeEnviarAoCliente, podeLiberarEnvio, serieDpsValida } from "../_shared/nfse-regras.ts";
 import { cancelarEnviosAutomaticos, enviarAoCliente, liberarEnvios } from "../_shared/nfse-envio.ts";
 import { processarFila, processarNota, type Deps, type NotaNaFila } from "../_shared/nfse-baixa-manual.ts";
+import { buscarSugestao, completarAutomatico, previaLote, salvarEndereco } from "../_shared/nfse-endereco.ts";
+import { depsEndereco, vincularEnderecoANota } from "../_shared/nfse-endereco-deps.ts";
+import { enderecoDoAsaas, faltando } from "../_shared/nfse-endereco-regras.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -74,7 +77,7 @@ const Validar = z.object({
 
 /** Validação prévia somente leitura: nada é enviado à prefeitura. */
 async function validar(v: z.infer<typeof Validar>) {
-  const pend: string[] = []; const avisos: string[] = [];
+  const pend: string[] = []; const avisos: string[] = []; const pendEndereco: string[] = [];
   let pagamento: any = null;
   if (v.payment) {
     const r = await asaasFetch(`/payments/${v.payment}`);
@@ -98,7 +101,8 @@ async function validar(v: z.infer<typeof Validar>) {
   else {
     if (!tomador.cpf_cnpj) pend.push("CPF/CNPJ da cliente ausente no cadastro.");
     for (const [k, rot] of [["endereco", "logradouro"], ["numero", "número"], ["bairro", "bairro"], ["cep", "CEP"], ["cidade", "cidade"]] as const)
-      if (!tomador[k]) pend.push(`Endereço da cliente sem ${rot} no cadastro do Asaas.`);
+      if (!tomador[k]) pendEndereco.push(`Endereço da cliente sem ${rot} no cadastro do Asaas.`);
+    pend.push(...pendEndereco);
   }
   const f = fiscal.ok ? fiscal.data : null;
   if (!f) pend.push("Configuração fiscal da empresa não cadastrada no Asaas (GET /fiscalInfo retornou vazio).");
@@ -133,7 +137,7 @@ async function validar(v: z.infer<typeof Validar>) {
   const mesmoValor = ativasAsaas.filter((i: any) => Math.round(i.value * 100) === Math.round(v.valor * 100));
   if (!v.payment && mesmoValor.length) avisos.push(`A cliente já tem ${mesmoValor.length} nota(s) ativa(s) com o mesmo valor. Confira antes de emitir.`);
   return {
-    ok: pend.length === 0, pendencias: pend, avisos, tomador, pagamento: pagamento ? { id: pagamento.id, valor: pagamento.value, status: pagamento.status, descricao: pagamento.description, vencimento: pagamento.dueDate } : null,
+    ok: pend.length === 0, pendencias: pend, pendencias_endereco: pendEndereco, customer: customerId, avisos, tomador, pagamento: pagamento ? { id: pagamento.id, valor: pagamento.value, status: pagamento.status, descricao: pagamento.description, vencimento: pagamento.dueDate } : null,
     conta: conta_cidade, fiscal_configurado: !!f, autenticacao_prefeitura: auth,
     notas_existentes: { asaas: ativasAsaas.map((i: any) => ({ id: i.id, status: i.status, valor: i.value, numero: i.number, payment: i.payment })), locais: locais ?? [] },
   };
@@ -166,12 +170,30 @@ async function varrer() {
 }
 
 /* ───────────── Notas por baixa manual da intranet (fila de 30 minutos) ───────────── */
+const EnderecoZ = z.object({
+  logradouro: z.string().trim().max(200), numero: z.string().trim().max(20), complemento: z.string().trim().max(120).optional().default(""),
+  bairro: z.string().trim().max(120), cep: z.string().trim().max(12), cidade: z.string().trim().max(120).optional().default(""), uf: z.string().trim().max(2).optional().default(""),
+});
+const Cus = z.string().regex(/^cus_\w+$/);
+const EnderecoSalvar = z.object({
+  action: z.literal("endereco_salvar"), customer: Cus, endereco: EnderecoZ, origem: z.enum(["advbox", "digitado"]),
+  advbox_id: z.number().int().positive().optional().nullable(), ajustado: z.boolean().optional(), nota_id: z.string().uuid().optional().nullable(),
+});
+async function nomeDoUsuario(userId: string, email?: string | null) {
+  const { data } = await sb.from("profiles").select("full_name").or(`id.eq.${userId},user_id.eq.${userId}`).limit(1);
+  return String(data?.[0]?.full_name ?? "").trim() || email || null;
+}
+
 const CAMPOS_FILA = "id, status, lancamento_id, asaas_payment_id, asaas_customer_id, customer_name, valor, descricao_servico, observacoes, municipal_service_code, municipal_service_id, municipal_service_name, impostos, baixa_por, tentativas";
 const hojeFortaleza = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
 const depsBaixa: Deps = {
   asaas: (path, init) => asaasFetch(path, init),
   emitir: (input, notaId, userId) => emitirNota(sb, input, "baixa_manual", userId, { notaId }) as any,
   hoje: hojeFortaleza,
+  endereco: async (customer, nota) => {
+    const r = await completarAutomatico(customer, { notaId: nota.id, userId: null }, depsEndereco(sb, { aoVivo: true }));
+    return r.ok === false ? { ok: false, motivo: r.motivo } : { ok: true };
+  },
   repo: {
     config: async () => (await sb.from("fin_notas_config").select("emissao_automatica, incluir_baixas_manuais").eq("id", 1).maybeSingle()).data,
     lancamento: async (id) => (await sb.from("fin_lancamentos")
@@ -258,6 +280,8 @@ Deno.serve(async (req) => {
           return json({ ok: false, erro: "Esta nota já tem uma nota substituta." }, 422);
       }
       const r = await emitirNota(sb, input, "manual", ctx.userId);
+      // Endereço confirmado na tela "Conferir": entra no histórico desta nota.
+      if ((r as any).nota_id) await vincularEnderecoANota(sb, input.customer, (r as any).nota_id);
       if (substitui_nota_id && r.ok && (r as any).nota_id && (r as any).nota_id !== substitui_nota_id) {
         await sb.from("fin_notas_fiscais").update({ substitui_nota_id }).eq("id", (r as any).nota_id);
         await registrarEvento(sb, { nota_id: (r as any).nota_id, tipo: "NOTA_SUBSTITUTA", user_id: ctx.userId, detalhes: { substitui_nota_id } });
@@ -316,8 +340,33 @@ Deno.serve(async (req) => {
       if (!podeDarBaixaComNota(role)) return json({ error: "Só operador ou gestor financeiro pode tentar de novo." }, 403);
       const p = z.object({ nota_id: z.string().uuid() }).safeParse(raw);
       if (!p.success) return json({ error: "Nota inválida" }, 400);
-      const { data: n } = await sb.from("fin_notas_fiscais").select(`${CAMPOS_FILA}, origem, asaas_invoice_id`).eq("id", p.data.nota_id).maybeSingle();
-      if (!n || !podeTentarDeNovo(n)) return json({ ok: false, error: "Só notas de baixa manual com falha podem ser tentadas de novo." }, 422);
+      const { data: n } = await sb.from("fin_notas_fiscais").select(`${CAMPOS_FILA}, origem, asaas_invoice_id, erro`).eq("id", p.data.nota_id).maybeSingle();
+      if (!n || !podeTentarDeNovo(n)) return json({ ok: false, error: "Só notas de baixa manual com falha, ou notas automáticas paradas por falta de endereço, podem ser tentadas de novo." }, 422);
+      if (n.origem === "automatica") {
+        // Nota automática parada por falta de endereço: refaz a emissão automática (mesmas regras), nunca uma segunda nota.
+        const { data: cfg } = await sb.from("fin_notas_config").select("emissao_automatica").eq("id", 1).maybeSingle();
+        if (!cfg?.emissao_automatica) return json({ ok: false, error: "A emissão automática está desligada. Use \"Emitir nota\" para esta cobrança." }, 422);
+        const pg = await asaasFetch(`/payments/${n.asaas_payment_id}`);
+        if (!pg.ok) return json({ ok: false, error: traduzirErroNota(JSON.stringify(pg.data?.errors ?? pg.data)) }, 422);
+        if (pg.data?.deleted || !PAGAMENTO_PAGO.includes(String(pg.data?.status)))
+          return json({ ok: false, error: "A cobrança não está mais paga no Asaas; a nota não foi emitida." }, 422);
+        const customer = pg.data.customer ?? n.asaas_customer_id;
+        const cli = await asaasFetch(`/customers/${customer}`);
+        const falta = cli.ok ? faltando(enderecoDoAsaas(cli.data)) : ["endereço"];
+        if (falta.length) return json({ ok: false, error: `O endereço do cliente no Asaas ainda está sem ${falta.join(", ")}. Use "Completar endereço".` }, 422);
+        const r = await emitirNota(sb, {
+          payment: n.asaas_payment_id, customer, customer_name: n.customer_name, valor: Number(n.valor), data_efetiva: hojeFortaleza(),
+          descricao: String(n.descricao_servico ?? ""), observacoes: n.observacoes, municipal_service_code: n.municipal_service_code,
+          municipal_service_id: n.municipal_service_id, municipal_service_name: n.municipal_service_name, impostos: n.impostos ?? {},
+        }, "automatica", ctx.userId);
+        if ((r as any).nota_id) await vincularEnderecoANota(sb, customer, (r as any).nota_id);
+        if (r.ok || (r as any).duplicada) {
+          // A tentativa parada deixa de pedir atenção: a nota nova (ou a que já existia) responde pela cobrança.
+          await sb.from("fin_notas_fiscais").update({ erro: "Endereço completado; a nota foi emitida em uma nova tentativa.", updated_at: new Date().toISOString() }).eq("id", n.id).eq("status", "FALHA_ENVIO");
+          await registrarEvento(sb, { nota_id: n.id, tipo: "NOVA_TENTATIVA", user_id: ctx.userId, detalhes: { nova_nota: (r as any).nota_id ?? null } });
+        }
+        return json(r.ok ? { ok: true, status: (r as any).status } : { ok: false, error: traduzirErroNota((r as any).erro) }, r.ok ? 200 : (r as any).duplicada ? 409 : 422);
+      }
       if (n.status === "ERROR") {
         // A prefeitura recusou: reenvia a MESMA nota (nunca cria outra).
         if (!n.asaas_invoice_id) return json({ ok: false, error: "Nota ainda não registrada no Asaas." }, 422);
@@ -342,6 +391,40 @@ Deno.serve(async (req) => {
       const d = await processarNota(volta as NotaNaFila, depsBaixa);
       const ok = d.acao === "emitida";
       return json(ok ? { ok: true, resultado: d.acao } : { ok: false, resultado: d.acao, error: d.motivo }, ok ? 200 : 422);
+    }
+    if (action === "endereco_buscar") {
+      // Só leitura: o que falta no Asaas e o que o ADVBox tem para este cliente.
+      const p = z.object({ customer: Cus }).safeParse(raw);
+      if (!p.success) return json({ error: "Cliente inválido" }, 400);
+      return json(await buscarSugestao(p.data.customer, depsEndereco(sb, { aoVivo: true })));
+    }
+    if (action === "endereco_salvar") {
+      const p = EnderecoSalvar.safeParse(raw);
+      if (!p.success) return json({ error: "Confira os campos do endereço." }, 400);
+      const r = await salvarEndereco(p.data.customer, p.data.endereco, {
+        origem: p.data.origem, advboxId: p.data.advbox_id ?? null, ajustado: !!p.data.ajustado, notaId: p.data.nota_id ?? null,
+        userId: ctx.userId, quem: await nomeDoUsuario(ctx.userId, (ctx as any).email),
+      }, depsEndereco(sb));
+      return json(r.ok ? r : { ok: false, error: (r as any).erro }, r.ok ? 200 : 422);
+    }
+    if (action === "enderecos_previa" || action === "enderecos_aplicar") {
+      if (role !== "manager") return json({ error: "Só o gestor financeiro atualiza endereços em lote." }, 403);
+      if (action === "enderecos_previa") {
+        const { data: clientes, error } = await sb.from("asaas_customers").select("asaas_id, name, cpf_cnpj, raw_payload").order("name").limit(2000);
+        if (error) return json({ error: error.message }, 500);
+        return json({ ok: true, itens: await previaLote(clientes ?? [], depsEndereco(sb)) });
+      }
+      const p = z.object({ customers: z.array(Cus).min(1).max(10) }).safeParse(raw);
+      if (!p.success) return json({ error: "Informe até 10 clientes por vez." }, 400);
+      const quem = await nomeDoUsuario(ctx.userId, (ctx as any).email);
+      const resultados: { customer: string; ok: boolean; motivo?: string; mudancas?: unknown }[] = [];
+      for (const customer of p.data.customers) {
+        try {
+          const r = await completarAutomatico(customer, { userId: ctx.userId, quem, emLote: true, automatico: false }, depsEndereco(sb));
+          resultados.push(r.ok === false ? { customer, ok: false, motivo: r.motivo } : { customer, ok: true, mudancas: r.mudancas });
+        } catch (e) { resultados.push({ customer, ok: false, motivo: (e as Error).message }); }
+      }
+      return json({ ok: true, resultados });
     }
     if (action === "salvar_agente") {
       if (!podeConfigurarAgente(role)) return json({ error: "Só o gestor financeiro liga, desliga ou altera o agente de envio." }, 403);

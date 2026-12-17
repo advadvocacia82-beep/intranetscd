@@ -7,6 +7,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { aplicarInvoice, emitirNota } from "../_shared/asaas-nfse.ts";
+import { completarAutomatico } from "../_shared/nfse-endereco.ts";
+import { depsEndereco, registrarPendenciaDeEndereco, vincularEnderecoANota } from "../_shared/nfse-endereco-deps.ts";
 import { deveEmitirAutomatico } from "../_shared/nfse-regras.ts";
 
 const corsHeaders = {
@@ -295,7 +297,23 @@ Deno.serve(async (req) => {
             const { data: cfg } = await supabase.from("fin_notas_config").select("*").eq("id", 1).maybeSingle();
             const { data: notas } = await supabase.from("fin_notas_fiscais").select("status").eq("asaas_payment_id", asaasPaymentId);
             const dec = deveEmitirAutomatico(cfg, newStatus, notas ?? []);
-            if (dec.emitir) {
+            // Cliente sem endereço no Asaas: completa com o ADVBox (CPF/CNPJ igual e dados completos) ou deixa o aviso em "Precisam de atenção".
+            let enderecoOk = true;
+            if (dec.emitir && payment.customer) {
+              try {
+                const e = await completarAutomatico(payment.customer, { userId: null }, depsEndereco(supabase, { aoVivo: true }));
+                if (e.ok === false) {
+                  enderecoOk = false;
+                  await registrarPendenciaDeEndereco(supabase, {
+                    payment: asaasPaymentId, customer: payment.customer, customer_name: update.customer_name ?? null, valor: Number(payment.value ?? 0),
+                    data_efetiva: new Date().toLocaleDateString("sv-SE", { timeZone: "America/Fortaleza" }), motivo: e.motivo, cfg,
+                  });
+                }
+              } catch (e) {
+                console.error("[asaas-webhook] nfse endereço", (e as Error).message); // Asaas sem resposta: a emissão segue como antes
+              }
+            }
+            if (dec.emitir && enderecoOk) {
               const r = await emitirNota(supabase, {
                 payment: asaasPaymentId, customer: payment.customer ?? null, customer_name: update.customer_name,
                 valor: Number(payment.value ?? 0), data_efetiva: new Date().toISOString().slice(0, 10),
@@ -303,6 +321,7 @@ Deno.serve(async (req) => {
                 municipal_service_code: cfg.municipal_service_code, municipal_service_id: cfg.municipal_service_id,
                 municipal_service_name: cfg.municipal_service_name, impostos: cfg.impostos,
               }, "automatica", null);
+              if ((r as any).nota_id) await vincularEnderecoANota(supabase, payment.customer, (r as any).nota_id);
               console.log("[asaas-webhook] nfse auto", { ok: r.ok, erro: (r as any).erro ?? null });
             }
           } catch (e) {
