@@ -381,7 +381,7 @@
           "prazo_interno_dias": 3,
           "prazo_final_dias": 5,
           "prioridade": "normal",
-          "descricao": "Elaborar a ação de repactuação de dívidas de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Demonstrar o comprometimento da renda e apresentar o plano de pagamento. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "descricao": "Elaborar a ação de repactuação de dívidas de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Demonstrar o comprometimento da renda e apresentar o plano de pagamento. Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
           "limite_ciclos": null
         },
         "outcomes": [

@@ -341,7 +341,7 @@
           "prazo_interno_dias": 2,
           "prazo_final_dias": 4,
           "prioridade": "normal",
-          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de pensão por morte: carência, qualidade de segurado e demais exigências. Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
+          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de pensão por morte: pensão por morte NÃO exige carência (art. 26, I, da Lei 8.213/91) — conferir óbito, qualidade de segurado do falecido na data do óbito (ou direito adquirido a aposentadoria), condição de dependente do requerente e, para cônjuge/companheiro(a), a duração conforme 18 contribuições, 2 anos de união e idade do dependente (art. 77, § 2º, V). Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
           "limite_ciclos": null
         },
         "outcomes": [
@@ -750,7 +750,7 @@
           "prazo_interno_dias": 3,
           "prazo_final_dias": 5,
           "prioridade": "normal",
-          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
           "limite_ciclos": null
         },
         "outcomes": [
