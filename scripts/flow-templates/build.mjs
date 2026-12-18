@@ -243,6 +243,7 @@ export function nucleoJudicial(EX, { peca = "petição inicial", oQueEscrever = 
       descricao:
         `Elaborar a ${peca} de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). ` +
         `${oQueEscrever} ` +
+        "Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). " +
         FIM("se a peça está concluída e anexada, ou o que impediu de concluir."),
       outcomes: [
         o(

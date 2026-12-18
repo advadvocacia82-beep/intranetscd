@@ -18,7 +18,18 @@ export default function FluxosEscritorio() {
   const { data: decisoes } = useObDecisoes();
   const [busca, setBusca] = useState("");
 
-  const nomeSetor = (id: string) => setores?.find((s) => s.id === id)?.nome || "—";
+  // Passagens guardam o setor pelo NOME (ou por apelido curto, ex.: "Recepção"); aceita id também.
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const casaSetor = (ref: string, s: { id: string; nome: string; slug?: string | null }) => {
+    if (!ref) return false;
+    if (ref === s.id) return true;
+    const a = norm(ref), b = norm(s.nome);
+    if (a === b || (s.slug && a === norm(s.slug))) return true;
+    const ta = a.split(" "), tb = b.split(" ");
+    return ta.every((t) => tb.includes(t)) || tb.every((t) => ta.includes(t));
+  };
+  const nomeSetor = (ref: string) => setores?.find((s) => s.id === ref)?.nome || ref || "—";
+  const listaSistemas = (v: unknown) => (Array.isArray(v) ? v.filter(Boolean).join(", ") : (v as string | null) || "");
 
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -51,8 +62,8 @@ export default function FluxosEscritorio() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filtrados.map((s) => {
-            const saidas = (passagens || []).filter((p) => p.de_setor === s.id);
-            const entradas = (passagens || []).filter((p) => p.para_setor === s.id);
+            const saidas = (passagens || []).filter((p) => casaSetor(p.de_setor, s) && !casaSetor(p.para_setor, s));
+            const entradas = (passagens || []).filter((p) => casaSetor(p.para_setor, s) && !casaSetor(p.de_setor, s));
             const mods = (modulos || []).filter((m) => m.setor_id === s.id);
             const primeiraAula = (aulas || []).find((a) => mods.some((m) => m.id === a.modulo_id) && a.publicado);
             const decs = (decisoes || []).filter((d) => d.setor_id === s.id);
@@ -72,9 +83,9 @@ export default function FluxosEscritorio() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
-                  {s.descricao && <p className="text-muted-foreground text-xs">{s.descricao}</p>}
-                  {s.sistemas && (
-                    <p className="text-xs"><span className="text-muted-foreground">Sistemas:</span> {s.sistemas}</p>
+                  {s.descricao && <p className="text-muted-foreground text-xs whitespace-pre-line">{s.descricao}</p>}
+                  {listaSistemas(s.sistemas) && (
+                    <p className="text-xs"><span className="text-muted-foreground">Sistemas:</span> {listaSistemas(s.sistemas)}</p>
                   )}
 
                   {entradas.length > 0 && (

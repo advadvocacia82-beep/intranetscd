@@ -269,7 +269,7 @@
           "prazo_interno_dias": 2,
           "prazo_final_dias": 4,
           "prioridade": "normal",
-          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de aposentadoria por idade urbana: carência, qualidade de segurado e demais exigências. Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
+          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de aposentadoria por idade urbana: idade mínima (após a EC 103/2019: 62 anos mulher, 65 homem; conferir regra de transição para quem se filiou antes de 13/11/2019), tempo de contribuição mínimo (15 anos mulher; homem 20 anos, ou 15 anos se filiado antes da EC 103) e carência de 180 contribuições — a perda da qualidade de segurado não impede a concessão (Lei 10.666/2003, art. 3º, § 1º). Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
           "limite_ciclos": null
         },
         "outcomes": [
@@ -678,7 +678,7 @@
           "prazo_interno_dias": 3,
           "prazo_final_dias": 5,
           "prioridade": "normal",
-          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
           "limite_ciclos": null
         },
         "outcomes": [

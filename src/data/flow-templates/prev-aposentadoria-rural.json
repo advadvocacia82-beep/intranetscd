@@ -343,7 +343,7 @@
           "prazo_interno_dias": 2,
           "prazo_final_dias": 4,
           "prioridade": "normal",
-          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de aposentadoria rural por idade: carência, qualidade de segurado e demais exigências. Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
+          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de aposentadoria rural por idade: idade (55 anos mulher, 60 homem), 180 meses de atividade rural como segurado especial no período imediatamente anterior ao requerimento ou ao implemento da idade (art. 48, §§ 1º e 2º, e art. 143 da Lei 8.213/91), com início de prova material contemporâneo corroborado por prova testemunhal (Súmula 149 do STJ). Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
           "limite_ciclos": null
         },
         "outcomes": [
@@ -752,7 +752,7 @@
           "prazo_interno_dias": 3,
           "prazo_final_dias": 5,
           "prioridade": "normal",
-          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
           "limite_ciclos": null
         },
         "outcomes": [

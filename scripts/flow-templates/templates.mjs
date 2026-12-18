@@ -33,7 +33,7 @@ const PAPEIS_USADOS = [
 // Tronco previdenciário: administrativo primeiro, judicial se negar
 // ─────────────────────────────────────────────────────────────
 
-function troncoPrevidenciario({ beneficio, oQueConferir, especificas = [], depoisDaTriagem }) {
+function troncoPrevidenciario({ beneficio, requisitos, oQueConferir, especificas = [], depoisDaTriagem }) {
   const proximaDaTriagem = depoisDaTriagem ?? "tarefa_analisar_direito";
   return [
     gatilho("tarefa_conferir"),
@@ -51,7 +51,7 @@ function troncoPrevidenciario({ beneficio, oQueConferir, especificas = [], depoi
       papel: PAPEIS.REVISORA,
       prazo: [2, 4],
       descricao:
-        `Analisar se {{cliente.nome}} preenche os requisitos de ${beneficio}: carência, qualidade de segurado e demais exigências. ` +
+        `Analisar se {{cliente.nome}} preenche os requisitos de ${beneficio}: ${requisitos ?? "carência, qualidade de segurado e demais exigências"}. ` +
         "Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
       outcomes: [
         o("DIREITO_CONFIRMADO", "Direito confirmado", "tarefa_requerimento_adm", ["tem direito", "preenche"], EX.DIREITO_CONFIRMADO),
@@ -184,6 +184,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "Aposentadoria por idade", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "aposentadoria por idade urbana",
+      requisitos: "idade mínima (após a EC 103/2019: 62 anos mulher, 65 homem; conferir regra de transição para quem se filiou antes de 13/11/2019), tempo de contribuição mínimo (15 anos mulher; homem 20 anos, ou 15 anos se filiado antes da EC 103) e carência de 180 contribuições — a perda da qualidade de segurado não impede a concessão (Lei 10.666/2003, art. 3º, § 1º)",
       oQueConferir:
         "Verificar documento com foto, CPF, comprovante de residência, CNIS atualizado e carteira de trabalho.",
     }),
@@ -198,6 +199,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "Aposentadoria rural", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "aposentadoria rural por idade",
+      requisitos: "idade (55 anos mulher, 60 homem), 180 meses de atividade rural como segurado especial no período imediatamente anterior ao requerimento ou ao implemento da idade (art. 48, §§ 1º e 2º, e art. 143 da Lei 8.213/91), com início de prova material contemporâneo corroborado por prova testemunhal (Súmula 149 do STJ)",
       oQueConferir:
         "Verificar documentos pessoais, CNIS, autodeclaração rural, sindicato, notas de produtor e documentos em nome do cônjuge ou dos pais.",
       depoisDaTriagem: "tarefa_prova_rural",
@@ -229,6 +231,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "BPC LOAS deficiência", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "BPC/LOAS por deficiência",
+      requisitos: "benefício assistencial, SEM carência e SEM qualidade de segurado — impedimento de longo prazo (mínimo de 2 anos) de natureza física, mental, intelectual ou sensorial, apurado por avaliação médica e social do INSS; renda familiar por pessoa de até 1/4 do salário mínimo, admitida a flexibilização por outros meios de prova da miserabilidade (art. 20, §§ 2º, 3º e 11, da Lei 8.742/93); CadÚnico atualizado (até 2 anos) e inscrição no CPF de todos do grupo familiar",
       oQueConferir:
         "Verificar documentos de todos os moradores da casa, CadÚnico atualizado, comprovantes de renda e laudos médicos com CID.",
       depoisDaTriagem: "tarefa_renda_cadunico",
@@ -272,6 +275,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "BPC LOAS idoso", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "BPC/LOAS ao idoso",
+      requisitos: "benefício assistencial, SEM carência e SEM qualidade de segurado — idade de 65 anos ou mais; renda familiar por pessoa de até 1/4 do salário mínimo, admitida a flexibilização por outros meios de prova (art. 20, §§ 3º e 11, da Lei 8.742/93), excluído do cálculo o benefício de até 1 salário mínimo de outro idoso ou pessoa com deficiência do grupo (art. 20, § 14); CadÚnico atualizado (até 2 anos)",
       oQueConferir:
         "Verificar documentos do idoso e dos moradores da casa, CadÚnico atualizado e comprovantes de renda.",
       depoisDaTriagem: "tarefa_renda_cadunico",
@@ -316,6 +320,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "Auxílio-doença", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "auxílio por incapacidade temporária",
+      requisitos: "qualidade de segurado na data de início da incapacidade, carência de 12 contribuições (dispensada em acidente de qualquer natureza e nas doenças do art. 151 da Lei 8.213/91) e incapacidade temporária para o trabalho habitual por mais de 15 dias comprovada por documentação médica",
       oQueConferir:
         "Verificar documentos pessoais, CNIS, atestados, laudos e exames recentes e comprovante de afastamento.",
       depoisDaTriagem: "tarefa_doc_medica",
@@ -346,6 +351,7 @@ export const TEMPLATES = [
     vinculo_sugerido: { grupo_acao: "Pensão por morte", tipo_processo: "previdenciario" },
     nodes: troncoPrevidenciario({
       beneficio: "pensão por morte",
+      requisitos: "pensão por morte NÃO exige carência (art. 26, I, da Lei 8.213/91) — conferir óbito, qualidade de segurado do falecido na data do óbito (ou direito adquirido a aposentadoria), condição de dependente do requerente e, para cônjuge/companheiro(a), a duração conforme 18 contribuições, 2 anos de união e idade do dependente (art. 77, § 2º, V)",
       oQueConferir:
         "Verificar certidão de óbito, documentos do falecido e do requerente, CNIS do falecido e provas de união/dependência.",
       depoisDaTriagem: "tarefa_dependencia",

@@ -396,7 +396,7 @@
           "prazo_interno_dias": 2,
           "prazo_final_dias": 4,
           "prioridade": "normal",
-          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de BPC/LOAS ao idoso: carência, qualidade de segurado e demais exigências. Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
+          "descricao": "Analisar se {{cliente.nome}} preenche os requisitos de BPC/LOAS ao idoso: benefício assistencial, SEM carência e SEM qualidade de segurado — idade de 65 anos ou mais; renda familiar por pessoa de até 1/4 do salário mínimo, admitida a flexibilização por outros meios de prova (art. 20, §§ 3º e 11, da Lei 8.742/93), excluído do cálculo o benefício de até 1 salário mínimo de outro idoso ou pessoa com deficiência do grupo (art. 20, § 14); CadÚnico atualizado (até 2 anos). Ao concluir, escreva se o direito está confirmado, se falta cumprir algum requisito (e qual), ou se não há direito.",
           "limite_ciclos": null
         },
         "outcomes": [
@@ -805,7 +805,7 @@
           "prazo_interno_dias": 3,
           "prazo_final_dias": 5,
           "prioridade": "normal",
-          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
+          "descricao": "Elaborar a ação judicial previdenciária de {{cliente.nome}} — processo {{processo.numero}} ({{processo.tipo}}). Rebater o motivo do indeferimento administrativo e instruir com os documentos já reunidos. Padrão do escritório: partir do modelo do núcleo na biblioteca de Modelos (timbrado da ScD), fatos em texto corrido sem subtópicos, todo valor em reais também por extenso, defesas com item próprio de tempestividade e contagem do prazo, e salvar em Word (.docx). Ao concluir, escreva se a peça está concluída e anexada, ou o que impediu de concluir.",
           "limite_ciclos": null
         },
         "outcomes": [
